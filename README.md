@@ -4,9 +4,15 @@ Playable greybox-прототип бесконечного voxel-рогалик�
 
 ## Запуск
 
-- Дважды щелкните `Play CubeRift.cmd`.
-- Либо запустите `Builds/Windows/CubeRift.exe` напрямую.
-- Для редактирования откройте эту папку как проект в Unity `6000.0.72f1` и загрузите `Assets/Scenes/Main.unity`.
+### Готовая Windows-версия
+
+1. Скачайте [CubeRift-Windows-v0.1.0.zip](https://github.com/fill-lg/CubeRift/releases/download/v0.1.0/CubeRift-Windows-v0.1.0.zip) из GitHub Releases.
+2. Распакуйте архив целиком. Не отделяйте `CubeRift.exe` от `CubeRift_Data` и остальных файлов.
+3. Запустите `Play CubeRift.cmd` или `Builds/Windows/CubeRift.exe`.
+
+### Проект в Unity
+
+Откройте папку репозитория как проект в Unity `6000.0.72f1` и загрузите `Assets/Scenes/Main.unity`.
 
 ## Управление
 
