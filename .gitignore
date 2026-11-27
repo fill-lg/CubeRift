@@ -1,0 +1,50 @@
+# Unity-generated cache and local state
+[Ll]ibrary/
+[Tt]emp/
+[Oo]bj/
+[Uu]ser[Ss]ettings/
+[Ll]ogs/
+[Mm]emoryCaptures/
+[Rr]ecordings/
+
+# Builds are distributed separately as release archives
+[Bb]uild/
+[Bb]uilds/
+
+# Generated IDE and solution files
+.vs/
+.vscode/
+.idea/
+*.csproj
+*.sln
+*.slnx
+*.suo
+*.user
+*.userprefs
+*.pidb
+*.booproj
+*.svd
+*.pdb
+*.mdb
+*.opendb
+*.VC.db
+
+# Unity crash and system output
+sysinfo.txt
+*.stackdump
+crashlytics-build.properties
+
+# OS files
+.DS_Store
+Thumbs.db
+Desktop.ini
+
+# Local QA output; reusable QA scripts and Unity QA sources remain tracked
+QA/*/
+QA/*.png
+QA/*.jpg
+QA/*.log
+
+# Local backup and tooling artifacts
+.runtime/
+*.zip

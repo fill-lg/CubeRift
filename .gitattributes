@@ -1,0 +1,29 @@
+* text=auto eol=lf
+
+# Source and Unity YAML
+*.cs text eol=lf
+*.asmdef text eol=lf
+*.json text eol=lf
+*.cmd text eol=crlf
+*.ps1 text eol=crlf
+*.md text eol=lf
+*.unity text eol=lf
+*.asset text eol=lf
+*.mat text eol=lf
+*.prefab text eol=lf
+*.controller text eol=lf
+*.anim text eol=lf
+*.inputactions text eol=lf
+*.shader text eol=lf
+*.shadergraph text eol=lf
+
+# Binary assets
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.ttf binary
+*.otf binary
+*.fbx binary
+*.wav binary
+*.mp3 binary
+*.ogg binary
