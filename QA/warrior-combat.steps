@@ -1,0 +1,17 @@
+wait 1.2
+key Enter
+wait 0.7
+key Q
+hold W 1.15
+mdown
+mup
+wait 0.5
+mdown
+mup
+wait 0.5
+mdown
+mup
+wait 0.6
+tel
+shot 01-warrior-melee
+audit hud 1280x720,1600x900

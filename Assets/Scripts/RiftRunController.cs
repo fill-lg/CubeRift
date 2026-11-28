@@ -16,6 +16,8 @@ namespace CubeRift
         [SerializeField] private ThirdPersonCameraRig cameraRig;
         [SerializeField] private PortalController portal;
         [SerializeField] private Health initialEnemy;
+        [SerializeField] private Health initialDemonCaster;
+        [SerializeField] private Health initialDemonBrute;
         [SerializeField] private Transform initialRoom;
         [SerializeField] private Transform initialDistant;
         [SerializeField] private NavMeshSurface navigation;
@@ -35,6 +37,8 @@ namespace CubeRift
         private RoomExitController currentExit;
         private GameObject templateRoot;
         private GameObject enemyTemplate;
+        private GameObject demonCasterTemplate;
+        private GameObject demonBruteTemplate;
         private GameObject portalTemplate;
         private int runSeed;
         private bool transitioning;
@@ -55,10 +59,14 @@ namespace CubeRift
             CreateTemplates();
 
             if (initialEnemy != null) initialEnemy.gameObject.SetActive(false);
+            if (initialDemonCaster != null) initialDemonCaster.gameObject.SetActive(false);
+            if (initialDemonBrute != null) initialDemonBrute.gameObject.SetActive(false);
             if (initialRoom != null) initialRoom.gameObject.SetActive(false);
             if (initialDistant != null) initialDistant.gameObject.SetActive(false);
             if (portal != null) portal.gameObject.SetActive(false);
             if (initialEnemy != null) Destroy(initialEnemy.gameObject);
+            if (initialDemonCaster != null) Destroy(initialDemonCaster.gameObject);
+            if (initialDemonBrute != null) Destroy(initialDemonBrute.gameObject);
             if (initialRoom != null) Destroy(initialRoom.gameObject);
             if (initialDistant != null) Destroy(initialDistant.gameObject);
             if (portal != null) Destroy(portal.gameObject);
@@ -67,10 +75,10 @@ namespace CubeRift
             Theme theme = Theme.For(dimension);
             BuildEnvironment(random, theme);
             BuildExitOrPortal();
-            SpawnEncounter(random);
             ApplyLighting(theme);
             navigation.RemoveData();
             navigation.BuildNavMesh();
+            SpawnEncounter(random);
 
             flow.SetRoomIdentity(Depth, DimensionName, LocationDepth, RoomInLocation, RoomsInLocation);
             flow.ConfigureEncounter(currentPortal, currentExit, enemies);
@@ -132,9 +140,9 @@ namespace CubeRift
             Theme theme = Theme.For(dimension);
             BuildEnvironment(random, theme);
             BuildExitOrPortal();
-            SpawnEncounter(random);
             ApplyLighting(theme);
             navigation.BuildNavMesh();
+            SpawnEncounter(random);
 
             flow.SetRoomIdentity(Depth, DimensionName, LocationDepth, RoomInLocation, RoomsInLocation);
             flow.ConfigureEncounter(currentPortal, currentExit, enemies);
@@ -165,35 +173,77 @@ namespace CubeRift
             enemyTemplate = Instantiate(initialEnemy.gameObject, templateRoot.transform);
             enemyTemplate.name = "OrcTemplate";
             enemyTemplate.SetActive(false);
+            demonCasterTemplate = Instantiate(initialDemonCaster.gameObject, templateRoot.transform);
+            demonCasterTemplate.name = "DemonCasterTemplate";
+            demonCasterTemplate.SetActive(false);
+            demonBruteTemplate = Instantiate(initialDemonBrute.gameObject, templateRoot.transform);
+            demonBruteTemplate.name = "DemonBruteTemplate";
+            demonBruteTemplate.SetActive(false);
             portalTemplate = Instantiate(portal.gameObject, templateRoot.transform);
             portalTemplate.name = "RiftPortalTemplate";
             portalTemplate.SetActive(false);
         }
 
-        private Health SpawnEnemy(Vector3 position, int index, int encounterCount)
+        private EnemyArchetype ChooseArchetype(System.Random random, int index, int encounterCount)
         {
-            GameObject clone = Instantiate(enemyTemplate, currentRoom);
-            bool brute = Depth >= 3 && index == encounterCount - 1 && RoomInLocation % 2 == 0;
-            clone.name = brute ? $"Orc_Brute_{index + 1}" : (index == 0 ? "Orc" : $"Orc_{index + 1}");
+            bool last = index == encounterCount - 1;
+            if (dimension == Dimension.Overworld)
+            {
+                if (last && (RoomInLocation >= 3 || LocationDepth > 1)) return EnemyArchetype.DemonCaster;
+                if (last && RoomInLocation % 2 == 0) return EnemyArchetype.OrcBrute;
+                return EnemyArchetype.OrcGuard;
+            }
+            if (dimension == Dimension.Nether)
+            {
+                if (index == 0) return EnemyArchetype.DemonCaster;
+                if (index == 1) return EnemyArchetype.DemonBrute;
+                return random.Next(0, 3) == 0 ? EnemyArchetype.OrcBrute : EnemyArchetype.DemonCaster;
+            }
+            if (index == 0) return EnemyArchetype.DemonCaster;
+            if (index == 1 || index % 3 == 2) return EnemyArchetype.DemonBrute;
+            return random.Next(0, 4) == 0 ? EnemyArchetype.OrcBrute : EnemyArchetype.DemonCaster;
+        }
+
+        private Health SpawnEnemy(Vector3 position, int index, int encounterCount, System.Random random)
+        {
+            EnemyArchetype kind = ChooseArchetype(random, index, encounterCount);
+            GameObject source = kind == EnemyArchetype.DemonCaster ? demonCasterTemplate :
+                kind == EnemyArchetype.DemonBrute ? demonBruteTemplate : enemyTemplate;
+            GameObject clone = Instantiate(source, currentRoom);
+            string baseName = kind == EnemyArchetype.DemonCaster ? "DemonCaster" :
+                kind == EnemyArchetype.DemonBrute ? "DemonBrute" :
+                kind == EnemyArchetype.OrcBrute ? "Orc_Brute" : "Orc";
+            clone.name = index == 0 ? baseName : $"{baseName}_{index + 1}";
             clone.transform.position = position;
             clone.transform.rotation = Quaternion.identity;
-            if (brute) clone.transform.localScale *= 1.12f;
+            if (kind == EnemyArchetype.OrcBrute) clone.transform.localScale *= 1.12f;
 
+            float baseHealth = kind == EnemyArchetype.DemonBrute ? 180f :
+                kind == EnemyArchetype.OrcBrute ? 140f : kind == EnemyArchetype.DemonCaster ? 85f : 100f;
+            float baseDamage = kind == EnemyArchetype.DemonBrute ? 28f :
+                kind == EnemyArchetype.OrcBrute ? 25f : kind == EnemyArchetype.DemonCaster ? 16f : 20f;
+            float baseSpeed = kind == EnemyArchetype.DemonBrute ? 2.65f :
+                kind == EnemyArchetype.OrcBrute ? 3f : kind == EnemyArchetype.DemonCaster ? 3.8f : 3.4f;
+            float baseWindup = kind == EnemyArchetype.DemonBrute ? 1.15f :
+                kind == EnemyArchetype.DemonCaster ? 1.05f : kind == EnemyArchetype.OrcBrute ? 1f : 0.85f;
             float healthMultiplier = 1f + (Depth - 1) * 0.12f + (LocationDepth - 1) * 0.08f;
-            if (brute) healthMultiplier *= 1.4f;
-            float damage = 20f + (LocationDepth - 1) * 2f + (RoomInLocation - 1);
-            float speed = Mathf.Min(4.4f, 3.4f + (Depth - 1) * 0.07f);
-            float windup = Mathf.Max(0.58f, 0.85f - (Depth - 1) * 0.025f);
-            if (brute)
-            {
-                damage *= 1.25f;
-                speed *= 0.88f;
-            }
+            float damage = (baseDamage + (LocationDepth - 1) * 2f + (RoomInLocation - 1)) *
+                (1f + (Depth - 1) * 0.025f);
+            float speed = Mathf.Min(kind == EnemyArchetype.DemonBrute ? 3.5f : 4.4f, baseSpeed + (Depth - 1) * 0.06f);
+            float windup = Mathf.Max(0.58f, baseWindup - (Depth - 1) * 0.025f);
 
+            EnemyUnit unit = clone.GetComponent<EnemyUnit>();
+            string title = kind == EnemyArchetype.DemonCaster ? "DEMON / RIFT CASTER" :
+                kind == EnemyArchetype.DemonBrute ? "DEMON / RIFT BRUTE" :
+                kind == EnemyArchetype.OrcBrute ? "ORC / BRUTE" : "ORC / RUIN GUARD";
+            unit.Configure(kind, title);
             Health health = clone.GetComponent<Health>();
-            health.ConfigureMaximum(Mathf.Round(100f * healthMultiplier));
-            clone.GetComponent<OrcBrain>().ConfigureDifficulty(damage, speed, windup);
+            health.ConfigureMaximum(Mathf.Round(baseHealth * healthMultiplier));
+            if (kind == EnemyArchetype.DemonCaster || kind == EnemyArchetype.DemonBrute)
+                clone.GetComponent<DemonBrain>().ConfigureDifficulty(damage, speed, windup);
+            else clone.GetComponent<OrcBrain>().ConfigureDifficulty(damage, speed, windup);
             clone.SetActive(true);
+            Debug.Log($"ENEMY SPAWN: kind={kind} name={clone.name} hp={health.Maximum:0} damage={damage:0}");
             return health;
         }
 
@@ -257,7 +307,7 @@ namespace CubeRift
                 (points[i], points[other]) = (points[other], points[i]);
             }
             int count = Mathf.Min(6, 2 + (RoomInLocation - 1) / 2 + (LocationDepth - 1) / 2);
-            for (int i = 0; i < count; i++) enemies.Add(SpawnEnemy(points[i], i, count));
+            for (int i = 0; i < count; i++) enemies.Add(SpawnEnemy(points[i], i, count, random));
         }
 
         private void BuildEnvironment(System.Random random, Theme theme)

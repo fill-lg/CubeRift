@@ -114,8 +114,10 @@ namespace CubeRift
         {
             if (State != GameState.Title) return;
             RunTime = 0f;
+            playerHealth.transform.rotation = Quaternion.Euler(0f, 180f, 0f);
             SetState(GameState.Playing);
-            Debug.Log($"LEVEL START: depth={RoomDepth} dimension={DimensionName} location={LocationDepth} room={RoomInLocation}/{RoomsInLocation} enemies={EnemiesRemaining}");
+            HeroClass heroClass = playerHealth.GetComponent<WarriorController>().Class;
+            Debug.Log($"LEVEL START: class={heroClass} depth={RoomDepth} dimension={DimensionName} location={LocationDepth} room={RoomInLocation}/{RoomsInLocation} enemies={EnemiesRemaining}");
         }
 
         public void Resume()

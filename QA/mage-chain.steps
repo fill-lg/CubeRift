@@ -1,0 +1,24 @@
+wait 1.2
+click @MAGE
+key Enter
+wait 0.6
+riftclear
+wait 1
+riftenter
+wait 0.5
+riftclear
+wait 1
+riftenter
+wait 0.5
+riftclear
+wait 1
+riftenter
+wait 0.5
+riftclear
+wait 1
+shot 01-mage-portal
+riftenter
+wait 1
+tel
+shot 02-mage-dimension
+audit hud 1280x720,1600x900

@@ -40,7 +40,7 @@ public static class BuildPrototype
         GameObject player = BuildActor("Player", new Vector3(0f, 0.08f, 4f), false,
             Materials["Indigo"], Materials["Steel"], Materials["Skin"], Materials["Amber"], out VoxelActorAnimator playerAnimator);
         player.tag = "Player";
-        player.transform.rotation = Quaternion.Euler(0f, 180f, 0f);
+        player.transform.rotation = Quaternion.identity;
         CharacterController controller = player.AddComponent<CharacterController>();
         controller.center = new Vector3(0f, 0.9f, 0f);
         controller.height = 1.8f;
@@ -115,6 +115,15 @@ public static class BuildPrototype
         Bind(portal, "player", player.transform);
         Bind(portal, "run", run);
         PrototypeVisualUpgrade.Apply(player, orc, portal);
+        orc.AddComponent<EnemyUnit>().Configure(EnemyArchetype.OrcGuard, "ORC / RUIN GUARD");
+        PrototypeClassVisuals.Apply(player, warrior, playerAnimator);
+        GameObject demonCaster = PrototypeClassVisuals.CreateDemon(orc, playerHealth, EnemyArchetype.DemonCaster);
+        GameObject demonBrute = PrototypeClassVisuals.CreateDemon(orc, playerHealth, EnemyArchetype.DemonBrute);
+        Bind(run, "initialDemonCaster", demonCaster.GetComponent<Health>());
+        Bind(run, "initialDemonBrute", demonBrute.GetComponent<Health>());
+        orc.SetActive(false);
+        demonCaster.SetActive(false);
+        demonBrute.SetActive(false);
 
         GameObject eventSystem = new GameObject("EventSystem", typeof(EventSystem), typeof(InputSystemUIInputModule));
         eventSystem.transform.SetParent(canvas.transform.parent, false);
@@ -330,8 +339,8 @@ public static class BuildPrototype
         cameraData.renderPostProcessing = true;
 
         GameObject titleObject = new GameObject("CM_Title");
-        titleObject.transform.position = new Vector3(10f, 7f, 12f);
-        titleObject.transform.LookAt(new Vector3(0f, 1f, -1f));
+        titleObject.transform.position = new Vector3(5.5f, 3.7f, 12.5f);
+        titleObject.transform.LookAt(new Vector3(0f, 1.15f, 6f));
         title = titleObject.AddComponent<CinemachineCamera>();
         title.Priority = 30;
         title.Lens.FieldOfView = 52f;
@@ -379,7 +388,7 @@ public static class BuildPrototype
 
         GameObject frame = MakePanel("TargetFrame", canvasObject.transform, new Vector2(0.5f, 0.5f), Vector2.zero,
             new Vector2(360f, 112f), new Color(0.035f, 0.065f, 0.12f, 0.94f));
-        MakeText("TargetName", frame.transform, "ORC / RUIN GUARD", 24, Color.white,
+        TMP_Text nameText = MakeText("TargetName", frame.transform, "ORC / RUIN GUARD", 24, Color.white,
             new Vector2(0.5f, 1f), new Vector2(0f, -7f), new Vector2(340f, 34f), FontStyles.Bold);
         Image healthFill = MakeBar("TargetHealth", frame.transform, new Vector2(0f, -7f), new Vector2(320f, 22f), Coral,
             new Vector2(0.5f, 0.5f));
@@ -392,6 +401,7 @@ public static class BuildPrototype
         Bind(display, "displayRoot", frame);
         Bind(display, "healthFill", healthFill);
         Bind(display, "healthText", healthText);
+        Bind(display, "nameText", nameText);
         frame.SetActive(false);
         return display;
     }
@@ -414,13 +424,29 @@ public static class BuildPrototype
         MakeText("Tagline", titleCard.transform, "CLEAR THE ROOMS. CROSS THE RIFT.\nHOW DEEP CAN YOU GO?", 22, Hex("B7C9D8"), new Vector2(0f, 1f), new Vector2(46f, -320f), new Vector2(440f, 80f));
         Button start = MakeButton("StartButton", titleCard.transform, "START", new Vector2(0f, 1f), new Vector2(46f, -438f), new Vector2(420f, 72f), true);
         Button quit = MakeButton("QuitButton", titleCard.transform, "QUIT", new Vector2(0f, 1f), new Vector2(46f, -528f), new Vector2(420f, 62f), false);
+
+        GameObject classCard = MakePanel("ClassCard", title.transform, new Vector2(1f, 0.5f), new Vector2(-76f, 24f),
+            new Vector2(830f, 460f), new Color(0.035f, 0.065f, 0.12f, 0.94f));
+        MakeText("ClassTitle", classCard.transform, "CHOOSE YOUR HERO", 31, Cyan,
+            new Vector2(0f, 1f), new Vector2(34f, -30f), new Vector2(760f, 52f), FontStyles.Bold);
+        Button warriorButton = MakeButton("WarriorClassButton", classCard.transform, "1  WARRIOR",
+            new Vector2(0f, 1f), new Vector2(34f, -105f), new Vector2(240f, 76f), false);
+        Button archerButton = MakeButton("ArcherClassButton", classCard.transform, "2  ARCHER",
+            new Vector2(0f, 1f), new Vector2(295f, -105f), new Vector2(240f, 76f), false);
+        Button mageButton = MakeButton("MageClassButton", classCard.transform, "3  MAGE",
+            new Vector2(0f, 1f), new Vector2(556f, -105f), new Vector2(240f, 76f), false);
+        TMP_Text classDescription = MakeText("ClassDescription", classCard.transform, HeroClassInfo.Description(HeroClass.Warrior), 23,
+            Hex("D6E3EC"), new Vector2(0f, 1f), new Vector2(38f, -225f), new Vector2(752f, 116f));
+        MakeText("ClassHint", classCard.transform, "PRESS 1 / 2 / 3 OR CLICK A CLASS  -  YOUR CHOICE IS KEPT ON RESTART", 18,
+            Hex("91A9BC"), new Vector2(0f, 1f), new Vector2(38f, -370f), new Vector2(752f, 48f));
+
         MakePanel("ControlsPlate", title.transform, new Vector2(0.5f, 0f), new Vector2(0f, 16f), new Vector2(1240f, 84f), new Color(0.025f, 0.045f, 0.09f, 0.82f));
         MakeText("Controls", title.transform, "WASD - MOVE     MOUSE - CAMERA     LMB - ATTACK\nSPACE - DODGE     Q / MMB - TARGET     ESC - PAUSE", 20, Color.white,
             new Vector2(0.5f, 0f), new Vector2(0f, 22f), new Vector2(1200f, 72f));
 
         GameObject hud = FullRect("HudScreen", canvasObject.transform);
         GameObject playerPlate = MakePanel("PlayerStatus", hud.transform, new Vector2(0f, 1f), new Vector2(30f, -30f), new Vector2(370f, 112f), new Color(0.035f, 0.065f, 0.12f, 0.88f));
-        MakeText("WarriorLabel", playerPlate.transform, "WARRIOR", 21, Color.white, new Vector2(0f, 1f), new Vector2(20f, -14f), new Vector2(320f, 34f), FontStyles.Bold);
+        TMP_Text heroLabel = MakeText("HeroLabel", playerPlate.transform, "WARRIOR", 21, Color.white, new Vector2(0f, 1f), new Vector2(20f, -14f), new Vector2(320f, 34f), FontStyles.Bold);
         Image playerFill = MakeBar("PlayerHealth", playerPlate.transform, new Vector2(20f, -58f), new Vector2(330f, 24f), Cyan);
         TextMeshProUGUI dodge = MakeText("Dodge", playerPlate.transform, "SPACE  DODGE READY", 17, Hex("D6E3EC"), new Vector2(0f, 1f), new Vector2(20f, -86f), new Vector2(330f, 26f));
         MakePanel("ObjectivePlate", hud.transform, new Vector2(0.5f, 0f), new Vector2(0f, 28f), new Vector2(800f, 88f), new Color(0.025f, 0.045f, 0.09f, 0.76f));
@@ -451,10 +477,15 @@ public static class BuildPrototype
         Bind(controller, "pauseScreen", pause);
         Bind(controller, "resultsScreen", results);
         Bind(controller, "playerHealthFill", playerFill);
+        Bind(controller, "heroLabel", heroLabel);
         Bind(controller, "dodgeText", dodge);
         Bind(controller, "objectiveText", objective);
         Bind(controller, "resultTitle", resultTitle);
         Bind(controller, "resultStats", resultStats);
+        Bind(controller, "classDescription", classDescription);
+        Bind(controller, "warriorButton", warriorButton);
+        Bind(controller, "archerButton", archerButton);
+        Bind(controller, "mageButton", mageButton);
         Bind(controller, "startButton", start);
         Bind(controller, "quitButton", quit);
         Bind(controller, "resumeButton", resume);

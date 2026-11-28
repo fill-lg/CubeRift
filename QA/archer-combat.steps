@@ -1,0 +1,31 @@
+wait 1.5
+click @ARCHER
+wait 0.25
+key Enter
+wait 0.8
+key Q
+wait 0.3
+shot 01-archer-focus
+mdown
+mup
+wait 0.65
+tel
+shot 02-arrow-hit
+mdown
+mup
+wait 0.6
+mdown
+mup
+wait 0.7
+tel
+shot 03-archer-combat
+audit hud 1280x720,1600x900
+key Escape
+wait 0.3
+click @MENU
+wait 1
+tel
+shot 04-archer-kept-title
+key Enter
+wait 0.7
+tel

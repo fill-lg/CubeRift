@@ -54,7 +54,7 @@ namespace CubeRift
             Health playerHealth = GetComponent<Health>();
             foreach (Health candidate in FindObjectsByType<Health>(FindObjectsSortMode.None))
             {
-                if (candidate != playerHealth && candidate.GetComponent<OrcBrain>() != null)
+                if (candidate != playerHealth && candidate.GetComponent<EnemyUnit>() != null)
                     enemies.Add(candidate);
             }
         }

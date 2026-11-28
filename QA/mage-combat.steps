@@ -1,0 +1,22 @@
+wait 1.5
+click @MAGE
+wait 0.25
+key Enter
+wait 0.8
+key Q
+wait 0.3
+shot 01-mage-focus
+mdown
+mup
+wait 0.9
+tel
+shot 02-arcane-hit
+mdown
+mup
+wait 0.9
+mdown
+mup
+wait 1
+tel
+shot 03-mage-combat
+audit hud 1280x720,1600x900

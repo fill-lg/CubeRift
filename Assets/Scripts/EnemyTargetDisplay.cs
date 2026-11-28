@@ -11,6 +11,7 @@ namespace CubeRift
         [SerializeField] private GameObject displayRoot;
         [SerializeField] private Image healthFill;
         [SerializeField] private TMP_Text healthText;
+        [SerializeField] private TMP_Text nameText;
         private Camera mainCamera;
 
         private void LateUpdate()
@@ -24,11 +25,13 @@ namespace CubeRift
             float ratio = Mathf.Clamp01(health.Current / health.Maximum);
             healthFill.fillAmount = ratio;
             healthText.text = $"{Mathf.CeilToInt(health.Current)} / {Mathf.CeilToInt(health.Maximum)}";
+            EnemyUnit unit = health.GetComponent<EnemyUnit>();
+            if (nameText != null && unit != null) nameText.text = unit.DisplayName;
             if (mainCamera == null) mainCamera = Camera.main;
             if (mainCamera != null) displayRoot.transform.rotation = mainCamera.transform.rotation;
         }
 
         public string QaTel() =>
-            $"target_hp={health.Current:0} target_fill={healthFill.fillAmount:0.00} target_visible={(displayRoot.activeSelf ? 1 : 0)}";
+            $"target_hp={health.Current:0}/{health.Maximum:0} target_fill={healthFill.fillAmount:0.00} target_visible={(displayRoot.activeSelf ? 1 : 0)}";
     }
 }

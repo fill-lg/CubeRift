@@ -427,9 +427,9 @@ namespace QA
         IEnumerator RiftClear()
         {
             int defeated = 0;
-            foreach (MonoBehaviour brain in FindAll<MonoBehaviour>().Where(x => x != null && x.GetType().Name == "OrcBrain"))
+            foreach (MonoBehaviour unit in FindAll<MonoBehaviour>().Where(x => x != null && x.GetType().Name == "EnemyUnit"))
             {
-                Component health = brain.GetComponent("Health");
+                Component health = unit.GetComponent("Health");
                 if (health == null) continue;
                 PropertyInfo dead = health.GetType().GetProperty("IsDead");
                 if (dead != null && (bool)dead.GetValue(health, null)) continue;

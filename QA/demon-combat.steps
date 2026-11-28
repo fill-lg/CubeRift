@@ -1,0 +1,36 @@
+wait 1.2
+key Enter
+wait 0.6
+riftclear
+wait 1
+riftenter
+wait 0.5
+riftclear
+wait 1
+riftenter
+wait 0.5
+riftclear
+wait 1
+riftenter
+wait 0.5
+shot 01-final-room
+riftclear
+wait 1
+riftenter
+wait 1
+shot 02-demon-room
+tel
+key Q
+wait 0.4
+shot 03-brute-focus
+key Q
+wait 0.35
+shot 04-caster-focus
+key Q
+wait 0.2
+key Q
+wait 0.2
+wait 2.5
+tel
+shot 05-demon-attacks
+audit hud 1280x720,1600x900
