@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.InputSystem;
 
@@ -20,6 +21,7 @@ namespace CubeRift
         private HeroProgression progression;
         private InputAction moveAction;
         private InputAction attackAction;
+        private InputAction abilityAction;
         private InputAction dodgeAction;
         private Vector3 planarVelocity;
         private Vector3 dodgeDirection;
@@ -40,18 +42,28 @@ namespace CubeRift
         private float baseProjectileSpeed = 27f;
         private float dodgeTime;
         private float dodgeCooldown;
+        private float abilityTime = -1f;
+        private float abilityCooldown;
         private bool attackHit;
+        private bool abilityHit;
         private int attacks;
+        private int abilityUses;
 
         public HeroClass Class { get; private set; } = HeroClass.Warrior;
         public float DodgeCooldown => dodgeCooldown;
+        public float AbilityCooldown => abilityCooldown;
+        public float AbilityCooldownDuration => Class == HeroClass.Warrior ? 6f : Class == HeroClass.Archer ? 5f : 7f;
+        public string AbilityName => Class == HeroClass.Warrior ? "WHIRLWIND" : Class == HeroClass.Archer ? "FAN VOLLEY" : "RIFT NOVA";
         public int AttackCount => attacks;
+        public int AbilityUseCount => abilityUses;
         public float AttackDamage => attackDamage;
         public float MaximumHealth => health != null ? health.Maximum : baseMaximumHealth;
         public float MoveSpeed => moveSpeed;
         public float AttackDuration => attackDuration;
         public float MeleeRadius => meleeRadius;
         public float SplashRadius => splashRadius;
+        public float AbilityDamage => Class == HeroClass.Warrior ? attackDamage * 1.6f : Class == HeroClass.Archer ? attackDamage * 0.8f : attackDamage * 1.35f;
+        public float AbilityRadius => Class == HeroClass.Warrior ? 2.15f + meleeRadius : Class == HeroClass.Mage ? 1.45f + splashRadius : 0f;
         public HeroProgression Progression => progression;
 
         private void Awake()
@@ -69,6 +81,8 @@ namespace CubeRift
                 .With("Left", "<Keyboard>/a").With("Right", "<Keyboard>/d");
             attackAction = new InputAction("Attack", InputActionType.Button);
             attackAction.AddBinding("<Mouse>/leftButton");
+            abilityAction = new InputAction("Ability", InputActionType.Button);
+            abilityAction.AddBinding("<Mouse>/rightButton");
             dodgeAction = new InputAction("Dodge", InputActionType.Button);
             dodgeAction.AddBinding("<Keyboard>/space");
         }
@@ -77,6 +91,7 @@ namespace CubeRift
         {
             moveAction.Enable();
             attackAction.Enable();
+            abilityAction.Enable();
             dodgeAction.Enable();
         }
 
@@ -84,6 +99,7 @@ namespace CubeRift
         {
             moveAction.Disable();
             attackAction.Disable();
+            abilityAction.Disable();
             dodgeAction.Disable();
         }
 
@@ -120,6 +136,10 @@ namespace CubeRift
             }
             attackTime = -1f;
             attackHit = false;
+            abilityTime = -1f;
+            abilityHit = false;
+            abilityCooldown = 0f;
+            abilityUses = 0;
             if (progression == null)
             {
                 progression = GetComponent<HeroProgression>();
@@ -154,6 +174,7 @@ namespace CubeRift
 
             float dt = Time.deltaTime;
             dodgeCooldown = Mathf.Max(0f, dodgeCooldown - dt);
+            abilityCooldown = Mathf.Max(0f, abilityCooldown - dt);
             Vector2 input = moveAction.ReadValue<Vector2>();
             Vector3 forward = cameraTransform.forward;
             forward.y = 0f;
@@ -169,11 +190,12 @@ namespace CubeRift
                 dodgeTime = 0.25f;
                 dodgeCooldown = dodgeCooldownDuration;
                 attackTime = -1f;
+                abilityTime = -1f;
                 health.Invulnerable = true;
                 animator.TriggerDodge();
             }
 
-            if (attackAction.WasPressedThisFrame() && attackTime < 0f && dodgeTime <= 0f)
+            if (attackAction.WasPressedThisFrame() && attackTime < 0f && abilityTime < 0f && dodgeTime <= 0f)
             {
                 attackTime = 0f;
                 attackHit = false;
@@ -182,6 +204,18 @@ namespace CubeRift
                 animator.TriggerAttack();
             }
 
+            if (abilityAction.WasPressedThisFrame() && abilityCooldown <= 0f && abilityTime < 0f && attackTime < 0f && dodgeTime <= 0f)
+            {
+                abilityTime = 0f;
+                abilityHit = false;
+                abilityCooldown = AbilityCooldownDuration;
+                abilityUses++;
+                FaceTargetForAttack();
+                animator.TriggerAttack();
+                Debug.Log($"HERO ABILITY CAST: class={Class} name={AbilityName} cooldown={AbilityCooldownDuration:0.0} damage={AbilityDamage:0.0} radius={AbilityRadius:0.00}");
+            }
+
+            bool acting = attackTime >= 0f || abilityTime >= 0f;
             Vector3 desired;
             if (dodgeTime > 0f)
             {
@@ -192,9 +226,9 @@ namespace CubeRift
             }
             else
             {
-                float speed = attackTime >= 0f ? moveSpeed * (Class == HeroClass.Warrior ? 0.45f : 0.7f) : moveSpeed;
+                float speed = acting ? moveSpeed * (Class == HeroClass.Warrior ? 0.45f : 0.7f) : moveSpeed;
                 desired = wishDirection * speed;
-                if (wishDirection.sqrMagnitude > 0.001f && attackTime < 0f)
+                if (wishDirection.sqrMagnitude > 0.001f && !acting)
                 {
                     Quaternion target = Quaternion.LookRotation(wishDirection, Vector3.up);
                     transform.rotation = Quaternion.RotateTowards(transform.rotation, target, 720f * dt);
@@ -214,6 +248,17 @@ namespace CubeRift
                     PerformAttack();
                 }
                 if (attackTime >= attackDuration) attackTime = -1f;
+            }
+
+            if (abilityTime >= 0f)
+            {
+                abilityTime += dt;
+                if (!abilityHit && abilityTime >= 0.2f)
+                {
+                    abilityHit = true;
+                    PerformAbility();
+                }
+                if (abilityTime >= 0.5f) abilityTime = -1f;
             }
 
             animator.SetMove(planarVelocity.magnitude / moveSpeed);
@@ -281,11 +326,64 @@ namespace CubeRift
             }
         }
 
+        private void PerformAbility()
+        {
+            if (Class == HeroClass.Warrior)
+            {
+                Vector3 ground = new Vector3(transform.position.x, 0.14f, transform.position.z);
+                HeroAbilityEffect.Spawn(ground, AbilityRadius, arrowMaterial, new Color(1f, 0.68f, 0.2f), 0.55f);
+                DamageEnemiesInRadius(transform.position + Vector3.up * 0.9f, AbilityRadius, AbilityDamage);
+                return;
+            }
+
+            if (Class == HeroClass.Mage)
+            {
+                Health target = AimTarget();
+                Vector3 center = transform.position + transform.forward * 5f;
+                if (target != null && (target.transform.position - transform.position).sqrMagnitude <= (attackRange + 4f) * (attackRange + 4f))
+                    center = target.transform.position;
+                center.y = 0.14f;
+                HeroAbilityEffect.Spawn(center, AbilityRadius, magicMaterial, new Color(0.65f, 0.35f, 1f), 0.7f);
+                DamageEnemiesInRadius(center + Vector3.up * 0.9f, AbilityRadius, AbilityDamage);
+                return;
+            }
+
+            Health aim = AimTarget();
+            Vector3 origin = transform.position + Vector3.up * 1.25f + transform.forward * 0.7f;
+            Vector3 direction = transform.forward;
+            if (aim != null && (aim.transform.position - transform.position).sqrMagnitude <= (attackRange + 4f) * (attackRange + 4f))
+                direction = (aim.transform.position + Vector3.up * 1.05f - origin).normalized;
+            for (int i = 0; i < 5; i++)
+            {
+                Vector3 shotDirection = Quaternion.AngleAxis((i - 2) * 7f, Vector3.up) * direction;
+                CombatProjectile.Spawn(health, true, origin, shotDirection,
+                    projectileSpeed * 1.1f, AbilityDamage, attackRange + 4f, 0f,
+                    ProjectileStyle.Arrow, arrowMaterial);
+            }
+            Vector3 effectPosition = new Vector3(transform.position.x, 0.14f, transform.position.z);
+            HeroAbilityEffect.Spawn(effectPosition, 1.3f, arrowMaterial, new Color(0.55f, 1f, 0.65f), 0.35f);
+            Debug.Log($"HERO ABILITY VOLLEY: class={Class} projectiles=5 spread=28 speed={projectileSpeed * 1.1f:0.0}");
+        }
+
+        private void DamageEnemiesInRadius(Vector3 center, float radius, float damage)
+        {
+            HashSet<Health> damaged = new HashSet<Health>();
+            foreach (Collider hit in Physics.OverlapSphere(center, radius, ~0, QueryTriggerInteraction.Ignore))
+            {
+                Health target = hit.GetComponentInParent<Health>();
+                if (target == null || target == health || target.GetComponent<EnemyUnit>() == null || target.IsDead || !damaged.Add(target)) continue;
+                target.TakeDamage(damage);
+                target.GetComponent<VoxelActorAnimator>()?.TriggerHit();
+                Debug.Log($"ABILITY HIT: class={Class} name={AbilityName} target={target.name} hp={target.Current:0.0} damage={damage:0.0}");
+            }
+        }
+
         public void ResetForNextRoom()
         {
             planarVelocity = Vector3.zero;
             verticalVelocity = -2f;
             attackTime = -1f;
+            abilityTime = -1f;
             dodgeTime = 0f;
             health.Invulnerable = false;
             animator.SetMove(0f);
@@ -297,6 +395,6 @@ namespace CubeRift
         }
 
         public string QaTel() =>
-            $"class={Class} hp={health.Current:0}/{health.Maximum:0} dodge={dodgeCooldown:0.00} attacks={attacks} target={(targetLock != null && targetLock.Current != null ? targetLock.Current.name : "None")} state={GameFlow.Instance?.State} {progression.QaTel()}";
+            $"class={Class} hp={health.Current:0}/{health.Maximum:0} dodge={dodgeCooldown:0.00} ability={AbilityName} ability_cd={abilityCooldown:0.00} ability_uses={abilityUses} ability_damage={AbilityDamage:0.0} ability_radius={AbilityRadius:0.00} attacks={attacks} target={(targetLock != null && targetLock.Current != null ? targetLock.Current.name : "None")} state={GameFlow.Instance?.State} {progression.QaTel()}";
     }
 }

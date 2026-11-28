@@ -445,17 +445,19 @@ public static class BuildPrototype
         MakeText("ClassHint", classCard.transform, "PRESS 1 / 2 / 3 OR CLICK A CLASS  -  YOUR CHOICE IS KEPT ON RESTART", 18,
             Hex("91A9BC"), new Vector2(0f, 1f), new Vector2(38f, -370f), new Vector2(752f, 48f));
 
-        MakePanel("ControlsPlate", title.transform, new Vector2(0.5f, 0f), new Vector2(0f, 16f), new Vector2(1240f, 84f), new Color(0.025f, 0.045f, 0.09f, 0.82f));
-        MakeText("Controls", title.transform, "WASD - MOVE     MOUSE - CAMERA     LMB - ATTACK\nSPACE - DODGE     Q / MMB - TARGET     ESC - PAUSE", 20, Color.white,
-            new Vector2(0.5f, 0f), new Vector2(0f, 22f), new Vector2(1200f, 72f));
+        MakePanel("ControlsPlate", title.transform, new Vector2(0.5f, 0f), new Vector2(0f, 16f), new Vector2(1400f, 84f), new Color(0.025f, 0.045f, 0.09f, 0.82f));
+        MakeText("Controls", title.transform, "WASD - MOVE     MOUSE - CAMERA     LMB - ATTACK     RMB - ABILITY\nSPACE - DODGE     Q / MMB - TARGET     ESC - PAUSE", 20, Color.white,
+            new Vector2(0.5f, 0f), new Vector2(0f, 22f), new Vector2(1360f, 72f));
 
         GameObject hud = FullRect("HudScreen", canvasObject.transform);
-        GameObject playerPlate = MakePanel("PlayerStatus", hud.transform, new Vector2(0f, 1f), new Vector2(30f, -30f), new Vector2(400f, 164f), new Color(0.035f, 0.065f, 0.12f, 0.88f));
+        GameObject playerPlate = MakePanel("PlayerStatus", hud.transform, new Vector2(0f, 1f), new Vector2(30f, -30f), new Vector2(400f, 206f), new Color(0.035f, 0.065f, 0.12f, 0.88f));
         TMP_Text heroLabel = MakeText("HeroLabel", playerPlate.transform, "WARRIOR  -  LV 1", 21, Color.white, new Vector2(0f, 1f), new Vector2(20f, -12f), new Vector2(360f, 32f), FontStyles.Bold);
         Image playerFill = MakeBar("PlayerHealth", playerPlate.transform, new Vector2(20f, -52f), new Vector2(360f, 24f), Cyan);
         TextMeshProUGUI dodge = MakeText("Dodge", playerPlate.transform, "SPACE  DODGE READY", 17, Hex("D6E3EC"), new Vector2(0f, 1f), new Vector2(20f, -82f), new Vector2(360f, 24f));
-        Image experienceFill = MakeBar("Experience", playerPlate.transform, new Vector2(20f, -112f), new Vector2(360f, 13f), Amber);
-        TextMeshProUGUI experienceText = MakeText("ExperienceText", playerPlate.transform, "XP  0 / 60", 16, Hex("D6E3EC"), new Vector2(0f, 1f), new Vector2(20f, -131f), new Vector2(360f, 24f));
+        TextMeshProUGUI abilityText = MakeText("AbilityText", playerPlate.transform, "RMB  WHIRLWIND READY", 16, Hex("D6E3EC"), new Vector2(0f, 1f), new Vector2(20f, -107f), new Vector2(360f, 24f));
+        Image abilityFill = MakeBar("AbilityCooldown", playerPlate.transform, new Vector2(20f, -132f), new Vector2(360f, 7f), Hex("B58CF2"));
+        Image experienceFill = MakeBar("Experience", playerPlate.transform, new Vector2(20f, -149f), new Vector2(360f, 13f), Amber);
+        TextMeshProUGUI experienceText = MakeText("ExperienceText", playerPlate.transform, "XP  0 / 60", 16, Hex("D6E3EC"), new Vector2(0f, 1f), new Vector2(20f, -168f), new Vector2(360f, 24f));
         MakePanel("ObjectivePlate", hud.transform, new Vector2(0.5f, 0f), new Vector2(0f, 28f), new Vector2(800f, 88f), new Color(0.025f, 0.045f, 0.09f, 0.76f));
         TextMeshProUGUI objective = MakeText("Objective", hud.transform, "DEFEAT THE ORCS", 22, Color.white, new Vector2(0.5f, 0f), new Vector2(0f, 34f), new Vector2(760f, 76f), FontStyles.Bold);
 
@@ -496,8 +498,10 @@ public static class BuildPrototype
         Bind(controller, "upgradeScreen", upgrade);
         Bind(controller, "playerHealthFill", playerFill);
         Bind(controller, "experienceFill", experienceFill);
+        Bind(controller, "abilityFill", abilityFill);
         Bind(controller, "heroLabel", heroLabel);
         Bind(controller, "dodgeText", dodge);
+        Bind(controller, "abilityText", abilityText);
         Bind(controller, "experienceText", experienceText);
         Bind(controller, "objectiveText", objective);
         Bind(controller, "resultTitle", resultTitle);

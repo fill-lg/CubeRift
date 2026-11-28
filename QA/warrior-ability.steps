@@ -1,0 +1,14 @@
+wait 1.5
+shot 01-warrior-title
+key Enter
+wait 0.7
+key Q
+hold W 1.15
+rclick 0.5 0.5
+wait 0.25
+shot 02-warrior-whirlwind
+rclick 0.5 0.5
+wait 0.4
+tel
+shot 03-warrior-cooldown
+audit hud 1280x720,1600x900

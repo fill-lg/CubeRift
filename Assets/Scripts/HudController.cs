@@ -19,8 +19,10 @@ namespace CubeRift
         [SerializeField] private GameObject upgradeScreen;
         [SerializeField] private UnityEngine.UI.Image playerHealthFill;
         [SerializeField] private UnityEngine.UI.Image experienceFill;
+        [SerializeField] private UnityEngine.UI.Image abilityFill;
         [SerializeField] private TMP_Text heroLabel;
         [SerializeField] private TMP_Text dodgeText;
+        [SerializeField] private TMP_Text abilityText;
         [SerializeField] private TMP_Text experienceText;
         [SerializeField] private TMP_Text objectiveText;
         [SerializeField] private TMP_Text resultTitle;
@@ -85,6 +87,10 @@ namespace CubeRift
             HeroProgression progression = warrior.Progression;
             heroLabel.text = $"{HeroClassInfo.DisplayName(warrior.Class)}  -  LV {progression.CurrentLevel}";
             dodgeText.text = warrior.DodgeCooldown <= 0f ? "SPACE  DODGE READY" : $"DODGE  {warrior.DodgeCooldown:0.0}s";
+            abilityText.text = warrior.AbilityCooldown <= 0f
+                ? $"RMB  {warrior.AbilityName} READY"
+                : $"RMB  {warrior.AbilityName}  {warrior.AbilityCooldown:0.0}s";
+            abilityFill.fillAmount = 1f - Mathf.Clamp01(warrior.AbilityCooldown / warrior.AbilityCooldownDuration);
             experienceFill.fillAmount = progression.ExperienceRatio;
             experienceText.text = $"XP  {progression.CurrentExperience} / {progression.NextLevelExperience}";
             string room = $"{flow.DimensionName}  -  LOCATION {flow.LocationDepth}  -  ROOM {flow.RoomInLocation}/{flow.RoomsInLocation}";
@@ -140,7 +146,7 @@ namespace CubeRift
             }
         }
 
-        public string QaTel() => $"class={warrior.Class} player_fill={playerHealthFill.fillAmount:0.00} xp_fill={experienceFill.fillAmount:0.00}";
+        public string QaTel() => $"class={warrior.Class} player_fill={playerHealthFill.fillAmount:0.00} xp_fill={experienceFill.fillAmount:0.00} ability_fill={abilityFill.fillAmount:0.00}";
 
         public void RefreshState(GameState state)
         {

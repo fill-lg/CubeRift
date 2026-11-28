@@ -16,11 +16,11 @@ namespace CubeRift
             switch (heroClass)
             {
                 case HeroClass.Archer:
-                    return "ARCHER  -  90 HP  -  FAST ARROWS  -  LONG RANGE\nKeep moving and pick off targets before they get close.";
+                    return "ARCHER  -  90 HP  -  FAST ARROWS  -  LONG RANGE\nKeep moving and pick off targets before they get close.\nRMB  -  FAN VOLLEY: five arrows in a 28-degree spread.";
                 case HeroClass.Mage:
-                    return "MAGE  -  85 HP  -  ARCANE BLAST  -  AREA DAMAGE\nSlow, powerful projectiles damage clustered enemies.";
+                    return "MAGE  -  85 HP  -  ARCANE BLAST  -  AREA DAMAGE\nSlow, powerful projectiles damage clustered enemies.\nRMB  -  RIFT NOVA: heavy area damage at your target.";
                 default:
-                    return "WARRIOR  -  120 HP  -  SWORD  -  CLOSE COMBAT\nDurable melee fighter with a fast dodge and wide strikes.";
+                    return "WARRIOR  -  120 HP  -  SWORD  -  CLOSE COMBAT\nDurable melee fighter with a fast dodge and wide strikes.\nRMB  -  WHIRLWIND: strike every nearby enemy.";
             }
         }
     }

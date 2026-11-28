@@ -5,6 +5,11 @@
 - Unity `6000.0.72f1`, active Personal licence, URP, Input System, Cinemachine `3.1.8`, AI Navigation `2.0.12`, uGUI/TextMeshPro.
 - Three selectable heroes with persistent selection across in-app scene restarts: Warrior, Archer and Mage. Title buttons and keys 1/2/3 configure health, movement, attacks, model and animation.
 - Warrior: 120 HP, 5.5 m/s, 25 melee damage. Archer: 90 HP, 5.9 m/s, 18 projectile damage and 22 m range. Mage: 85 HP, 5.2 m/s, 34 projectile damage, 18 m range and 2.15 m splash radius.
+- Warrior RMB `Whirlwind`: 6 s cooldown, 1.6× attack damage to all enemies in a 3.4 m base radius. Wide Arc expands this radius.
+- Archer RMB `Fan Volley`: 5 s cooldown, five real arrows in a 28-degree spread at 0.8× attack damage each and 1.1× projectile speed. Progression modifies arrow speed, range and damage.
+- Mage RMB `Rift Nova`: 7 s cooldown, 1.35× attack damage in a 3.6 m base radius at the target or a forward fallback point. Expanding Void expands this radius.
+- Active abilities use a 0.2 s cast impact, class animation and `HeroAbilityEffect` rune rings, energy shards and light. They are blocked during basic attacks, dodge and cooldown.
+- HUD shows ability name, remaining cooldown and an independent fill bar. Title class cards and control hints describe RMB abilities.
 - `HeroProgression` stores independent level, experience, pending choices and modifiers for each class during a run. New runs and application launches do not preserve this progression as meta-progression.
 - Enemy XP rewards: Orc Guard 30, Orc Brute 45, Demon Caster 35 and Demon Brute 50. Room-clear bonus is `20 + 5 × (depth - 1)` XP. Excess XP carries into later levels.
 - Level thresholds begin at 60 XP and grow by about 30%, rounded to 5 XP. Every level grants one mandatory three-card draft after the room is cleared.
@@ -29,8 +34,13 @@
 - Windows release executable and launcher.
 - QA-only accelerated room clearing and transition commands in the inert-unless-invoked `QaPlaytest` runner.
 
-## Verified in v0.4.0
+## Verified in v0.5.0
 
+- Warrior Whirlwind hits both initial Orcs for 40 damage each: HP 100 → 60. Its cooldown is 6 s and a second RMB press during recovery does not increase the use count.
+- Archer Fan Volley spawns five real arrows in a 28-degree spread at 29.7 m/s. Three arrows hit the focused Orc: HP 100 → 85.6 → 71.2 → 56.8. Its cooldown is 5 s.
+- Mage Rift Nova hits the focused Orc for 45.9 damage: HP 100 → 54.1. Its cooldown is 7 s and its 3.6 m base radius is visible in the reviewed effect frame.
+- RMB cooldown text and fill remain readable at 1280×720 and 1600×900 with 0 HUD problems. Class title descriptions and control hints were reviewed visually.
+- Warrior basic melee regression: Orc HP 100 → 75 → 50 → 25. Mage full-location regression: all four upgrades, portal entry and End room 1/5 complete with `errors_logged=0`.
 - Final Windows build: succeeded, 0 errors and 0 build warnings; executable about 97 MB before compression.
 - Warrior, Archer and Mage each complete the first location through rooms 1/4, 2/4, 3/4 and 4/4, choose upgrades, open the final portal and enter location 2, room 1/5. Each reaches level 5.
 - Warrior real-input melee: Orc HP 100 → 75 → 50 → 25; Orc attacks reduce player HP correctly.
@@ -54,14 +64,14 @@
 
 - Rooms are seeded combat arenas linked sequentially, not a branching procedural dungeon graph.
 - Progression is run-based; there is no persistent meta-progression between application launches, loot or unlock tree yet.
-- Additional active class abilities, bosses, audio and final external asset packs are not implemented.
+- Only one active ability per class is implemented; additional ability slots, bosses, audio and final external asset packs are not implemented.
 - The 240 FPS setting is a cap, not a hardware-independent performance guarantee.
 - Two unused template packages remain (`collab-proxy`, `multiplayer.center`); they do not block the build.
 - Enemy windup/recovery intentionally appears stationary in telemetry; this is not a navigation stall.
 
 ## Next
 
-1. Additional active class abilities with dedicated inputs and cooldown UI.
-2. More varied enemy attack patterns and elite modifiers.
+1. More varied enemy attack patterns and elite modifiers.
+2. Additional run modifiers and ability-focused upgrades.
 3. Persistent class unlocks and meta-progression between runs.
 4. Boss encounters and a connected procedural room graph.

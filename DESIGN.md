@@ -2,7 +2,7 @@
 
 ## Playable target
 
-A third-person voxel action-roguelike prototype. The player selects Warrior, Archer or Mage, fights autonomous enemy squads and clears 4–8 arenas per location. Ordinary rooms open a gate; the final room opens a portal to another dimension. This sprint adds run-based experience, independent class progression and stacking upgrade drafts.
+A third-person voxel action-roguelike prototype. The player selects Warrior, Archer or Mage, fights autonomous enemy squads and clears 4–8 arenas per location. Ordinary rooms open a gate; the final room opens a portal to another dimension. This sprint adds a distinct RMB active ability for each class, independent cooldowns, combat effects and cooldown HUD on top of the existing run progression.
 
 ## Reference target
 
@@ -38,6 +38,15 @@ Warrior uses indigo/steel armour, amber trim, a plume, cape and sword. Archer us
 
 All classes share camera-relative movement, acceleration 35 m/s², rotation 720°/s and a 0.25 s dodge with cooldown. Selection is made on the title screen by buttons or keys 1/2/3 and is retained across scene restarts within the application session.
 
+## Active abilities
+
+- Warrior `Whirlwind`: RMB, 6 s cooldown, 40 base damage to every enemy within 3.4 m. Wide Arc also expands the ability radius.
+- Archer `Fan Volley`: RMB, 5 s cooldown, five real arrows in a 28-degree spread. Each arrow deals 14.4 base damage at 29.7 m/s and uses the hero's upgraded range and projectile speed.
+- Mage `Rift Nova`: RMB, 7 s cooldown, 45.9 base damage in a 3.6 m radius at the focused target or a forward fallback point. Expanding Void also expands the nova.
+- Abilities have a 0.2 s cast impact, use class animations and procedural rune-ring/shard effects, and cannot overlap a basic attack or dodge.
+- Ability cooldowns are independent of basic attack recovery and dodge. Damage upgrades modify ability damage; attack-speed upgrades do not shorten active cooldowns.
+- HUD shows the class ability name, remaining cooldown and a separate fill bar.
+
 ## Run progression
 
 - Enemy rewards: Orc Guard 30 XP, Orc Brute 45 XP, Demon Caster 35 XP, Demon Brute 50 XP.
@@ -62,7 +71,8 @@ Overworld is primarily orcs with occasional casters in deeper rooms. Nether mixe
 
 - WASD: camera-relative movement.
 - Mouse: orbit camera with inverted vertical input.
-- Left mouse: class attack.
+- Left mouse: class basic attack.
+- Right mouse: class active ability with an independent cooldown.
 - Space: dodge with a short cooldown.
 - Q: cycle living enemies within 18 m; clear after the last unselected target.
 - Middle mouse: toggle the nearest target.
@@ -116,6 +126,6 @@ The QA runner is inert unless launched with QA arguments. Accelerated `riftclear
 
 ## Acceptance
 
-The project compiles without errors and the Windows build starts on the title screen. All three classes can fight, take damage, earn XP, choose upgrades, clear a full location and cross the portal. Upgrade effects apply to real stats and damage, stack correctly and gate exits until selected. Both demon archetypes navigate and damage the player. Target cycling works across enemy types. New QA runs complete without logged errors or HUD-audit problems.
+The project compiles without errors and the Windows build starts on the title screen. All three classes can fight, take damage, earn XP, choose upgrades, clear a full location and cross the portal. Each RMB ability deals real damage and respects its independent cooldown. Upgrade effects apply to real stats and damage, stack correctly and gate exits until selected. Both demon archetypes navigate and damage the player. Target cycling works across enemy types. New QA runs complete without logged errors or HUD-audit problems.
 
-This remains a prototype: no claim is made about persistent meta-progression, loot, additional active abilities, bosses, audio or a branching dungeon graph until those systems are implemented.
+This remains a prototype: no claim is made about persistent meta-progression, loot, additional ability slots, bosses, audio or a branching dungeon graph until those systems are implemented.
