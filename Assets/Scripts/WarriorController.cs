@@ -44,6 +44,11 @@ namespace CubeRift
         private float dodgeCooldown;
         private float abilityTime = -1f;
         private float abilityCooldown;
+        private float abilityCooldownMultiplier = 1f;
+        private float abilityCooldownReduction;
+        private float abilityDamageMultiplier = 1f;
+        private float abilityRadiusBonus;
+        private int abilityProjectileCountBonus;
         private bool attackHit;
         private bool abilityHit;
         private int attacks;
@@ -52,7 +57,14 @@ namespace CubeRift
         public HeroClass Class { get; private set; } = HeroClass.Warrior;
         public float DodgeCooldown => dodgeCooldown;
         public float AbilityCooldown => abilityCooldown;
-        public float AbilityCooldownDuration => Class == HeroClass.Warrior ? 6f : Class == HeroClass.Archer ? 5f : 7f;
+        public float AbilityCooldownDuration
+        {
+            get
+            {
+                float baseCooldown = Class == HeroClass.Warrior ? 6f : Class == HeroClass.Archer ? 5f : 7f;
+                return Mathf.Max(2f, baseCooldown * abilityCooldownMultiplier - abilityCooldownReduction);
+            }
+        }
         public string AbilityName => Class == HeroClass.Warrior ? "WHIRLWIND" : Class == HeroClass.Archer ? "FAN VOLLEY" : "RIFT NOVA";
         public int AttackCount => attacks;
         public int AbilityUseCount => abilityUses;
@@ -62,8 +74,9 @@ namespace CubeRift
         public float AttackDuration => attackDuration;
         public float MeleeRadius => meleeRadius;
         public float SplashRadius => splashRadius;
-        public float AbilityDamage => Class == HeroClass.Warrior ? attackDamage * 1.6f : Class == HeroClass.Archer ? attackDamage * 0.8f : attackDamage * 1.35f;
-        public float AbilityRadius => Class == HeroClass.Warrior ? 2.15f + meleeRadius : Class == HeroClass.Mage ? 1.45f + splashRadius : 0f;
+        public float AbilityDamage => (Class == HeroClass.Warrior ? attackDamage * 1.6f : Class == HeroClass.Archer ? attackDamage * 0.8f : attackDamage * 1.35f) * abilityDamageMultiplier;
+        public float AbilityRadius => (Class == HeroClass.Warrior ? 2.15f + meleeRadius : Class == HeroClass.Mage ? 1.45f + splashRadius : 0f) + abilityRadiusBonus;
+        public int AbilityProjectileCount => 5 + abilityProjectileCountBonus;
         public HeroProgression Progression => progression;
 
         private void Awake()
@@ -161,6 +174,12 @@ namespace CubeRift
             splashRadius = (Class == HeroClass.Mage ? 2.15f : 0f) + modifiers.SplashRadiusBonus;
             projectileSpeed = baseProjectileSpeed * modifiers.ProjectileSpeedMultiplier;
             dodgeCooldownDuration = 1.1f * modifiers.DodgeCooldownMultiplier;
+            abilityCooldownMultiplier = modifiers.AbilityCooldownMultiplier;
+            abilityCooldownReduction = modifiers.AbilityCooldownReduction;
+            abilityDamageMultiplier = modifiers.AbilityDamageMultiplier;
+            abilityRadiusBonus = modifiers.AbilityRadiusBonus;
+            abilityProjectileCountBonus = modifiers.AbilityProjectileCountBonus;
+            abilityCooldown = Mathf.Min(abilityCooldown, AbilityCooldownDuration);
             health.ConfigureMaximum(baseMaximumHealth + modifiers.MaximumHealthBonus, restoreHealth, healAmount);
         }
 
@@ -353,16 +372,18 @@ namespace CubeRift
             Vector3 direction = transform.forward;
             if (aim != null && (aim.transform.position - transform.position).sqrMagnitude <= (attackRange + 4f) * (attackRange + 4f))
                 direction = (aim.transform.position + Vector3.up * 1.05f - origin).normalized;
-            for (int i = 0; i < 5; i++)
+            int projectileCount = AbilityProjectileCount;
+            for (int i = 0; i < projectileCount; i++)
             {
-                Vector3 shotDirection = Quaternion.AngleAxis((i - 2) * 7f, Vector3.up) * direction;
+                float angle = (i - (projectileCount - 1) * 0.5f) * 7f;
+                Vector3 shotDirection = Quaternion.AngleAxis(angle, Vector3.up) * direction;
                 CombatProjectile.Spawn(health, true, origin, shotDirection,
                     projectileSpeed * 1.1f, AbilityDamage, attackRange + 4f, 0f,
                     ProjectileStyle.Arrow, arrowMaterial);
             }
             Vector3 effectPosition = new Vector3(transform.position.x, 0.14f, transform.position.z);
             HeroAbilityEffect.Spawn(effectPosition, 1.3f, arrowMaterial, new Color(0.55f, 1f, 0.65f), 0.35f);
-            Debug.Log($"HERO ABILITY VOLLEY: class={Class} projectiles=5 spread=28 speed={projectileSpeed * 1.1f:0.0}");
+            Debug.Log($"HERO ABILITY VOLLEY: class={Class} projectiles={projectileCount} spread={(projectileCount - 1) * 7} speed={projectileSpeed * 1.1f:0.0}");
         }
 
         private void DamageEnemiesInRadius(Vector3 center, float radius, float damage)
@@ -395,6 +416,6 @@ namespace CubeRift
         }
 
         public string QaTel() =>
-            $"class={Class} hp={health.Current:0}/{health.Maximum:0} dodge={dodgeCooldown:0.00} ability={AbilityName} ability_cd={abilityCooldown:0.00} ability_uses={abilityUses} ability_damage={AbilityDamage:0.0} ability_radius={AbilityRadius:0.00} attacks={attacks} target={(targetLock != null && targetLock.Current != null ? targetLock.Current.name : "None")} state={GameFlow.Instance?.State} {progression.QaTel()}";
+            $"class={Class} hp={health.Current:0}/{health.Maximum:0} dodge={dodgeCooldown:0.00} ability={AbilityName} ability_cd={abilityCooldown:0.00} ability_cd_duration={AbilityCooldownDuration:0.00} ability_uses={abilityUses} ability_damage={AbilityDamage:0.0} ability_radius={AbilityRadius:0.00} ability_projectiles={AbilityProjectileCount} attacks={attacks} target={(targetLock != null && targetLock.Current != null ? targetLock.Current.name : "None")} state={GameFlow.Instance?.State} {progression.QaTel()}";
     }
 }

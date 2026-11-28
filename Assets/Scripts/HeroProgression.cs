@@ -4,7 +4,7 @@ using UnityEngine;
 
 namespace CubeRift
 {
-    public enum HeroUpgradeId { Power, Vitality, Swiftness, Haste, ClassSpecial }
+    public enum HeroUpgradeId { Power, Vitality, Swiftness, Haste, RiftFury, RiftAlacrity, RiftSiphon, AbilityMastery, ClassSpecial }
 
     public struct HeroStatModifiers
     {
@@ -17,6 +17,12 @@ namespace CubeRift
         public float MeleeRadiusBonus;
         public float RangeBonus;
         public float SplashRadiusBonus;
+        public float AbilityCooldownMultiplier;
+        public float AbilityCooldownReduction;
+        public float AbilityDamageMultiplier;
+        public float AbilityRadiusBonus;
+        public int AbilityProjectileCountBonus;
+        public float KillHealing;
 
         public static HeroStatModifiers Default => new HeroStatModifiers
         {
@@ -24,7 +30,9 @@ namespace CubeRift
             MoveMultiplier = 1f,
             AttackDurationMultiplier = 1f,
             DodgeCooldownMultiplier = 1f,
-            ProjectileSpeedMultiplier = 1f
+            ProjectileSpeedMultiplier = 1f,
+            AbilityCooldownMultiplier = 1f,
+            AbilityDamageMultiplier = 1f
         };
     }
 
@@ -61,6 +69,7 @@ namespace CubeRift
         public int NextLevelExperience => ExperienceForLevel(State.Level);
         public int PendingChoices => State.PendingChoices;
         public float ExperienceRatio => Mathf.Clamp01((float)State.Experience / NextLevelExperience);
+        public float KillHealing => State.Modifiers.KillHealing;
         public HeroUpgradeOption[] CurrentDraft => draft;
         private ClassProgress State => states[(int)warrior.Class];
 
@@ -110,12 +119,19 @@ namespace CubeRift
             if (State.PendingChoices <= 0 || draft == null || index < 0 || index >= draft.Length) return null;
             ClassProgress progress = State;
             HeroUpgradeOption selected = draft[index];
-            Apply(ref progress.Modifiers, selected.Id);
             progress.PendingChoices--;
             draft = null;
-            warrior.ApplyProgression(GetModifiers(warrior.Class), false, selected.Id == HeroUpgradeId.Vitality ? 15f : 0f);
+            GrantUpgrade(selected.Id);
             Debug.Log($"UPGRADE CHOSEN: class={warrior.Class} level={progress.Level} upgrade={selected.Title} pending={progress.PendingChoices} {StatsTel()}");
             return selected;
+        }
+
+        public void GrantUpgrade(HeroUpgradeId id)
+        {
+            ClassProgress progress = State;
+            Apply(ref progress.Modifiers, id);
+            warrior.ApplyProgression(progress.Modifiers, false, id == HeroUpgradeId.Vitality ? 15f : 0f);
+            Debug.Log($"UPGRADE APPLIED: class={warrior.Class} upgrade={id} {StatsTel()}");
         }
 
         private void Apply(ref HeroStatModifiers modifiers, HeroUpgradeId id)
@@ -135,6 +151,32 @@ namespace CubeRift
                 case HeroUpgradeId.Haste:
                     modifiers.AttackDurationMultiplier = Mathf.Max(0.5f, modifiers.AttackDurationMultiplier * 0.9f);
                     break;
+                case HeroUpgradeId.RiftFury:
+                    modifiers.DamageMultiplier *= 1.12f;
+                    break;
+                case HeroUpgradeId.RiftAlacrity:
+                    modifiers.AbilityCooldownMultiplier = Mathf.Max(0.5f, modifiers.AbilityCooldownMultiplier * 0.88f);
+                    break;
+                case HeroUpgradeId.RiftSiphon:
+                    modifiers.KillHealing += 3f;
+                    break;
+                case HeroUpgradeId.AbilityMastery:
+                    if (warrior.Class == HeroClass.Warrior)
+                    {
+                        modifiers.AbilityRadiusBonus += 0.35f;
+                        modifiers.AbilityCooldownReduction += 0.5f;
+                    }
+                    else if (warrior.Class == HeroClass.Archer)
+                    {
+                        modifiers.AbilityProjectileCountBonus += 2;
+                        modifiers.AbilityCooldownReduction += 0.4f;
+                    }
+                    else
+                    {
+                        modifiers.AbilityDamageMultiplier *= 1.25f;
+                        modifiers.AbilityCooldownReduction += 0.6f;
+                    }
+                    break;
                 case HeroUpgradeId.ClassSpecial:
                     if (warrior.Class == HeroClass.Warrior) modifiers.MeleeRadiusBonus += 0.2f;
                     else if (warrior.Class == HeroClass.Archer)
@@ -153,12 +195,20 @@ namespace CubeRift
             string specialTitle = heroClass == HeroClass.Warrior ? "WIDE ARC" : heroClass == HeroClass.Archer ? "SWIFT ARROWS" : "EXPANDING VOID";
             string specialDescription = heroClass == HeroClass.Warrior ? "+0.20 m sword strike radius" :
                 heroClass == HeroClass.Archer ? "+20% arrow speed  -  +2 m range" : "+0.45 m arcane blast radius";
+            string masteryTitle = heroClass == HeroClass.Warrior ? "CYCLONE MASTERY" :
+                heroClass == HeroClass.Archer ? "VOLLEY MASTERY" : "NOVA MASTERY";
+            string masteryDescription = heroClass == HeroClass.Warrior ? "+0.35 m radius  -  0.5 s faster cooldown" :
+                heroClass == HeroClass.Archer ? "+2 arrows  -  0.4 s faster cooldown" : "+25% nova damage  -  0.6 s faster cooldown";
             return new List<HeroUpgradeOption>
             {
                 new HeroUpgradeOption(HeroUpgradeId.Power, power, "+18% attack damage"),
                 new HeroUpgradeOption(HeroUpgradeId.Vitality, "RIFT VITALITY", "+15 maximum HP  -  heal 15 HP"),
                 new HeroUpgradeOption(HeroUpgradeId.Swiftness, "RIFT BOOTS", "+8% move speed  -  faster dodge recovery"),
                 new HeroUpgradeOption(HeroUpgradeId.Haste, "BATTLE RHYTHM", "10% faster attack recovery"),
+                new HeroUpgradeOption(HeroUpgradeId.RiftFury, "RIFT FURY", "+12% basic and ability damage"),
+                new HeroUpgradeOption(HeroUpgradeId.RiftAlacrity, "RIFT ALACRITY", "12% shorter active ability cooldown"),
+                new HeroUpgradeOption(HeroUpgradeId.RiftSiphon, "RIFT SIPHON", "Heal 3 HP per enemy kill"),
+                new HeroUpgradeOption(HeroUpgradeId.AbilityMastery, masteryTitle, masteryDescription),
                 new HeroUpgradeOption(HeroUpgradeId.ClassSpecial, specialTitle, specialDescription)
             };
         }
@@ -166,7 +216,7 @@ namespace CubeRift
         private static int ExperienceForLevel(int level) => Mathf.Max(5, Mathf.RoundToInt(60f * Mathf.Pow(1.3f, level - 1) / 5f) * 5);
 
         private string StatsTel() =>
-            $"damage={warrior.AttackDamage:0.0} max_hp={warrior.MaximumHealth:0} move={warrior.MoveSpeed:0.00} recovery={warrior.AttackDuration:0.00} melee={warrior.MeleeRadius:0.00} splash={warrior.SplashRadius:0.00}";
+            $"damage={warrior.AttackDamage:0.0} max_hp={warrior.MaximumHealth:0} move={warrior.MoveSpeed:0.00} recovery={warrior.AttackDuration:0.00} melee={warrior.MeleeRadius:0.00} splash={warrior.SplashRadius:0.00} ability_cd={warrior.AbilityCooldownDuration:0.00} ability_damage={warrior.AbilityDamage:0.0} ability_radius={warrior.AbilityRadius:0.00} ability_projectiles={warrior.AbilityProjectileCount} kill_heal={KillHealing:0}";
 
         public string QaTel()
         {

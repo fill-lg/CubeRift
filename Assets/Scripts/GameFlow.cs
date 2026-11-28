@@ -170,6 +170,12 @@ namespace CubeRift
                 if (unit.IsElite) experience *= 2;
             }
             Progression.AddExperience(experience);
+            float killHealing = Progression.KillHealing;
+            if (killHealing > 0f)
+            {
+                playerHealth.Heal(killHealing);
+                Debug.Log($"RIFT SIPHON: target={enemy.name} heal={killHealing:0} player_hp={playerHealth.Current:0}");
+            }
             Debug.Log($"ENEMY REWARD: target={enemy.name} xp={experience} remaining={EnemiesRemaining}");
             if (EnemiesRemaining == 0 && !opening) StartCoroutine(OpenRift());
         }

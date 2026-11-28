@@ -1,0 +1,12 @@
+wait 1.5
+key Enter
+wait 0.7
+riftgrant AbilityMastery
+key Q
+hold W 1.15
+rclick 0.5 0.5
+wait 0.25
+shot 01-cyclone-mastery
+wait 0.4
+tel
+audit hud 1280x720,1600x900

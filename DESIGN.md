@@ -2,7 +2,7 @@
 
 ## Playable target
 
-A third-person voxel action-roguelike prototype. The player selects Warrior, Archer or Mage, fights autonomous enemy squads and clears 4–8 arenas per location. Ordinary rooms open a gate; the final room opens a portal to another dimension. This sprint adds elite enemy variants with distinct empowered attacks, gold visual markers and double XP rewards on top of the existing classes, abilities and run progression.
+A third-person voxel action-roguelike prototype. The player selects Warrior, Archer or Mage, fights autonomous enemy squads and clears 4–8 arenas per location. Ordinary rooms open a gate; the final room opens a portal to another dimension. This sprint adds three stackable run modifiers and class-specific active-ability mastery upgrades on top of the existing elite enemies, classes and run progression.
 
 ## Reference target
 
@@ -40,11 +40,11 @@ All classes share camera-relative movement, acceleration 35 m/s², rotation 720�
 
 ## Active abilities
 
-- Warrior `Whirlwind`: RMB, 6 s cooldown, 40 base damage to every enemy within 3.4 m. Wide Arc also expands the ability radius.
-- Archer `Fan Volley`: RMB, 5 s cooldown, five real arrows in a 28-degree spread. Each arrow deals 14.4 base damage at 29.7 m/s and uses the hero's upgraded range and projectile speed.
-- Mage `Rift Nova`: RMB, 7 s cooldown, 45.9 base damage in a 3.6 m radius at the focused target or a forward fallback point. Expanding Void also expands the nova.
+- Warrior `Whirlwind`: RMB, 6 s cooldown, 40 base damage to every enemy within 3.4 m. Wide Arc also expands the ability radius. `Cyclone Mastery` adds 0.35 m radius and removes 0.5 s cooldown.
+- Archer `Fan Volley`: RMB, 5 s cooldown, five real arrows in a 28-degree spread. Each arrow deals 14.4 base damage at 29.7 m/s and uses the hero's upgraded range and projectile speed. `Volley Mastery` adds two arrows and removes 0.4 s cooldown; a 7-degree step keeps every arrow count symmetric.
+- Mage `Rift Nova`: RMB, 7 s cooldown, 45.9 base damage in a 3.6 m radius at the focused target or a forward fallback point. Expanding Void also expands the nova. `Nova Mastery` multiplies ability damage by 1.25 and removes 0.6 s cooldown.
 - Abilities have a 0.2 s cast impact, use class animations and procedural rune-ring/shard effects, and cannot overlap a basic attack or dodge.
-- Ability cooldowns are independent of basic attack recovery and dodge. Damage upgrades modify ability damage; attack-speed upgrades do not shorten active cooldowns.
+- Ability cooldowns are independent of basic attack recovery and dodge. Damage upgrades modify ability damage; attack-speed upgrades do not shorten active cooldowns. `Rift Alacrity` and mastery reductions do affect them, with a final 2 s minimum.
 - HUD shows the class ability name, remaining cooldown and a separate fill bar.
 
 ## Run progression
@@ -53,8 +53,8 @@ All classes share camera-relative movement, acceleration 35 m/s², rotation 720�
 - Room-clear reward: `20 + 5 × (depth - 1)` XP. Experience beyond a threshold carries forward.
 - Level 2 costs 60 XP; later thresholds grow by about 30%, rounded to a multiple of 5.
 - Each level grants one choice from three cards after clearing the current room. The first card is always the class special; the other two are sampled from shared upgrades without replacement within that draft.
-- Shared upgrades: +18% damage, +15 maximum HP plus 15 healing, +8% movement speed with shorter dodge cooldown, and 10% faster attack recovery.
-- Upgrades stack. Cooldown reduction is clamped to preserve playable attack and dodge timing.
+- Shared upgrades: +18% damage, +15 maximum HP plus 15 healing, +8% movement speed with shorter dodge cooldown, and 10% faster attack recovery. New cards add `Rift Fury` (+12% basic and ability damage), `Rift Alacrity` (0.88× ability cooldown, 0.5 multiplier floor) and `Rift Siphon` (3 HP per kill).
+- Upgrades stack. Cooldown reduction is clamped to preserve playable attack, dodge and ability timing.
 - The upgrade state pauses gameplay. The gate or portal stays closed until every pending choice for that draft is resolved by click or keys 1/2/3.
 - Class states are independent during the current run. Persistent meta-progression between application launches is intentionally outside this sprint.
 
@@ -102,9 +102,9 @@ A `-runSeed N` command-line argument supports repeatable QA runs. Dimension sele
 
 Unity 6000.0.72f1, Universal Render Pipeline, Input System, Cinemachine, AI Navigation, uGUI/TextMeshPro. Assembly definitions separate runtime, editor and QA code.
 
-`RiftRunController` owns room identity, seeded assembly, difficulty, elite rolls, templates and transitions. `GameFlow` owns encounter state, upgrade gating, exits and elite XP rewards. `HeroProgression` owns per-class run XP, levels, drafts and modifiers. `WarriorController` is the shared three-class hero controller retained under its original name for scene serialization; it applies progression to live stats. `Health` supports maximum-HP bonuses without unwanted full healing. `HeroAppearance` selects rigs; `CombatProjectile` handles ranged damage; `EnemyUnit` identifies every hostile and owns idempotent elite promotion and visuals; `OrcBrain` and `DemonBrain` implement normal and elite AI attacks. `HeroAbilityEffect` is also reused for enemy ground slams. `TargetLockController` refreshes after generation. `VoxelActorAnimator` handles class and enemy motion. Scene construction and visuals remain in editor helpers.
+`RiftRunController` owns room identity, seeded assembly, difficulty, elite rolls, templates and transitions. `GameFlow` owns encounter state, upgrade gating, exits, elite XP rewards and Rift Siphon kill healing. `HeroProgression` owns per-class run XP, levels, drafts and modifiers, with one `GrantUpgrade` path shared by normal choices and QA. `WarriorController` is the shared three-class hero controller retained under its original name for scene serialization; it applies progression to live stats. `Health` supports maximum-HP bonuses without unwanted full healing. `HeroAppearance` selects rigs; `CombatProjectile` handles ranged damage; `EnemyUnit` identifies every hostile and owns idempotent elite promotion and visuals; `OrcBrain` and `DemonBrain` implement normal and elite AI attacks. `HeroAbilityEffect` is also reused for enemy ground slams. `TargetLockController` refreshes after generation. `VoxelActorAnimator` handles class and enemy motion. Scene construction and visuals remain in editor helpers.
 
-The QA runner is inert unless launched with QA arguments. Accelerated `riftclear`, `riftenter` and deterministic `riftelite [filter]` support progression and elite tests and are not normal player controls.
+The QA runner is inert unless launched with QA arguments. Accelerated `riftclear`, `riftenter`, deterministic `riftelite [filter]` and `riftgrant [HeroUpgradeId]` support progression, elite and modifier tests and are not normal player controls.
 
 ## Content list and sources
 
@@ -124,11 +124,11 @@ The QA runner is inert unless launched with QA arguments. Accelerated `riftclear
 - Real-input checks for sword, arrow, area magic, enemy fireballs, heavy melee, death and focus cycling.
 - Elite checks for every empowered attack, real damage, automatic generation, double XP and non-stacking repeat promotion.
 - Full-location checks for every class and both new dimensions, including upgrades and portal entry.
-- Live-stat and real-damage checks for class specials, shared upgrades and stacking.
+- Live-stat and real-damage checks for class specials, shared upgrades, new run modifiers, ability masteries and stacking.
 - HUD checks at 1280×720 and 1600×900, plus visual review of upgrade, combat and portal frames.
 
 ## Acceptance
 
-The project compiles without errors and the Windows build starts on the title screen. All three classes can fight, take damage, earn XP, choose upgrades, clear a full location and cross the portal. Each RMB ability deals real damage and respects its independent cooldown. Upgrade effects apply to real stats and damage, stack correctly and gate exits until selected. Both demon archetypes navigate and damage the player. Every elite variant uses its empowered attack and awards double XP; generation works before enemy activation. Target cycling works across enemy types. New QA runs complete without logged errors or HUD-audit problems.
+The project compiles without errors and the Windows build starts on the title screen. All three classes can fight, take damage, earn XP, choose upgrades, clear a full location and cross the portal. Each RMB ability deals real damage and respects its independent cooldown. Upgrade effects apply to real stats and damage, stack correctly and gate exits until selected. Rift Fury modifies real basic/ability damage, Rift Alacrity shortens real cooldowns, Rift Siphon heals on kills, and every mastery changes its corresponding live ability. Both demon archetypes navigate and damage the player. Every elite variant uses its empowered attack and awards double XP; generation works before enemy activation. Target cycling works across enemy types. New QA runs complete without logged errors or HUD-audit problems.
 
 This remains a prototype: no claim is made about persistent meta-progression, loot, additional ability slots, bosses, audio or a branching dungeon graph until those systems are implemented.

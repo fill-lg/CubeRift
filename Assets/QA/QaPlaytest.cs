@@ -417,6 +417,7 @@ namespace QA
                 case "riftclear": return RiftClear();
                 case "riftenter": return RiftEnter();
                 case "riftelite": return RiftElite(w.Length > 1 ? Rest(step, 1, 0) : null);
+                case "riftgrant": return RiftGrant(w.Length > 1 ? w[1] : null);
                 case "audit": return Audit(w);
                 case "quit": quitRequested = true; return null;
                 default: Q("ERROR unknown step '" + step + "'"); return null;
@@ -476,6 +477,24 @@ namespace QA
                 yield break;
             }
             Q("ERROR riftelite: no living enemy matches '" + filter + "'");
+        }
+
+        IEnumerator RiftGrant(string upgrade)
+        {
+            MonoBehaviour progression = FindAll<MonoBehaviour>().FirstOrDefault(x => x != null && x.GetType().Name == "HeroProgression");
+            if (progression == null) { Q("ERROR riftgrant: HeroProgression not found"); yield break; }
+            MethodInfo grant = progression.GetType().GetMethod("GrantUpgrade", BindingFlags.Instance | BindingFlags.Public);
+            if (grant == null) { Q("ERROR riftgrant: GrantUpgrade not found"); yield break; }
+            Type enumType = grant.GetParameters()[0].ParameterType;
+            if (string.IsNullOrEmpty(upgrade) || !Enum.GetNames(enumType).Any(name => string.Equals(name, upgrade, StringComparison.OrdinalIgnoreCase)))
+            {
+                Q("ERROR riftgrant: expected one of " + string.Join("|", Enum.GetNames(enumType)));
+                yield break;
+            }
+            object id = Enum.Parse(enumType, upgrade, true);
+            grant.Invoke(progression, new[] { id });
+            Q("RIFT QA granted=" + id);
+            yield return null;
         }
 
         static string[] Split(string s)

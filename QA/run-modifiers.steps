@@ -1,0 +1,26 @@
+wait 1.5
+key Enter
+wait 0.7
+riftgrant RiftFury
+riftgrant RiftFury
+riftgrant RiftAlacrity
+riftgrant RiftAlacrity
+riftgrant RiftSiphon
+riftgrant RiftSiphon
+tel
+key Q
+hold W 1.15
+rclick 0.5 0.5
+wait 0.25
+shot 01-stacked-fury-alacrity
+wait 1.7
+tel
+riftclear
+wait 1.2
+tel
+shot 02-rift-siphon-healing
+key Digit3
+wait 0.35
+tel
+shot 03-draft-rift-fury-chosen
+audit hud 1280x720,1600x900

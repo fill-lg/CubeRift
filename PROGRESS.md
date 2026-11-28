@@ -5,16 +5,16 @@
 - Unity `6000.0.72f1`, active Personal licence, URP, Input System, Cinemachine `3.1.8`, AI Navigation `2.0.12`, uGUI/TextMeshPro.
 - Three selectable heroes with persistent selection across in-app scene restarts: Warrior, Archer and Mage. Title buttons and keys 1/2/3 configure health, movement, attacks, model and animation.
 - Warrior: 120 HP, 5.5 m/s, 25 melee damage. Archer: 90 HP, 5.9 m/s, 18 projectile damage and 22 m range. Mage: 85 HP, 5.2 m/s, 34 projectile damage, 18 m range and 2.15 m splash radius.
-- Warrior RMB `Whirlwind`: 6 s cooldown, 1.6× attack damage to all enemies in a 3.4 m base radius. Wide Arc expands this radius.
-- Archer RMB `Fan Volley`: 5 s cooldown, five real arrows in a 28-degree spread at 0.8× attack damage each and 1.1× projectile speed. Progression modifies arrow speed, range and damage.
-- Mage RMB `Rift Nova`: 7 s cooldown, 1.35× attack damage in a 3.6 m base radius at the target or a forward fallback point. Expanding Void expands this radius.
-- Active abilities use a 0.2 s cast impact, class animation and `HeroAbilityEffect` rune rings, energy shards and light. They are blocked during basic attacks, dodge and cooldown.
+- Warrior RMB `Whirlwind`: 6 s cooldown, 1.6× attack damage to all enemies in a 3.4 m base radius. Wide Arc expands this radius. `Cyclone Mastery` adds 0.35 m radius and removes 0.5 s cooldown.
+- Archer RMB `Fan Volley`: 5 s cooldown, five real arrows in a 28-degree spread at 0.8× attack damage each and 1.1× projectile speed. Progression modifies arrow speed, range and damage. `Volley Mastery` adds two arrows and removes 0.4 s cooldown; any arrow count uses a symmetric 7-degree step.
+- Mage RMB `Rift Nova`: 7 s cooldown, 1.35× attack damage in a 3.6 m base radius at the target or a forward fallback point. Expanding Void expands this radius. `Nova Mastery` multiplies ability damage by 1.25 and removes 0.6 s cooldown.
+- Active abilities use a 0.2 s cast impact, class animation and `HeroAbilityEffect` rune rings, energy shards and light. They are blocked during basic attacks, dodge and cooldown. Final ability cooldown cannot fall below 2 s.
 - HUD shows ability name, remaining cooldown and an independent fill bar. Title class cards and control hints describe RMB abilities.
 - `HeroProgression` stores independent level, experience, pending choices and modifiers for each class during a run. New runs and application launches do not preserve this progression as meta-progression.
 - Enemy XP rewards: Orc Guard 30, Orc Brute 45, Demon Caster 35 and Demon Brute 50; elite enemies award double. Room-clear bonus is `20 + 5 × (depth - 1)` XP. Excess XP carries into later levels.
 - Level thresholds begin at 60 XP and grow by about 30%, rounded to 5 XP. Every level grants one mandatory three-card draft after the room is cleared.
 - Every draft guarantees one class special: Warrior gains +0.20 m melee radius, Archer gains +20% projectile speed and +2 m range, Mage gains +0.45 m splash radius. These bonuses stack.
-- Shared upgrades: +18% damage, +15 maximum HP with a 15 HP heal, +8% movement speed with faster dodge recovery, and 10% faster attack recovery. Multiplicative cooldown modifiers have safety floors.
+- Shared upgrades: +18% damage, +15 maximum HP with a 15 HP heal, +8% movement speed with faster dodge recovery, and 10% faster attack recovery. `Rift Fury` adds 12% basic and ability damage, `Rift Alacrity` multiplies ability cooldown by 0.88 with a 0.5 multiplier floor, and `Rift Siphon` heals 3 HP per kill. Multiplicative cooldown modifiers have safety floors.
 - Upgrade state pauses play and keeps the room exit closed until a card is chosen by click or keys 1/2/3. HUD displays class, level, current/next-level XP and an XP bar.
 - `CombatProjectile` supports hero/enemy ownership, direct hits, area damage, arrows, arcane bolts and fireballs. Opponent filtering prevents friendly fire.
 - `HeroAppearance` switches articulated warrior/archer/mage rigs. Class visuals include hoods, bow, quiver, robe, staff, crystal and class-specific materials.
@@ -35,7 +35,18 @@
 - Inverted vertical camera input, 240 FPS cap with vSync disabled, and pull-forward camera deocclusion.
 - Repeatable editor scene generator and isolated visual helpers: `BuildPrototype`, `PrototypeVisualUpgrade`, `PrototypeClassVisuals`.
 - Windows release executable and launcher.
-- QA-only accelerated room clearing, transitions and deterministic `riftelite` promotion in the inert-unless-invoked `QaPlaytest` runner.
+- QA-only accelerated room clearing, transitions, deterministic `riftelite` promotion and `riftgrant [HeroUpgradeId]` modifier grants in the inert-unless-invoked `QaPlaytest` runner. QA grants call the same `HeroProgression.GrantUpgrade` path as normal card selection.
+
+## Verified in v0.7.0
+
+- Two `Rift Fury` stacks raise Warrior basic damage to 31.4 and Whirlwind damage to 50.2. Two `Rift Alacrity` stacks reduce its cooldown from 6 to 4.65 seconds. Two `Rift Siphon` stacks heal 6 HP per kill: player HP 60 → 66 → 72.
+- `Cyclone Mastery`: Whirlwind has a 3.75 m radius and 5.5 s cooldown; both Orcs take 40 damage, HP 100 → 60.
+- `Volley Mastery`: Fan Volley fires seven arrows in a symmetric 42-degree spread at 29.7 m/s with a 4.6 s cooldown. Three hits reduce the target from 100 to 85.6, 71.2 and 56.8 HP.
+- `Nova Mastery`: Rift Nova has a 6.4 s cooldown and deals 57.4 damage, reducing the Orc from 100 to 42.6 HP.
+- A real three-card draft offered `WIDE ARC | RIFT SIPHON | RIFT FURY`; choosing card 3 applied Rift Fury and increased damage to 35.1. All new mastery/modifier scenarios completed with `errors_logged=0`.
+- Regression scenarios `warrior-combat`, `warrior-ability`, `mage-chain` and `elite-orc` completed with `errors_logged=0`. Base melee remains 100 → 75 → 50 → 25; base Whirlwind remains 40 damage with a 6 s cooldown; Mage completes four rooms and enters Nether location 2, room 1/5.
+- HUD audits at 1280×720 and 1600×900 report 0 problems. Modifier combat, seven-arrow volley and Nova effects were visually reviewed.
+- Final Windows v0.7.0 build: succeeded, 0 errors and 0 build warnings; executable about 97 MB before compression.
 
 ## Verified in v0.6.0
 
@@ -85,7 +96,7 @@
 
 ## Next
 
-1. Additional run modifiers and ability-focused upgrades.
-2. Persistent class unlocks and meta-progression between runs.
-3. Boss encounters and a connected procedural room graph.
-4. More enemy archetypes and coordinated squad behaviours.
+1. Persistent class unlocks and meta-progression between runs.
+2. Boss encounters and a connected procedural room graph.
+3. More enemy archetypes and coordinated squad behaviours.
+4. Additional active ability slots, loot and audio.

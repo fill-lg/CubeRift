@@ -1,0 +1,15 @@
+wait 1.5
+click @MAGE
+wait 0.25
+key Enter
+wait 0.8
+riftgrant AbilityMastery
+key Q
+wait 0.3
+rclick 0.5 0.5
+wait 0.45
+shot 01-nova-mastery
+wait 0.3
+tel
+shot 02-nova-cooldown
+audit hud 1280x720,1600x900
