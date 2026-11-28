@@ -70,6 +70,8 @@ namespace CubeRift
         public int PendingChoices => State.PendingChoices;
         public float ExperienceRatio => Mathf.Clamp01((float)State.Experience / NextLevelExperience);
         public float KillHealing => State.Modifiers.KillHealing;
+        public int MetaRank => warrior == null ? 1 : HeroMetaProgression.Snapshot(warrior.Class).Rank;
+        public int RunMetaExperience { get; private set; }
         public HeroUpgradeOption[] CurrentDraft => draft;
         private ClassProgress State => states[(int)warrior.Class];
 
@@ -78,7 +80,28 @@ namespace CubeRift
             warrior = owner;
         }
 
-        public HeroStatModifiers GetModifiers(HeroClass heroClass) => states[(int)heroClass].Modifiers;
+        public HeroStatModifiers GetModifiers(HeroClass heroClass) =>
+            Combine(states[(int)heroClass].Modifiers, HeroMetaProgression.GetModifiers(heroClass));
+
+        private static HeroStatModifiers Combine(HeroStatModifiers run, HeroStatModifiers permanent)
+        {
+            run.DamageMultiplier *= permanent.DamageMultiplier;
+            run.MoveMultiplier *= permanent.MoveMultiplier;
+            run.AttackDurationMultiplier *= permanent.AttackDurationMultiplier;
+            run.DodgeCooldownMultiplier *= permanent.DodgeCooldownMultiplier;
+            run.ProjectileSpeedMultiplier *= permanent.ProjectileSpeedMultiplier;
+            run.MaximumHealthBonus += permanent.MaximumHealthBonus;
+            run.MeleeRadiusBonus += permanent.MeleeRadiusBonus;
+            run.RangeBonus += permanent.RangeBonus;
+            run.SplashRadiusBonus += permanent.SplashRadiusBonus;
+            run.AbilityCooldownMultiplier *= permanent.AbilityCooldownMultiplier;
+            run.AbilityCooldownReduction += permanent.AbilityCooldownReduction;
+            run.AbilityDamageMultiplier *= permanent.AbilityDamageMultiplier;
+            run.AbilityRadiusBonus += permanent.AbilityRadiusBonus;
+            run.AbilityProjectileCountBonus += permanent.AbilityProjectileCountBonus;
+            run.KillHealing += permanent.KillHealing;
+            return run;
+        }
 
         public void AddExperience(int amount)
         {
@@ -93,6 +116,50 @@ namespace CubeRift
                 Debug.Log($"HERO LEVEL UP: class={warrior.Class} level={progress.Level} pending={progress.PendingChoices}");
             }
             Debug.Log($"HERO XP: class={warrior.Class} xp={progress.Experience}/{ExperienceForLevel(progress.Level)} level={progress.Level} pending={progress.PendingChoices}");
+        }
+
+        public void RecordKill(int amount)
+        {
+            if (warrior == null || amount <= 0) return;
+            RunMetaExperience += amount;
+            int previousRank = HeroMetaProgression.RecordKill(warrior.Class, amount,
+                GameFlow.Instance != null ? GameFlow.Instance.RoomDepth : 1);
+            ApplyMetaGrowth(previousRank);
+        }
+
+        public void RecordRoomClear(int amount)
+        {
+            if (warrior == null || amount <= 0) return;
+            RunMetaExperience += amount;
+            int previousRank = HeroMetaProgression.RecordRoomClear(warrior.Class, amount,
+                GameFlow.Instance != null ? GameFlow.Instance.RoomDepth : 1);
+            ApplyMetaGrowth(previousRank);
+        }
+
+        public void GrantMetaExperienceForQa(int amount)
+        {
+            if (warrior == null || amount <= 0) return;
+            int previousRank = HeroMetaProgression.GrantExperienceForQa(warrior.Class, amount);
+            ApplyMetaGrowth(previousRank);
+        }
+
+        public void ResetMetaForQa()
+        {
+            if (warrior == null) return;
+            HeroMetaProgression.ResetForQa();
+            RunMetaExperience = 0;
+            warrior.ApplyProgression(GetModifiers(warrior.Class), false, 0f);
+        }
+
+        private void ApplyMetaGrowth(int previousRank)
+        {
+            int currentRank = MetaRank;
+            if (currentRank <= previousRank) return;
+            float previousMaximum = warrior.MaximumHealth;
+            warrior.ApplyProgression(GetModifiers(warrior.Class), false, 0f);
+            float healing = Mathf.Max(0f, warrior.MaximumHealth - previousMaximum);
+            if (healing > 0f) warrior.GetComponent<Health>().Heal(healing);
+            Debug.Log($"META PERKS APPLIED: class={warrior.Class} rank={currentRank} {StatsTel()}");
         }
 
         public void PrepareDraft()
@@ -130,7 +197,7 @@ namespace CubeRift
         {
             ClassProgress progress = State;
             Apply(ref progress.Modifiers, id);
-            warrior.ApplyProgression(progress.Modifiers, false, id == HeroUpgradeId.Vitality ? 15f : 0f);
+            warrior.ApplyProgression(GetModifiers(warrior.Class), false, id == HeroUpgradeId.Vitality ? 15f : 0f);
             Debug.Log($"UPGRADE APPLIED: class={warrior.Class} upgrade={id} {StatsTel()}");
         }
 
@@ -216,13 +283,13 @@ namespace CubeRift
         private static int ExperienceForLevel(int level) => Mathf.Max(5, Mathf.RoundToInt(60f * Mathf.Pow(1.3f, level - 1) / 5f) * 5);
 
         private string StatsTel() =>
-            $"damage={warrior.AttackDamage:0.0} max_hp={warrior.MaximumHealth:0} move={warrior.MoveSpeed:0.00} recovery={warrior.AttackDuration:0.00} melee={warrior.MeleeRadius:0.00} splash={warrior.SplashRadius:0.00} ability_cd={warrior.AbilityCooldownDuration:0.00} ability_damage={warrior.AbilityDamage:0.0} ability_radius={warrior.AbilityRadius:0.00} ability_projectiles={warrior.AbilityProjectileCount} kill_heal={KillHealing:0}";
+            $"damage={warrior.AttackDamage:0.0} max_hp={warrior.MaximumHealth:0} move={warrior.MoveSpeed:0.00} recovery={warrior.AttackDuration:0.00} melee={warrior.MeleeRadius:0.00} range={warrior.AttackRange:0.00} projectile={warrior.ProjectileSpeed:0.00} splash={warrior.SplashRadius:0.00} ability_cd={warrior.AbilityCooldownDuration:0.00} ability_damage={warrior.AbilityDamage:0.0} ability_radius={warrior.AbilityRadius:0.00} ability_projectiles={warrior.AbilityProjectileCount} kill_heal={KillHealing:0}";
 
         public string QaTel()
         {
             if (warrior == null) return "progression=unconfigured";
             string options = draft == null ? "None" : string.Join("|", Array.ConvertAll(draft, option => option.Title));
-            return $"level={State.Level} xp={State.Experience}/{NextLevelExperience} pending={State.PendingChoices} options={options} {StatsTel()}";
+            return $"level={State.Level} xp={State.Experience}/{NextLevelExperience} pending={State.PendingChoices} options={options} {StatsTel()} {HeroMetaProgression.QaTel(warrior.Class)}";
         }
     }
 }

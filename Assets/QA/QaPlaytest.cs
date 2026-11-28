@@ -418,6 +418,8 @@ namespace QA
                 case "riftenter": return RiftEnter();
                 case "riftelite": return RiftElite(w.Length > 1 ? Rest(step, 1, 0) : null);
                 case "riftgrant": return RiftGrant(w.Length > 1 ? w[1] : null);
+                case "riftmetagrant": return RiftMetaGrant(w.Length > 1 ? w[1] : null);
+                case "riftmetareset": return RiftMetaReset();
                 case "audit": return Audit(w);
                 case "quit": quitRequested = true; return null;
                 default: Q("ERROR unknown step '" + step + "'"); return null;
@@ -494,6 +496,33 @@ namespace QA
             object id = Enum.Parse(enumType, upgrade, true);
             grant.Invoke(progression, new[] { id });
             Q("RIFT QA granted=" + id);
+            yield return null;
+        }
+
+        IEnumerator RiftMetaGrant(string amountText)
+        {
+            if (!int.TryParse(amountText, NumberStyles.Integer, IC, out int amount) || amount <= 0)
+            {
+                Q("ERROR riftmetagrant: expected a positive integer amount");
+                yield break;
+            }
+            MonoBehaviour progression = FindAll<MonoBehaviour>().FirstOrDefault(x => x != null && x.GetType().Name == "HeroProgression");
+            if (progression == null) { Q("ERROR riftmetagrant: HeroProgression not found"); yield break; }
+            MethodInfo grant = progression.GetType().GetMethod("GrantMetaExperienceForQa", BindingFlags.Instance | BindingFlags.Public);
+            if (grant == null) { Q("ERROR riftmetagrant: GrantMetaExperienceForQa not found"); yield break; }
+            grant.Invoke(progression, new object[] { amount });
+            Q("RIFT QA meta granted=" + amount);
+            yield return null;
+        }
+
+        IEnumerator RiftMetaReset()
+        {
+            MonoBehaviour progression = FindAll<MonoBehaviour>().FirstOrDefault(x => x != null && x.GetType().Name == "HeroProgression");
+            if (progression == null) { Q("ERROR riftmetareset: HeroProgression not found"); yield break; }
+            MethodInfo reset = progression.GetType().GetMethod("ResetMetaForQa", BindingFlags.Instance | BindingFlags.Public);
+            if (reset == null) { Q("ERROR riftmetareset: ResetMetaForQa not found"); yield break; }
+            reset.Invoke(progression, null);
+            Q("RIFT QA meta reset complete");
             yield return null;
         }
 

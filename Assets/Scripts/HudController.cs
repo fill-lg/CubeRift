@@ -20,6 +20,7 @@ namespace CubeRift
         [SerializeField] private UnityEngine.UI.Image playerHealthFill;
         [SerializeField] private UnityEngine.UI.Image experienceFill;
         [SerializeField] private UnityEngine.UI.Image abilityFill;
+        [SerializeField] private UnityEngine.UI.Image classMetaFill;
         [SerializeField] private TMP_Text heroLabel;
         [SerializeField] private TMP_Text dodgeText;
         [SerializeField] private TMP_Text abilityText;
@@ -28,6 +29,7 @@ namespace CubeRift
         [SerializeField] private TMP_Text resultTitle;
         [SerializeField] private TMP_Text resultStats;
         [SerializeField] private TMP_Text classDescription;
+        [SerializeField] private TMP_Text classMetaText;
         [SerializeField] private TMP_Text upgradeSubtitle;
         [SerializeField] private UnityEngine.UI.Button warriorButton;
         [SerializeField] private UnityEngine.UI.Button archerButton;
@@ -82,10 +84,11 @@ namespace CubeRift
                 if (keyboard.digit2Key.wasPressedThisFrame) flow.ChooseUpgrade(1);
                 if (keyboard.digit3Key.wasPressedThisFrame) flow.ChooseUpgrade(2);
             }
+            if (flow.State == GameState.Title) RefreshMeta(warrior.Class);
 
             playerHealthFill.fillAmount = flow.PlayerHealth.Current / flow.PlayerHealth.Maximum;
             HeroProgression progression = warrior.Progression;
-            heroLabel.text = $"{HeroClassInfo.DisplayName(warrior.Class)}  -  LV {progression.CurrentLevel}";
+            heroLabel.text = $"{HeroClassInfo.DisplayName(warrior.Class)}  -  LV {progression.CurrentLevel}  -  R{progression.MetaRank}";
             dodgeText.text = warrior.DodgeCooldown <= 0f ? "SPACE  DODGE READY" : $"DODGE  {warrior.DodgeCooldown:0.0}s";
             abilityText.text = warrior.AbilityCooldown <= 0f
                 ? $"RMB  {warrior.AbilityName} READY"
@@ -111,6 +114,7 @@ namespace CubeRift
             selectedClass = heroClass;
             warrior.ConfigureClass(heroClass);
             classDescription.text = HeroClassInfo.Description(heroClass);
+            RefreshMeta(heroClass);
             RefreshClassButton(warriorButton, heroClass == HeroClass.Warrior);
             RefreshClassButton(archerButton, heroClass == HeroClass.Archer);
             RefreshClassButton(mageButton, heroClass == HeroClass.Mage);
@@ -119,6 +123,20 @@ namespace CubeRift
                 Debug.Log($"HERO CLASS: {heroClass}");
                 if (EventSystem.current != null) EventSystem.current.SetSelectedGameObject(startButton.gameObject);
             }
+        }
+
+        private void RefreshMeta(HeroClass heroClass)
+        {
+            HeroMetaSnapshot profile = HeroMetaProgression.Snapshot(heroClass);
+            if (classMetaText != null)
+            {
+                string progress = profile.Rank >= HeroMetaProgression.MaxRank
+                    ? $"RIFT RANK {profile.Rank}  -  MAX RANK"
+                    : $"RIFT RANK {profile.Rank}  -  {profile.Experience} / {profile.NextRankExperience} META XP";
+                classMetaText.text = $"{progress}\nUNLOCKED  -  {HeroMetaProgression.UnlockedSummary(heroClass)}\n" +
+                    $"NEXT  -  {HeroMetaProgression.NextUnlockSummary(heroClass)}";
+            }
+            if (classMetaFill != null) classMetaFill.fillAmount = profile.ExperienceRatio;
         }
 
         private static void RefreshClassButton(Button button, bool selected)
@@ -146,7 +164,13 @@ namespace CubeRift
             }
         }
 
-        public string QaTel() => $"class={warrior.Class} player_fill={playerHealthFill.fillAmount:0.00} xp_fill={experienceFill.fillAmount:0.00} ability_fill={abilityFill.fillAmount:0.00}";
+        public string QaTel()
+        {
+            HeroMetaSnapshot profile = HeroMetaProgression.Snapshot(warrior.Class);
+            return $"class={warrior.Class} player_fill={playerHealthFill.fillAmount:0.00} xp_fill={experienceFill.fillAmount:0.00} " +
+                $"ability_fill={abilityFill.fillAmount:0.00} meta_rank={profile.Rank} meta_xp={profile.Experience}/{profile.NextRankExperience} " +
+                $"meta_fill={(classMetaFill != null ? classMetaFill.fillAmount : 0f):0.00}";
+        }
 
         public void RefreshState(GameState state)
         {
@@ -173,7 +197,9 @@ namespace CubeRift
                 selected = retryButton;
                 resultTitle.text = state == GameState.Victory ? "RIFT OPENED" : "YOU FELL";
                 resultTitle.color = state == GameState.Victory ? new Color(0.35f, 0.95f, 1f) : new Color(1f, 0.38f, 0.3f);
-                resultStats.text = $"{warrior.Class.ToString().ToUpperInvariant()}  LV {warrior.Progression.CurrentLevel}     TIME  {flow.RunTime:0.0}s\nSTRIKES  {warrior.AttackCount}     DEPTH  {flow.RoomDepth}";
+                resultStats.text = $"{warrior.Class.ToString().ToUpperInvariant()}  LV {warrior.Progression.CurrentLevel}     TIME  {flow.RunTime:0.0}s\n" +
+                    $"STRIKES  {warrior.AttackCount}     DEPTH  {flow.RoomDepth}\n" +
+                    $"RIFT RANK  {warrior.Progression.MetaRank}     META XP  +{warrior.Progression.RunMetaExperience}";
             }
 
             if (selected != null && EventSystem.current != null)

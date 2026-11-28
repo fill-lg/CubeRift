@@ -1,0 +1,28 @@
+wait 1.2
+riftmetareset
+riftmetagrant 450
+tel
+shot 01-warrior-rank4
+click @ARCHER
+wait 0.2
+riftmetagrant 450
+tel
+click @MAGE
+wait 0.2
+riftmetagrant 450
+riftmetagrant 300
+tel
+shot 02-mage-max-rank
+audit hud 1280x720,1600x900
+click @WARRIOR
+wait 0.2
+tel
+key Enter
+wait 0.7
+key Q
+hold W 1.15
+rclick 0.5 0.5
+wait 0.35
+tel
+shot 03-warrior-rank4-whirlwind
+audit hud 1280x720,1600x900

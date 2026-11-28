@@ -1,0 +1,4 @@
+wait 1.2
+tel
+shot 01-recovered-profile
+audit hud 1280x720,1600x900

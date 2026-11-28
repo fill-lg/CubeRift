@@ -170,6 +170,7 @@ namespace CubeRift
                 if (unit.IsElite) experience *= 2;
             }
             Progression.AddExperience(experience);
+            Progression.RecordKill(experience);
             float killHealing = Progression.KillHealing;
             if (killHealing > 0f)
             {
@@ -191,6 +192,7 @@ namespace CubeRift
             }
             int roomBonus = 20 + (RoomDepth - 1) * 5;
             Progression.AddExperience(roomBonus);
+            Progression.RecordRoomClear(roomBonus);
             Debug.Log($"ROOM REWARD: depth={RoomDepth} xp={roomBonus}");
             if (Progression.PendingChoices > 0)
             {

@@ -69,6 +69,8 @@ namespace CubeRift
         public int AttackCount => attacks;
         public int AbilityUseCount => abilityUses;
         public float AttackDamage => attackDamage;
+        public float AttackRange => attackRange;
+        public float ProjectileSpeed => projectileSpeed;
         public float MaximumHealth => health != null ? health.Maximum : baseMaximumHealth;
         public float MoveSpeed => moveSpeed;
         public float AttackDuration => attackDuration;

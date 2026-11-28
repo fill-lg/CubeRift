@@ -1,0 +1,16 @@
+wait 1.2
+riftmetareset
+riftmetagrant 450
+key Enter
+wait 0.7
+riftgrant RiftFury
+riftgrant RiftAlacrity
+riftgrant AbilityMastery
+tel
+key Q
+hold W 1.15
+rclick 0.5 0.5
+wait 0.35
+tel
+shot 01-meta-and-run-upgrades
+audit hud 1280x720,1600x900

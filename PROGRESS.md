@@ -10,7 +10,11 @@
 - Mage RMB `Rift Nova`: 7 s cooldown, 1.35× attack damage in a 3.6 m base radius at the target or a forward fallback point. Expanding Void expands this radius. `Nova Mastery` multiplies ability damage by 1.25 and removes 0.6 s cooldown.
 - Active abilities use a 0.2 s cast impact, class animation and `HeroAbilityEffect` rune rings, energy shards and light. They are blocked during basic attacks, dodge and cooldown. Final ability cooldown cannot fall below 2 s.
 - HUD shows ability name, remaining cooldown and an independent fill bar. Title class cards and control hints describe RMB abilities.
-- `HeroProgression` stores independent level, experience, pending choices and modifiers for each class during a run. New runs and application launches do not preserve this progression as meta-progression.
+- `HeroProgression` stores independent level, experience, pending choices and modifiers for each class during a run. New runs reset these run-based levels and cards.
+- `HeroMetaProgression` stores independent persistent rank, current/total meta XP, kills, rooms and best depth for each class. Enemy and room rewards immediately grant equal meta XP and save the profile.
+- Five persistent ranks require 80/150/220/300 XP for successive promotions. Rank 2 gives all classes +8% basic and ability damage; rank 3 gives Warrior +15 HP, Archer +2 m range or Mage +12 HP; rank 4 removes 0.4/0.35/0.5 s from their respective ability cooldowns; rank 5 gives +5% movement speed. Permanent and run modifiers stack.
+- Persistent JSON uses `Application.persistentDataPath/meta-progression-v1.json`, atomic temporary-file replacement and `.corrupt` backup/recovery for invalid data. QA uses an isolated output-path profile, with an optional explicit shared path for restart tests.
+- Title shows each selected class's rank, XP and unlocks; HUD includes the persistent rank; results include rank and meta XP earned during the run.
 - Enemy XP rewards: Orc Guard 30, Orc Brute 45, Demon Caster 35 and Demon Brute 50; elite enemies award double. Room-clear bonus is `20 + 5 × (depth - 1)` XP. Excess XP carries into later levels.
 - Level thresholds begin at 60 XP and grow by about 30%, rounded to 5 XP. Every level grants one mandatory three-card draft after the room is cleared.
 - Every draft guarantees one class special: Warrior gains +0.20 m melee radius, Archer gains +20% projectile speed and +2 m range, Mage gains +0.45 m splash radius. These bonuses stack.
@@ -23,7 +27,7 @@
 - Elite generation starts at depth 2 with chance `min(35%, 4% + depth × 2.5%)`. The first enemy is guaranteed elite in a final room from depth 3.
 - Elite attacks: Orc Guard follows up after 0.24 s for 65% damage; Orc Brute slams a 3.4 m area for 1.15× damage; Demon Brute slams 3.8 m for 1.2×; Demon Caster fires three projectiles at −10°/0°/+10° for 80% damage each.
 - `DemonBrain` adds a ranged caster and heavy melee brute. Caster keeps distance, checks line of sight, telegraphs and fires; brute pursues and performs a slower heavy attack.
-- Biome encounter composition: Overworld primarily Orc Guard/Brute, Nether mixed demons and orcs, End primarily Demon Caster/Brute. All archetypes scale with depth.
+- Biome encounter composition: Overworld primarily Orc Guard/Brute, Nether mixed demons and orc brutes, End primarily Demon Caster/Brute. All archetypes scale with depth.
 - Multi-room endless structure: locations contain 4, 5, 6, 7 and then at most 8 rooms. Ordinary rooms open a rising gate; only the final room builds a dimension portal.
 - Encounter scaling: up to 6 enemies, increased health/damage/speed and shorter attack windup. Room transitions heal 15 HP and dimension transitions heal 30 HP.
 - Expanded 27×27 arenas with seeded column layouts, tiles, rune circles, broken walls, rubble, torches, floating islands and biome-specific details.
@@ -35,7 +39,19 @@
 - Inverted vertical camera input, 240 FPS cap with vSync disabled, and pull-forward camera deocclusion.
 - Repeatable editor scene generator and isolated visual helpers: `BuildPrototype`, `PrototypeVisualUpgrade`, `PrototypeClassVisuals`.
 - Windows release executable and launcher.
-- QA-only accelerated room clearing, transitions, deterministic `riftelite` promotion and `riftgrant [HeroUpgradeId]` modifier grants in the inert-unless-invoked `QaPlaytest` runner. QA grants call the same `HeroProgression.GrantUpgrade` path as normal card selection.
+- QA-only accelerated room clearing, transitions, deterministic `riftelite` promotion, `riftgrant [HeroUpgradeId]` modifier grants and isolated meta-rank grants/resets in the inert-unless-invoked `QaPlaytest` runner. Upgrade grants use the normal `HeroProgression.GrantUpgrade` path.
+
+## Verified in v0.8.0
+
+- A real first room awarded Warrior 30 + 30 + 20 = 80 meta XP and rank 2. The saved JSON contained Warrior rank 2, 80 total XP, 2 kills and 1 room while Archer and Mage remained rank 1.
+- A separate application process loaded that profile without recovery: Warrior 2:0, Archer 1:0, Mage 1:0. The first post-restart sword hit dealt 27 damage, reducing the Orc from 100 to 73 HP.
+- Rank-4 Warrior: 27 basic damage, 135 HP, 43.2 Whirlwind damage and 5.6 s cooldown; both Orcs took 43.2. Rank-4 Archer: 19.4 damage, 24 m range and 4.65 s cooldown. Rank-5 Mage: 36.7 damage, 97 HP, 5.46 m/s movement, 49.6 Nova damage and 6.5 s cooldown.
+- Permanent/run stacking: rank-4 Warrior plus Rift Fury, Rift Alacrity and Cyclone Mastery produced 30.2 basic damage, 48.4 Whirlwind damage, 3.75 m radius and 4.38 s cooldown. Both Orcs took 48.4 damage.
+- Corrupt JSON was backed up and recovered with `recovered=1`; all meta scenarios completed with `errors_logged=0`. The real player profile is not touched by QA runs.
+- Modifier/mastery regressions completed with `errors_logged=0`: two Fury stacks still give 31.4 basic and 50.2 Whirlwind damage before the legitimate room-clear rank-up; Alacrity gives 4.65 s, Warrior mastery 40 damage at 3.75 m/5.5 s, Archer mastery seven arrows at 4.6 s, and Mage mastery 57.4 damage at 6.4 s.
+- `warrior-combat`, `warrior-ability`, `mage-chain` and `elite-orc` regressions passed. Base sword hits remain 100 → 75 → 50 → 25, base Whirlwind remains 40 damage/6 s, and Mage clears four rooms and enters location 2 room 1/5.
+- HUD audits at 1280×720 and 1600×900 report 0 problems, including maximum-rank title text and three-line defeat results. The result-button overlap found during final QA was corrected and the same defeat scenario was rerun successfully.
+- Final Windows v0.8.0 build: succeeded, 0 errors and 0 build warnings; executable about 97 MB before compression.
 
 ## Verified in v0.7.0
 
@@ -43,8 +59,8 @@
 - `Cyclone Mastery`: Whirlwind has a 3.75 m radius and 5.5 s cooldown; both Orcs take 40 damage, HP 100 → 60.
 - `Volley Mastery`: Fan Volley fires seven arrows in a symmetric 42-degree spread at 29.7 m/s with a 4.6 s cooldown. Three hits reduce the target from 100 to 85.6, 71.2 and 56.8 HP.
 - `Nova Mastery`: Rift Nova has a 6.4 s cooldown and deals 57.4 damage, reducing the Orc from 100 to 42.6 HP.
-- A real three-card draft offered `WIDE ARC | RIFT SIPHON | RIFT FURY`; choosing card 3 applied Rift Fury and increased damage to 35.1. All new mastery/modifier scenarios completed with `errors_logged=0`.
-- Regression scenarios `warrior-combat`, `warrior-ability`, `mage-chain` and `elite-orc` completed with `errors_logged=0`. Base melee remains 100 → 75 → 50 → 25; base Whirlwind remains 40 damage with a 6 s cooldown; Mage completes four rooms and enters Nether location 2, room 1/5.
+- A real three-card draft offered `WIDE ARC | RIFT SIPHON | RIFT FURY`; choosing card 3 applied Rift Fury. All new mastery/modifier scenarios completed with `errors_logged=0`.
+- Regression scenarios `warrior-combat`, `warrior-ability`, `mage-chain` and `elite-orc` completed with `errors_logged=0`.
 - HUD audits at 1280×720 and 1600×900 report 0 problems. Modifier combat, seven-arrow volley and Nova effects were visually reviewed.
 - Final Windows v0.7.0 build: succeeded, 0 errors and 0 build warnings; executable about 97 MB before compression.
 
@@ -56,7 +72,7 @@
 - Automatic final-room generation produces elite Orc Guard and Demon Caster before activation without runtime errors. Portal transition and the next End/Nether encounter complete normally.
 - `elite-orc`, `elite-brute`, `elite-demon`, `defeat-hud`, normal `warrior-combat` and full `mage-chain` all finish with `errors_logged=0`; QA-step errors were also checked and eliminated.
 - Warrior melee regression remains 100 → 75 → 50 → 25. Mage completes four upgrades, the final portal and location 2 room 1/5.
-- HUD checks at 1280×720 and 1600×900 report 0 problems, including the two-line defeat statistics. Elite crowns, rings, target labels and combat effects were visually reviewed.
+- HUD checks at 1280×720 and 1600×900 report 0 problems. Elite crowns, rings, target labels and combat effects were visually reviewed.
 - Final Windows build: succeeded, 0 errors and 0 build warnings.
 
 ## Verified in v0.5.0
@@ -66,9 +82,7 @@
 - Mage Rift Nova hits the focused Orc for 45.9 damage: HP 100 → 54.1. Its cooldown is 7 s and its 3.6 m base radius is visible in the reviewed effect frame.
 - RMB cooldown text and fill remain readable at 1280×720 and 1600×900 with 0 HUD problems. Class title descriptions and control hints were reviewed visually.
 - Warrior basic melee regression: Orc HP 100 → 75 → 50 → 25. Mage full-location regression: all four upgrades, portal entry and End room 1/5 complete with `errors_logged=0`.
-- Final Windows build: succeeded, 0 errors and 0 build warnings; executable about 97 MB before compression.
 - Warrior, Archer and Mage each complete the first location through rooms 1/4, 2/4, 3/4 and 4/4, choose upgrades, open the final portal and enter location 2, room 1/5. Each reaches level 5.
-- Warrior real-input melee: Orc HP 100 → 75 → 50 → 25; Orc attacks reduce player HP correctly.
 - Archer real-input hits: Orc HP 100 → 82 → 64 → 46. Mage real-input hits: 34 damage to the main target and a nearby second Orc in the same blast; repeated hits correctly reduce HP and kill.
 - Class upgrades affect live combat: Warrior melee radius 1.25 → 1.45 m; Archer arrow speed 27 → 32.4 m/s and range 22 → 24 m; Mage splash radius 2.15 → 2.60 m. Mage Power increases real hit damage from 34 to 40.12.
 - Shared upgrades verified in play: maximum HP 120 → 135, movement speed 5.50 → 5.94 m/s, Warrior attack recovery 0.42 → 0.38 s.
@@ -88,7 +102,7 @@
 ## Known limitations
 
 - Rooms are seeded combat arenas linked sequentially, not a branching procedural dungeon graph.
-- Progression is run-based; there is no persistent meta-progression between application launches, loot or unlock tree yet.
+- Persistent class ranks are implemented, but there is no loot or broader unlock tree yet.
 - Only one active ability per class is implemented; additional ability slots, bosses, audio and final external asset packs are not implemented.
 - The 240 FPS setting is a cap, not a hardware-independent performance guarantee.
 - Two unused template packages remain (`collab-proxy`, `multiplayer.center`); they do not block the build.
@@ -96,7 +110,6 @@
 
 ## Next
 
-1. Persistent class unlocks and meta-progression between runs.
-2. Boss encounters and a connected procedural room graph.
-3. More enemy archetypes and coordinated squad behaviours.
-4. Additional active ability slots, loot and audio.
+1. Boss encounters and a connected procedural room graph.
+2. More enemy archetypes and coordinated squad behaviours.
+3. Additional active ability slots, loot and audio.

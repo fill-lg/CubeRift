@@ -411,6 +411,37 @@ public static class BuildPrototype
         return display;
     }
 
+    public static void ApplyMetaProgressionUi()
+    {
+        EditorSceneManager.OpenScene("Assets/Scenes/Main.unity", OpenSceneMode.Single);
+        GameObject canvas = GameObject.Find("GameUI");
+        if (canvas == null) throw new InvalidOperationException("GameUI not found");
+        Transform classCard = canvas.transform.Find("TitleScreen/ClassCard");
+        if (classCard == null) throw new InvalidOperationException("ClassCard not found");
+        classCard.GetComponent<RectTransform>().sizeDelta = new Vector2(830f, 620f);
+        Transform oldText = classCard.Find("ClassMetaText");
+        if (oldText != null) Object.DestroyImmediate(oldText.gameObject);
+        Transform oldBar = classCard.Find("ClassMetaXpBack");
+        if (oldBar != null) Object.DestroyImmediate(oldBar.gameObject);
+        Transform hint = classCard.Find("ClassHint");
+        if (hint != null) Place(hint.GetComponent<RectTransform>(), new Vector2(0f, 1f), new Vector2(38f, -535f), new Vector2(752f, 48f));
+        TMP_Text metaText = MakeText("ClassMetaText", classCard, "RIFT RANK 1  -  0 / 80 META XP", 19, Hex("F2D48A"),
+            new Vector2(0f, 1f), new Vector2(38f, -355f), new Vector2(752f, 132f));
+        Image metaFill = MakeBar("ClassMetaXp", classCard, new Vector2(38f, -500f), new Vector2(752f, 12f), Cyan);
+        HudController controller = Object.FindObjectsByType<HudController>(FindObjectsInactive.Include, FindObjectsSortMode.None)[0];
+        Bind(controller, "classMetaText", metaText);
+        Bind(controller, "classMetaFill", metaFill);
+        Transform resultStats = canvas.transform.Find("ResultsScreen/ResultCard/ResultStats");
+        if (resultStats != null) resultStats.GetComponent<RectTransform>().sizeDelta = new Vector2(540f, 110f);
+        Transform retry = canvas.transform.Find("ResultsScreen/ResultCard/RetryButton");
+        if (retry != null) Place(retry.GetComponent<RectTransform>(), new Vector2(0.5f, 1f), new Vector2(0f, -285f), new Vector2(400f, 70f));
+        Transform resultsMenu = canvas.transform.Find("ResultsScreen/ResultCard/ResultsMenuButton");
+        if (resultsMenu != null) Place(resultsMenu.GetComponent<RectTransform>(), new Vector2(0.5f, 1f), new Vector2(0f, -365f), new Vector2(400f, 62f));
+        EditorSceneManager.MarkSceneDirty(EditorSceneManager.GetActiveScene());
+        EditorSceneManager.SaveScene(EditorSceneManager.GetActiveScene());
+        Debug.Log("META UI PATCH SAVED: class rank, XP bar, perk descriptions and result progression");
+    }
+
     private static HudController BuildUi(GameFlow flow, WarriorController warrior, out Canvas canvas)
     {
         GameObject canvasObject = new GameObject("GameUI", typeof(RectTransform), typeof(Canvas), typeof(CanvasScaler), typeof(GraphicRaycaster));
@@ -431,7 +462,7 @@ public static class BuildPrototype
         Button quit = MakeButton("QuitButton", titleCard.transform, "QUIT", new Vector2(0f, 1f), new Vector2(46f, -528f), new Vector2(420f, 62f), false);
 
         GameObject classCard = MakePanel("ClassCard", title.transform, new Vector2(1f, 0.5f), new Vector2(-76f, 24f),
-            new Vector2(830f, 460f), new Color(0.035f, 0.065f, 0.12f, 0.94f));
+            new Vector2(830f, 620f), new Color(0.035f, 0.065f, 0.12f, 0.94f));
         MakeText("ClassTitle", classCard.transform, "CHOOSE YOUR HERO", 31, Cyan,
             new Vector2(0f, 1f), new Vector2(34f, -30f), new Vector2(760f, 52f), FontStyles.Bold);
         Button warriorButton = MakeButton("WarriorClassButton", classCard.transform, "1  WARRIOR",
@@ -442,8 +473,11 @@ public static class BuildPrototype
             new Vector2(0f, 1f), new Vector2(556f, -105f), new Vector2(240f, 76f), false);
         TMP_Text classDescription = MakeText("ClassDescription", classCard.transform, HeroClassInfo.Description(HeroClass.Warrior), 23,
             Hex("D6E3EC"), new Vector2(0f, 1f), new Vector2(38f, -225f), new Vector2(752f, 116f));
+        TMP_Text classMetaText = MakeText("ClassMetaText", classCard.transform, "RIFT RANK 1  -  0 / 80 META XP", 19, Hex("F2D48A"),
+            new Vector2(0f, 1f), new Vector2(38f, -355f), new Vector2(752f, 132f));
+        Image classMetaFill = MakeBar("ClassMetaXp", classCard.transform, new Vector2(38f, -500f), new Vector2(752f, 12f), Cyan);
         MakeText("ClassHint", classCard.transform, "PRESS 1 / 2 / 3 OR CLICK A CLASS  -  YOUR CHOICE IS KEPT ON RESTART", 18,
-            Hex("91A9BC"), new Vector2(0f, 1f), new Vector2(38f, -370f), new Vector2(752f, 48f));
+            Hex("91A9BC"), new Vector2(0f, 1f), new Vector2(38f, -535f), new Vector2(752f, 48f));
 
         MakePanel("ControlsPlate", title.transform, new Vector2(0.5f, 0f), new Vector2(0f, 16f), new Vector2(1400f, 84f), new Color(0.025f, 0.045f, 0.09f, 0.82f));
         MakeText("Controls", title.transform, "WASD - MOVE     MOUSE - CAMERA     LMB - ATTACK     RMB - ABILITY\nSPACE - DODGE     Q / MMB - TARGET     ESC - PAUSE", 20, Color.white,
@@ -473,9 +507,9 @@ public static class BuildPrototype
         MakeImage("ResultsShade", results.transform, new Color(0.02f, 0.03f, 0.06f, 0.66f), true);
         GameObject resultCard = MakePanel("ResultCard", results.transform, new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(600f, 500f), new Color(0.035f, 0.065f, 0.12f, 0.97f));
         TextMeshProUGUI resultTitle = MakeText("ResultTitle", resultCard.transform, "RIFT OPENED", 50, Cyan, new Vector2(0.5f, 1f), new Vector2(0f, -42f), new Vector2(540f, 84f), FontStyles.Bold);
-        TextMeshProUGUI resultStats = MakeText("ResultStats", resultCard.transform, "TIME  0s     STRIKES  0", 22, Hex("D6E3EC"), new Vector2(0.5f, 1f), new Vector2(0f, -150f), new Vector2(540f, 72f));
-        Button retry = MakeButton("RetryButton", resultCard.transform, "PLAY AGAIN", new Vector2(0.5f, 1f), new Vector2(0f, -245f), new Vector2(400f, 70f), true);
-        Button resultsMenu = MakeButton("ResultsMenuButton", resultCard.transform, "MENU", new Vector2(0.5f, 1f), new Vector2(0f, -335f), new Vector2(400f, 62f), false);
+        TextMeshProUGUI resultStats = MakeText("ResultStats", resultCard.transform, "TIME  0s     STRIKES  0", 22, Hex("D6E3EC"), new Vector2(0.5f, 1f), new Vector2(0f, -150f), new Vector2(540f, 110f));
+        Button retry = MakeButton("RetryButton", resultCard.transform, "PLAY AGAIN", new Vector2(0.5f, 1f), new Vector2(0f, -285f), new Vector2(400f, 70f), true);
+        Button resultsMenu = MakeButton("ResultsMenuButton", resultCard.transform, "MENU", new Vector2(0.5f, 1f), new Vector2(0f, -365f), new Vector2(400f, 62f), false);
 
         GameObject upgrade = FullRect("UpgradeScreen", canvasObject.transform);
         MakeImage("UpgradeShade", upgrade.transform, new Color(0.02f, 0.03f, 0.06f, 0.8f), true);
@@ -499,6 +533,7 @@ public static class BuildPrototype
         Bind(controller, "playerHealthFill", playerFill);
         Bind(controller, "experienceFill", experienceFill);
         Bind(controller, "abilityFill", abilityFill);
+        Bind(controller, "classMetaFill", classMetaFill);
         Bind(controller, "heroLabel", heroLabel);
         Bind(controller, "dodgeText", dodge);
         Bind(controller, "abilityText", abilityText);
@@ -507,6 +542,7 @@ public static class BuildPrototype
         Bind(controller, "resultTitle", resultTitle);
         Bind(controller, "resultStats", resultStats);
         Bind(controller, "classDescription", classDescription);
+        Bind(controller, "classMetaText", classMetaText);
         Bind(controller, "upgradeSubtitle", upgradeSubtitle);
         Bind(controller, "warriorButton", warriorButton);
         Bind(controller, "archerButton", archerButton);

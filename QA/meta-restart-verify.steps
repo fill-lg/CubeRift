@@ -1,0 +1,14 @@
+wait 1.2
+tel
+shot 01-restored-title-rank2
+audit hud 1280x720,1600x900
+key Enter
+wait 0.7
+key Q
+hold W 1.15
+mdown
+mup
+wait 0.5
+tel
+shot 02-permanent-damage
+audit hud 1280x720,1600x900
