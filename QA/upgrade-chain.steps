@@ -1,0 +1,48 @@
+wait 1
+shot 01-title-fixed
+key Enter
+wait 0.6
+shot 02-room-1
+riftclear
+wait 1
+shot 03-gate-1-open
+tel
+audit hud
+riftenter
+wait 0.5
+shot 04-room-2
+tel
+riftclear
+wait 1
+shot 05-gate-2-open
+riftenter
+wait 0.5
+shot 06-room-3
+tel
+riftclear
+wait 1
+shot 07-gate-3-open
+riftenter
+wait 0.5
+shot 08-room-4-closed-portal
+tel
+hold W 3.15
+shot 09-portal-closed-near
+riftclear
+wait 0.94
+shot 10-portal-opening
+wait 0.25
+shot 11-portal-open
+tel
+audit hud
+hold W 0.5
+wait 0.5
+shot 12-location-2
+tel
+audit hud
+riftclear
+wait 1
+riftenter
+wait 0.5
+shot 13-location-2-room-2
+tel

@@ -85,6 +85,7 @@ namespace CubeRift
                 dodgeCooldown = 1.1f;
                 attackTime = -1f;
                 health.Invulnerable = true;
+                animator.TriggerDodge();
             }
 
             if (attackAction.WasPressedThisFrame() && attackTime < 0f && dodgeTime <= 0f)

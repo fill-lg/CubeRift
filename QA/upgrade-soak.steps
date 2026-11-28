@@ -1,0 +1,291 @@
+wait 1
+key Enter
+wait 0.5
+wait 0.15
+tel
+riftclear
+wait 0.95
+tel
+riftenter
+wait 0.2
+wait 0.15
+tel
+riftclear
+wait 0.95
+tel
+riftenter
+wait 0.2
+wait 0.15
+tel
+riftclear
+wait 0.95
+tel
+riftenter
+wait 0.2
+wait 0.15
+tel
+riftclear
+wait 2.1
+shot portal-fully-open
+tel
+tel
+riftenter
+wait 0.2
+shot location-2-start
+tel
+audit hud
+wait 0.15
+tel
+riftclear
+wait 0.95
+tel
+riftenter
+wait 0.2
+wait 0.15
+tel
+riftclear
+wait 0.95
+tel
+riftenter
+wait 0.2
+wait 0.15
+tel
+riftclear
+wait 0.95
+tel
+riftenter
+wait 0.2
+wait 0.15
+tel
+riftclear
+wait 0.95
+tel
+riftenter
+wait 0.2
+wait 0.15
+tel
+riftclear
+wait 0.95
+tel
+riftenter
+wait 0.2
+shot location-3-start
+tel
+audit hud
+wait 0.15
+tel
+riftclear
+wait 0.95
+tel
+riftenter
+wait 0.2
+wait 0.15
+tel
+riftclear
+wait 0.95
+tel
+riftenter
+wait 0.2
+wait 0.15
+tel
+riftclear
+wait 0.95
+tel
+riftenter
+wait 0.2
+wait 0.15
+tel
+riftclear
+wait 0.95
+tel
+riftenter
+wait 0.2
+wait 0.15
+tel
+riftclear
+wait 0.95
+tel
+riftenter
+wait 0.2
+wait 0.15
+tel
+riftclear
+wait 0.95
+tel
+riftenter
+wait 0.2
+shot location-4-start
+tel
+audit hud
+wait 0.15
+tel
+riftclear
+wait 0.95
+tel
+riftenter
+wait 0.2
+wait 0.15
+tel
+riftclear
+wait 0.95
+tel
+riftenter
+wait 0.2
+wait 0.15
+tel
+riftclear
+wait 0.95
+tel
+riftenter
+wait 0.2
+wait 0.15
+tel
+riftclear
+wait 0.95
+tel
+riftenter
+wait 0.2
+wait 0.15
+tel
+riftclear
+wait 0.95
+tel
+riftenter
+wait 0.2
+wait 0.15
+tel
+riftclear
+wait 0.95
+tel
+riftenter
+wait 0.2
+wait 0.15
+tel
+riftclear
+wait 0.95
+tel
+riftenter
+wait 0.2
+shot location-5-start
+tel
+audit hud
+wait 0.15
+tel
+riftclear
+wait 0.95
+tel
+riftenter
+wait 0.2
+wait 0.15
+tel
+riftclear
+wait 0.95
+tel
+riftenter
+wait 0.2
+wait 0.15
+tel
+riftclear
+wait 0.95
+tel
+riftenter
+wait 0.2
+wait 0.15
+tel
+riftclear
+wait 0.95
+tel
+riftenter
+wait 0.2
+wait 0.15
+tel
+riftclear
+wait 0.95
+tel
+riftenter
+wait 0.2
+wait 0.15
+tel
+riftclear
+wait 0.95
+tel
+riftenter
+wait 0.2
+wait 0.15
+tel
+riftclear
+wait 0.95
+tel
+riftenter
+wait 0.2
+wait 0.15
+tel
+riftclear
+wait 0.95
+tel
+riftenter
+wait 0.2
+shot location-6-start
+tel
+audit hud
+wait 0.15
+tel
+riftclear
+wait 0.95
+tel
+riftenter
+wait 0.2
+wait 0.15
+tel
+riftclear
+wait 0.95
+tel
+riftenter
+wait 0.2
+wait 0.15
+tel
+riftclear
+wait 0.95
+tel
+riftenter
+wait 0.2
+wait 0.15
+tel
+riftclear
+wait 0.95
+tel
+riftenter
+wait 0.2
+wait 0.15
+tel
+riftclear
+wait 0.95
+tel
+riftenter
+wait 0.2
+wait 0.15
+tel
+riftclear
+wait 0.95
+tel
+riftenter
+wait 0.2
+wait 0.15
+tel
+riftclear
+wait 0.95
+tel
+riftenter
+wait 0.2
+wait 0.15
+tel
+riftclear
+wait 0.95
+tel
+riftenter
+wait 0.2
+shot location-7-start
+tel
+audit hud
+audit hud 1280x720,1600x900
+tel

@@ -114,6 +114,7 @@ public static class BuildPrototype
         Bind(run, "crystalSource", Materials["Cyan"]);
         Bind(portal, "player", player.transform);
         Bind(portal, "run", run);
+        PrototypeVisualUpgrade.Apply(player, orc, portal);
 
         GameObject eventSystem = new GameObject("EventSystem", typeof(EventSystem), typeof(InputSystemUIInputModule));
         eventSystem.transform.SetParent(canvas.transform.parent, false);
@@ -357,7 +358,7 @@ public static class BuildPrototype
         deoccluder.IgnoreTag = "Player";
         deoccluder.AvoidObstacles.Enabled = true;
         deoccluder.AvoidObstacles.CameraRadius = 0.3f;
-        deoccluder.AvoidObstacles.Strategy = CinemachineDeoccluder.ObstacleAvoidance.ResolutionStrategy.PreserveCameraDistance;
+        deoccluder.AvoidObstacles.Strategy = CinemachineDeoccluder.ObstacleAvoidance.ResolutionStrategy.PullCameraForward;
         deoccluder.AvoidObstacles.MaximumEffort = 6;
         deoccluder.AvoidObstacles.Damping = 0.2f;
         deoccluder.AvoidObstacles.DampingWhenOccluded = 0.1f;
@@ -410,9 +411,10 @@ public static class BuildPrototype
         GameObject titleCard = MakePanel("TitleCard", title.transform, new Vector2(0f, 0.5f), new Vector2(76f, 0f), new Vector2(520f, 650f), new Color(0.035f, 0.065f, 0.12f, 0.94f));
         MakeText("Eyebrow", titleCard.transform, "A VOXEL ROGUELIKE", 24, Cyan, new Vector2(0f, 1f), new Vector2(46f, -46f), new Vector2(430f, 42f));
         MakeText("GameName", titleCard.transform, "CUBE\nRIFT", 82, Color.white, new Vector2(0f, 1f), new Vector2(42f, -100f), new Vector2(440f, 210f), FontStyles.Bold);
-        MakeText("Tagline", titleCard.transform, "ONE WARRIOR. ONE ORC.\nTHE RIFT IS ONLY THE BEGINNING.", 22, Hex("B7C9D8"), new Vector2(0f, 1f), new Vector2(46f, -320f), new Vector2(440f, 80f));
+        MakeText("Tagline", titleCard.transform, "CLEAR THE ROOMS. CROSS THE RIFT.\nHOW DEEP CAN YOU GO?", 22, Hex("B7C9D8"), new Vector2(0f, 1f), new Vector2(46f, -320f), new Vector2(440f, 80f));
         Button start = MakeButton("StartButton", titleCard.transform, "START", new Vector2(0f, 1f), new Vector2(46f, -438f), new Vector2(420f, 72f), true);
         Button quit = MakeButton("QuitButton", titleCard.transform, "QUIT", new Vector2(0f, 1f), new Vector2(46f, -528f), new Vector2(420f, 62f), false);
+        MakePanel("ControlsPlate", title.transform, new Vector2(0.5f, 0f), new Vector2(0f, 16f), new Vector2(1240f, 84f), new Color(0.025f, 0.045f, 0.09f, 0.82f));
         MakeText("Controls", title.transform, "WASD - MOVE     MOUSE - CAMERA     LMB - ATTACK\nSPACE - DODGE     Q / MMB - TARGET     ESC - PAUSE", 20, Color.white,
             new Vector2(0.5f, 0f), new Vector2(0f, 22f), new Vector2(1200f, 72f));
 
@@ -421,7 +423,8 @@ public static class BuildPrototype
         MakeText("WarriorLabel", playerPlate.transform, "WARRIOR", 21, Color.white, new Vector2(0f, 1f), new Vector2(20f, -14f), new Vector2(320f, 34f), FontStyles.Bold);
         Image playerFill = MakeBar("PlayerHealth", playerPlate.transform, new Vector2(20f, -58f), new Vector2(330f, 24f), Cyan);
         TextMeshProUGUI dodge = MakeText("Dodge", playerPlate.transform, "SPACE  DODGE READY", 17, Hex("D6E3EC"), new Vector2(0f, 1f), new Vector2(20f, -86f), new Vector2(330f, 26f));
-        TextMeshProUGUI objective = MakeText("Objective", hud.transform, "DEFEAT THE ORC", 25, Color.white, new Vector2(0.5f, 0f), new Vector2(0f, 38f), new Vector2(600f, 48f), FontStyles.Bold);
+        MakePanel("ObjectivePlate", hud.transform, new Vector2(0.5f, 0f), new Vector2(0f, 28f), new Vector2(800f, 88f), new Color(0.025f, 0.045f, 0.09f, 0.76f));
+        TextMeshProUGUI objective = MakeText("Objective", hud.transform, "DEFEAT THE ORCS", 22, Color.white, new Vector2(0.5f, 0f), new Vector2(0f, 34f), new Vector2(760f, 76f), FontStyles.Bold);
 
         GameObject pause = FullRect("PauseScreen", canvasObject.transform);
         MakeImage("PauseShade", pause.transform, new Color(0.02f, 0.03f, 0.06f, 0.74f), true);

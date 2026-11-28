@@ -25,6 +25,13 @@ namespace CubeRift
             if (Current <= 0f) Died?.Invoke();
         }
 
+        public void ConfigureMaximum(float value)
+        {
+            maximum = Mathf.Max(1f, value);
+            Current = maximum;
+            Changed?.Invoke(Current, maximum);
+        }
+
         public void Heal(float amount)
         {
             if (IsDead || amount <= 0f) return;

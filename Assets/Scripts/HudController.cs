@@ -42,9 +42,14 @@ namespace CubeRift
             if (flow == null) return;
             playerHealthFill.fillAmount = flow.PlayerHealth.Current / flow.PlayerHealth.Maximum;
             dodgeText.text = warrior.DodgeCooldown <= 0f ? "SPACE  DODGE READY" : $"DODGE  {warrior.DodgeCooldown:0.0}s";
-            if (flow.State == GameState.RiftOpen) objectiveText.text = $"ENTER THE RIFT  -  {flow.DimensionName} {flow.RoomDepth:00}";
-            else if (flow.State == GameState.Transitioning) objectiveText.text = "ENTERING THE RIFT...";
-            else objectiveText.text = $"{flow.DimensionName} {flow.RoomDepth:00}  -  ENEMIES {flow.EnemiesRemaining}";
+            string room = $"{flow.DimensionName}  -  LOCATION {flow.LocationDepth}  -  ROOM {flow.RoomInLocation}/{flow.RoomsInLocation}";
+            string objective;
+            if (flow.State == GameState.RiftOpen)
+                objective = flow.IsFinalRoom ? "RIFT OPEN  -  ENTER THE PORTAL" : "EXIT OPEN  -  REACH THE GATE";
+            else if (flow.State == GameState.Transitioning)
+                objective = flow.IsFinalRoom ? "ENTERING THE NEXT DIMENSION..." : "ENTERING THE NEXT ROOM...";
+            else objective = $"ENEMIES  {flow.EnemiesRemaining}";
+            objectiveText.text = $"{room}\n{objective}";
         }
 
         public string QaTel() => $"player_fill={playerHealthFill.fillAmount:0.00}";

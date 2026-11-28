@@ -414,6 +414,8 @@ namespace QA
                 case "pad": return PadButton(ParsePad(w[1]), 0.12f);
                 case "padhold": return Moving(PadButton(ParsePad(w[1]), F(w[2])), step);
                 case "tel": Tel(); return null;
+                case "riftclear": return RiftClear();
+                case "riftenter": return RiftEnter();
                 case "audit": return Audit(w);
                 case "quit": quitRequested = true; return null;
                 default: Q("ERROR unknown step '" + step + "'"); return null;
@@ -421,6 +423,37 @@ namespace QA
         }
 
         static bool IsNum(string s) => float.TryParse(s, NumberStyles.Float, IC, out _);
+
+        IEnumerator RiftClear()
+        {
+            int defeated = 0;
+            foreach (MonoBehaviour brain in FindAll<MonoBehaviour>().Where(x => x != null && x.GetType().Name == "OrcBrain"))
+            {
+                Component health = brain.GetComponent("Health");
+                if (health == null) continue;
+                PropertyInfo dead = health.GetType().GetProperty("IsDead");
+                if (dead != null && (bool)dead.GetValue(health, null)) continue;
+                PropertyInfo maximum = health.GetType().GetProperty("Maximum");
+                MethodInfo damage = health.GetType().GetMethod("TakeDamage", BindingFlags.Instance | BindingFlags.Public);
+                if (maximum == null || damage == null) continue;
+                damage.Invoke(health, new object[] { (float)maximum.GetValue(health, null) });
+                defeated++;
+            }
+            Q("RIFT QA defeated=" + defeated + " (QA-only accelerated room clear)");
+            yield return null;
+        }
+
+        IEnumerator RiftEnter()
+        {
+            MonoBehaviour run = FindAll<MonoBehaviour>().FirstOrDefault(x => x != null && x.GetType().Name == "RiftRunController");
+            if (run == null) { Q("ERROR riftenter: RiftRunController not found"); yield break; }
+            MethodInfo enterExit = run.GetType().GetMethod("EnterExit", BindingFlags.Instance | BindingFlags.Public);
+            MethodInfo enterPortal = run.GetType().GetMethod("EnterPortal", BindingFlags.Instance | BindingFlags.Public);
+            enterExit?.Invoke(run, null);
+            enterPortal?.Invoke(run, null);
+            Q("RIFT QA requested active room transition");
+            yield return null;
+        }
 
         static string[] Split(string s)
         {

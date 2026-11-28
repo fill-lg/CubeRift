@@ -23,6 +23,7 @@ namespace CubeRift
         [SerializeField] private CinemachineCamera gameplayCamera;
 
         private readonly List<Health> enemies = new List<Health>();
+        private RoomExitController roomExit;
         private GameState stateBeforePause = GameState.Playing;
         private bool opening;
 
@@ -33,6 +34,10 @@ namespace CubeRift
         public int EnemiesRemaining => enemies.Count(enemy => enemy != null && !enemy.IsDead);
         public bool IsControllable => State == GameState.Playing || State == GameState.RiftOpen;
         public int RoomDepth { get; private set; } = 1;
+        public int LocationDepth { get; private set; } = 1;
+        public int RoomInLocation { get; private set; } = 1;
+        public int RoomsInLocation { get; private set; } = 4;
+        public bool IsFinalRoom => RoomInLocation >= RoomsInLocation;
         public string DimensionName { get; private set; } = "OVERWORLD";
 
         private void Awake()
@@ -45,7 +50,7 @@ namespace CubeRift
 
         private void Start()
         {
-            if (enemies.Count == 0 && orcHealth != null) ConfigureEncounter(portal, new[] { orcHealth });
+            if (enemies.Count == 0 && orcHealth != null) ConfigureEncounter(portal, null, new[] { orcHealth });
             if (autoStart)
             {
                 autoStart = false;
@@ -81,7 +86,7 @@ namespace CubeRift
                 (State == GameState.Victory || State == GameState.Defeat || State == GameState.Paused)) Restart();
         }
 
-        public void ConfigureEncounter(PortalController nextPortal, IEnumerable<Health> nextEnemies)
+        public void ConfigureEncounter(PortalController nextPortal, RoomExitController nextExit, IEnumerable<Health> nextEnemies)
         {
             foreach (Health enemy in enemies)
                 if (enemy != null) enemy.Died -= OnEnemyDied;
@@ -89,17 +94,20 @@ namespace CubeRift
             enemies.AddRange(nextEnemies.Where(enemy => enemy != null));
             foreach (Health enemy in enemies) enemy.Died += OnEnemyDied;
             portal = nextPortal;
+            roomExit = nextExit;
             opening = false;
         }
 
-        public void SetRoomIdentity(int depth, string dimension)
+        public void SetRoomIdentity(int depth, string dimension, int location, int room, int roomCount)
         {
             RoomDepth = depth;
             DimensionName = dimension;
+            LocationDepth = location;
+            RoomInLocation = room;
+            RoomsInLocation = roomCount;
         }
 
         public void PrepareTransition() => SetState(GameState.Transitioning);
-
         public void BeginGeneratedRoom() => SetState(GameState.Playing);
 
         public void StartGame()
@@ -107,7 +115,7 @@ namespace CubeRift
             if (State != GameState.Title) return;
             RunTime = 0f;
             SetState(GameState.Playing);
-            Debug.Log($"LEVEL START: depth={RoomDepth} dimension={DimensionName} enemies={EnemiesRemaining}");
+            Debug.Log($"LEVEL START: depth={RoomDepth} dimension={DimensionName} location={LocationDepth} room={RoomInLocation}/{RoomsInLocation} enemies={EnemiesRemaining}");
         }
 
         public void Resume()
@@ -158,9 +166,17 @@ namespace CubeRift
                 yield break;
             }
             gameplayCamera.GetComponent<ThirdPersonCameraRig>()?.ResetView();
-            portal.Activate();
+            if (IsFinalRoom && portal != null)
+            {
+                portal.Activate();
+                Debug.Log($"RIFT OPENED: location={LocationDepth} room={RoomInLocation}/{RoomsInLocation} enter the dimension portal");
+            }
+            else if (roomExit != null)
+            {
+                roomExit.Activate();
+                Debug.Log($"EXIT OPENED: location={LocationDepth} room={RoomInLocation}/{RoomsInLocation} reach the gate");
+            }
             SetState(GameState.RiftOpen);
-            Debug.Log($"RIFT OPENED: depth={RoomDepth} enter the portal");
         }
 
         private void SetState(GameState next)
