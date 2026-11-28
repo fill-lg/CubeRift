@@ -167,6 +167,7 @@ namespace CubeRift
                     case EnemyArchetype.DemonCaster: experience = 35; break;
                     case EnemyArchetype.DemonBrute: experience = 50; break;
                 }
+                if (unit.IsElite) experience *= 2;
             }
             Progression.AddExperience(experience);
             Debug.Log($"ENEMY REWARD: target={enemy.name} xp={experience} remaining={EnemiesRemaining}");

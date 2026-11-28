@@ -24,8 +24,11 @@ namespace CubeRift
         private float windupDuration = 1f;
         private float timer;
         private float pathTimer;
+        private bool eliteModifiersApplied;
 
         private bool IsCaster => unit.Archetype == EnemyArchetype.DemonCaster;
+        private bool EliteCaster => unit.IsElite && IsCaster;
+        private bool EliteBrute => unit.IsElite && unit.Archetype == EnemyArchetype.DemonBrute;
 
         private void Awake()
         {
@@ -49,6 +52,18 @@ namespace CubeRift
             navigationAgent.speed = speed;
             navigationAgent.acceleration = Mathf.Max(18f, speed * 5.5f);
             navigationAgent.angularSpeed = 480f + speed * 30f;
+        }
+
+        public void ApplyEliteModifiers()
+        {
+            if (eliteModifiersApplied) return;
+            eliteModifiersApplied = true;
+            attackDamage *= 1.25f;
+            windupDuration = Mathf.Max(0.45f, windupDuration * 0.9f);
+            NavMeshAgent navigationAgent = GetComponent<NavMeshAgent>();
+            navigationAgent.speed *= 1.1f;
+            navigationAgent.acceleration = Mathf.Max(18f, navigationAgent.speed * 5.5f);
+            navigationAgent.angularSpeed = 480f + navigationAgent.speed * 30f;
         }
 
         private void Update()
@@ -136,26 +151,62 @@ namespace CubeRift
             animator.TriggerAttack();
             if (IsCaster)
             {
-                if (HasLineOfSight())
-                {
-                    Vector3 origin = transform.position + Vector3.up * 1.4f + transform.forward * 0.65f;
-                    Vector3 direction = (playerHealth.transform.position + Vector3.up * 1.05f - origin).normalized;
-                    CombatProjectile.Spawn(health, false, origin, direction, 11.5f, attackDamage, 24f, 0f,
-                        ProjectileStyle.Fire, projectileMaterial);
-                    Debug.Log($"DEMON CAST: damage={attackDamage:0} distance={distance:0.0}");
-                }
+                Cast(toPlayer, distance);
                 timer = 1.25f;
             }
             else
             {
-                if (distance <= 3.05f && Vector3.Dot(transform.forward, toPlayer.normalized) > 0.05f)
-                {
-                    playerHealth.TakeDamage(attackDamage);
-                    Debug.Log($"DEMON BRUTE HIT: player hp={playerHealth.Current} damage={attackDamage:0}");
-                }
+                BruteAttack(toPlayer, distance);
                 timer = 1.35f;
             }
             state = BrainState.Recover;
+        }
+
+        private void Cast(Vector3 toPlayer, float distance)
+        {
+            if (!HasLineOfSight()) return;
+            Vector3 origin = transform.position + Vector3.up * 1.4f + transform.forward * 0.65f;
+            Vector3 direction = (playerHealth.transform.position + Vector3.up * 1.05f - origin).normalized;
+            if (EliteCaster)
+            {
+                for (int i = -1; i <= 1; i++)
+                {
+                    Vector3 spreadDirection = Quaternion.Euler(0f, i * 10f, 0f) * direction;
+                    CombatProjectile.Spawn(health, false, origin, spreadDirection, 11.5f, attackDamage * 0.8f, 24f, 0f,
+                        ProjectileStyle.Fire, projectileMaterial);
+                }
+                Debug.Log($"ELITE TRIPLE CAST: count=3 damage={attackDamage * 0.8f:0.0} distance={distance:0.0} spread=10");
+            }
+            else
+            {
+                CombatProjectile.Spawn(health, false, origin, direction, 11.5f, attackDamage, 24f, 0f,
+                    ProjectileStyle.Fire, projectileMaterial);
+                Debug.Log($"DEMON CAST: damage={attackDamage:0} distance={distance:0.0}");
+            }
+        }
+
+        private void BruteAttack(Vector3 toPlayer, float distance)
+        {
+            if (EliteBrute)
+            {
+                float slamDamage = attackDamage * 1.2f;
+                HeroAbilityEffect.Spawn(transform.position + Vector3.up * 0.06f, 3.8f,
+                    unit.EliteMaterial, new Color(1f, 0.3f, 0.08f), 0.65f);
+                bool hit = distance <= 3.8f;
+                if (hit)
+                {
+                    playerHealth.TakeDamage(slamDamage);
+                    Debug.Log($"ELITE DEMON SLAM: player hp={playerHealth.Current:0} damage={slamDamage:0.0} radius=3.8");
+                }
+                else Debug.Log($"ELITE DEMON SLAM: missed distance={distance:0.0} damage={slamDamage:0.0} radius=3.8");
+                return;
+            }
+
+            if (distance <= 3.05f && Vector3.Dot(transform.forward, toPlayer.normalized) > 0.05f)
+            {
+                playerHealth.TakeDamage(attackDamage);
+                Debug.Log($"DEMON BRUTE HIT: player hp={playerHealth.Current} damage={attackDamage:0}");
+            }
         }
 
         private bool HasLineOfSight()
@@ -199,6 +250,6 @@ namespace CubeRift
         }
 
         public string QaTel() =>
-            $"hp={health.Current:0}/{health.Maximum:0} kind={unit.Archetype} ai={state} nav={(agent.isOnNavMesh ? 1 : 0)} damage={attackDamage:0} speed={agent.speed:0.00}";
+            $"hp={health.Current:0}/{health.Maximum:0} kind={unit.Archetype} elite={(unit.IsElite ? 1 : 0)} ai={state} nav={(agent.isOnNavMesh ? 1 : 0)} damage={attackDamage:0.0} speed={agent.speed:0.00}";
     }
 }

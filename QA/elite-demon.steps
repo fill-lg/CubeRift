@@ -1,0 +1,38 @@
+wait 1.2
+key Enter
+wait 0.6
+riftclear
+wait 1
+key Digit1
+wait 0.25
+riftenter
+wait 0.5
+riftclear
+wait 1
+key Digit1
+wait 0.25
+riftenter
+wait 0.5
+riftclear
+wait 1
+key Digit1
+wait 0.25
+riftenter
+wait 0.5
+riftclear
+wait 1
+key Digit1
+wait 0.25
+riftenter
+wait 1
+riftelite DemonCaster
+riftelite DemonBrute
+tel
+shot 01-elite-demons
+wait 1.4
+shot 02-elite-cast-and-slam
+wait 0.8
+wait 0.9
+tel
+shot 03-elite-demon-attacks
+audit hud 1280x720,1600x900

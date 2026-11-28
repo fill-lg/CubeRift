@@ -2,7 +2,7 @@
 
 ## Playable target
 
-A third-person voxel action-roguelike prototype. The player selects Warrior, Archer or Mage, fights autonomous enemy squads and clears 4–8 arenas per location. Ordinary rooms open a gate; the final room opens a portal to another dimension. This sprint adds a distinct RMB active ability for each class, independent cooldowns, combat effects and cooldown HUD on top of the existing run progression.
+A third-person voxel action-roguelike prototype. The player selects Warrior, Archer or Mage, fights autonomous enemy squads and clears 4–8 arenas per location. Ordinary rooms open a gate; the final room opens a portal to another dimension. This sprint adds elite enemy variants with distinct empowered attacks, gold visual markers and double XP rewards on top of the existing classes, abilities and run progression.
 
 ## Reference target
 
@@ -49,7 +49,7 @@ All classes share camera-relative movement, acceleration 35 m/s², rotation 720�
 
 ## Run progression
 
-- Enemy rewards: Orc Guard 30 XP, Orc Brute 45 XP, Demon Caster 35 XP, Demon Brute 50 XP.
+- Enemy rewards: Orc Guard 30 XP, Orc Brute 45 XP, Demon Caster 35 XP, Demon Brute 50 XP. Elites award twice the archetype reward.
 - Room-clear reward: `20 + 5 × (depth - 1)` XP. Experience beyond a threshold carries forward.
 - Level 2 costs 60 XP; later thresholds grow by about 30%, rounded to a multiple of 5.
 - Each level grants one choice from three cards after clearing the current room. The first card is always the class special; the other two are sampled from shared upgrades without replacement within that draft.
@@ -60,10 +60,12 @@ All classes share camera-relative movement, acceleration 35 m/s², rotation 720�
 
 ## Enemy targets
 
-- Orc Guard: baseline pursuit and telegraphed melee attack.
-- Orc Brute: more health and damage, slightly slower heavy variant.
-- Demon Caster: projectile attack, prefers range, retreats when pressured and checks walls for line of sight.
-- Demon Brute: high health and damage, slow pursuit, long windup and close-range strike.
+- Orc Guard: baseline pursuit and telegraphed melee attack. Elite adds a 0.24 s follow-up for 65% damage.
+- Orc Brute: more health and damage, slightly slower heavy variant. Elite replaces its directional hit with a 3.4 m ground slam for 1.15× damage.
+- Demon Caster: projectile attack, prefers range, retreats when pressured and checks walls for line of sight. Elite fires three projectiles at −10°/0°/+10°, each for 80% damage.
+- Demon Brute: high health and damage, slow pursuit, long windup and close-range strike. Elite uses a 3.8 m ground slam for 1.2× damage.
+- All elites receive 1.6× HP, 1.25× damage, 1.1× speed and 0.9× windup. Promotion is idempotent and safe before `Awake` or on a live enemy. Gold crown, rune ring, larger rig and `ELITE` prefix communicate the variant; XP is doubled.
+- Elite chance begins at depth 2 and is `min(35%, 4% + depth × 2.5%)`. Final rooms from depth 3 guarantee an elite first enemy.
 
 Overworld is primarily orcs with occasional casters in deeper rooms. Nether mixes both demon types and orc brutes. End emphasizes casters and demon brutes. Difficulty modifies health, damage, speed and windup without removing attack readability.
 
@@ -100,13 +102,13 @@ A `-runSeed N` command-line argument supports repeatable QA runs. Dimension sele
 
 Unity 6000.0.72f1, Universal Render Pipeline, Input System, Cinemachine, AI Navigation, uGUI/TextMeshPro. Assembly definitions separate runtime, editor and QA code.
 
-`RiftRunController` owns room identity, seeded assembly, difficulty, templates and transitions. `GameFlow` owns encounter state, upgrade gating and exits. `HeroProgression` owns per-class run XP, levels, drafts and modifiers. `WarriorController` is the shared three-class hero controller retained under its original name for scene serialization; it applies progression to live stats. `Health` supports maximum-HP bonuses without unwanted full healing. `HeroAppearance` selects rigs; `CombatProjectile` handles ranged damage; `EnemyUnit` identifies every hostile; `OrcBrain` and `DemonBrain` implement AI. `TargetLockController` refreshes after generation. `VoxelActorAnimator` handles class and enemy motion. Scene construction and visuals remain in editor helpers.
+`RiftRunController` owns room identity, seeded assembly, difficulty, elite rolls, templates and transitions. `GameFlow` owns encounter state, upgrade gating, exits and elite XP rewards. `HeroProgression` owns per-class run XP, levels, drafts and modifiers. `WarriorController` is the shared three-class hero controller retained under its original name for scene serialization; it applies progression to live stats. `Health` supports maximum-HP bonuses without unwanted full healing. `HeroAppearance` selects rigs; `CombatProjectile` handles ranged damage; `EnemyUnit` identifies every hostile and owns idempotent elite promotion and visuals; `OrcBrain` and `DemonBrain` implement normal and elite AI attacks. `HeroAbilityEffect` is also reused for enemy ground slams. `TargetLockController` refreshes after generation. `VoxelActorAnimator` handles class and enemy motion. Scene construction and visuals remain in editor helpers.
 
-The QA runner is inert unless launched with QA arguments. Accelerated `riftclear` and `riftenter` support progression tests and are not normal player controls.
+The QA runner is inert unless launched with QA arguments. Accelerated `riftclear`, `riftenter` and deterministic `riftelite [filter]` support progression and elite tests and are not normal player controls.
 
 ## Content list and sources
 
-- Heroes, weapons, orcs, demons, ruins, portal and biome props: original procedural voxel geometry and materials.
+- Heroes, weapons, orcs, demons, elite crowns/rings, ruins, portal and biome props: original procedural voxel geometry and materials.
 - Sky and lighting: URP procedural sky, directional/point lights and dimension-specific palettes.
 - Portal surface: original `CubeRift/PortalRift` shader.
 - UI: original uGUI layout using dark translucent plates, cyan health, amber primary action and coral danger.
@@ -117,15 +119,16 @@ The QA runner is inert unless launched with QA arguments. Accelerated `riftclear
 - Title with visible selected hero, class buttons/descriptions, Start, Quit and readable controls.
 - Player HUD with class, level, health, XP bar, dodge cooldown, dimension, location, room count, enemies and objective.
 - Three-card upgrade draft with class identity, pending choice count and keyboard/click selection.
-- Enemy name and health above the model only while targeted.
+- Enemy name and health above the model only while targeted; elite name, crown and rune ring remain readable.
 - Pause with Resume, Restart and Menu; defeat results with Retry and Menu.
 - Real-input checks for sword, arrow, area magic, enemy fireballs, heavy melee, death and focus cycling.
+- Elite checks for every empowered attack, real damage, automatic generation, double XP and non-stacking repeat promotion.
 - Full-location checks for every class and both new dimensions, including upgrades and portal entry.
 - Live-stat and real-damage checks for class specials, shared upgrades and stacking.
 - HUD checks at 1280×720 and 1600×900, plus visual review of upgrade, combat and portal frames.
 
 ## Acceptance
 
-The project compiles without errors and the Windows build starts on the title screen. All three classes can fight, take damage, earn XP, choose upgrades, clear a full location and cross the portal. Each RMB ability deals real damage and respects its independent cooldown. Upgrade effects apply to real stats and damage, stack correctly and gate exits until selected. Both demon archetypes navigate and damage the player. Target cycling works across enemy types. New QA runs complete without logged errors or HUD-audit problems.
+The project compiles without errors and the Windows build starts on the title screen. All three classes can fight, take damage, earn XP, choose upgrades, clear a full location and cross the portal. Each RMB ability deals real damage and respects its independent cooldown. Upgrade effects apply to real stats and damage, stack correctly and gate exits until selected. Both demon archetypes navigate and damage the player. Every elite variant uses its empowered attack and awards double XP; generation works before enemy activation. Target cycling works across enemy types. New QA runs complete without logged errors or HUD-audit problems.
 
 This remains a prototype: no claim is made about persistent meta-progression, loot, additional ability slots, bosses, audio or a branching dungeon graph until those systems are implemented.

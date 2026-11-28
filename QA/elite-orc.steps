@@ -1,0 +1,19 @@
+wait 1.2
+key Enter
+wait 0.7
+riftelite Orc
+wait 0.2
+riftelite Orc
+tel
+shot 01-elite-guard-crown
+key Q
+wait 0.25
+shot 02-elite-target
+hold W 1.15
+wait 1.55
+tel
+shot 02-elite-double-strike
+riftclear
+wait 1.2
+tel
+audit hud 1280x720,1600x900

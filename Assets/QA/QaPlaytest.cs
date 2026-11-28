@@ -416,6 +416,7 @@ namespace QA
                 case "tel": Tel(); return null;
                 case "riftclear": return RiftClear();
                 case "riftenter": return RiftEnter();
+                case "riftelite": return RiftElite(w.Length > 1 ? Rest(step, 1, 0) : null);
                 case "audit": return Audit(w);
                 case "quit": quitRequested = true; return null;
                 default: Q("ERROR unknown step '" + step + "'"); return null;
@@ -453,6 +454,28 @@ namespace QA
             enterPortal?.Invoke(run, null);
             Q("RIFT QA requested active room transition");
             yield return null;
+        }
+
+        IEnumerator RiftElite(string filter)
+        {
+            foreach (MonoBehaviour unit in FindAll<MonoBehaviour>().Where(x => x != null && x.GetType().Name == "EnemyUnit"))
+            {
+                Component health = unit.GetComponent("Health");
+                if (health == null) continue;
+                PropertyInfo dead = health.GetType().GetProperty("IsDead");
+                if (dead != null && (bool)dead.GetValue(health, null)) continue;
+                PropertyInfo displayName = unit.GetType().GetProperty("DisplayName");
+                string title = displayName?.GetValue(unit, null) as string ?? unit.name;
+                if (!string.IsNullOrEmpty(filter) && title.IndexOf(filter, StringComparison.OrdinalIgnoreCase) < 0 &&
+                    unit.name.IndexOf(filter, StringComparison.OrdinalIgnoreCase) < 0) continue;
+                MethodInfo promote = unit.GetType().GetMethod("PromoteToElite", BindingFlags.Instance | BindingFlags.Public);
+                if (promote == null) { Q("ERROR riftelite: PromoteToElite not found"); yield break; }
+                bool changed = promote.Invoke(unit, null) is bool result && result;
+                PropertyInfo maximum = health.GetType().GetProperty("Maximum");
+                Q($"RIFT QA elite target={unit.name} title={title} promoted={(changed ? 1 : 0)} hp={maximum?.GetValue(health, null)}");
+                yield break;
+            }
+            Q("ERROR riftelite: no living enemy matches '" + filter + "'");
         }
 
         static string[] Split(string s)

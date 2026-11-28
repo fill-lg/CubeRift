@@ -1,0 +1,9 @@
+wait 1.2
+key Enter
+wait 0.6
+riftelite Orc
+key Q
+hold W 1.15
+wait 6
+shot 01-defeat
+audit hud 1280x720,1600x900

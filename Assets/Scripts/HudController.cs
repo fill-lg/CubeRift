@@ -173,7 +173,7 @@ namespace CubeRift
                 selected = retryButton;
                 resultTitle.text = state == GameState.Victory ? "RIFT OPENED" : "YOU FELL";
                 resultTitle.color = state == GameState.Victory ? new Color(0.35f, 0.95f, 1f) : new Color(1f, 0.38f, 0.3f);
-                resultStats.text = $"{warrior.Class.ToString().ToUpperInvariant()}  LV {warrior.Progression.CurrentLevel}     TIME  {flow.RunTime:0.0}s     STRIKES  {warrior.AttackCount}     DEPTH  {flow.RoomDepth}";
+                resultStats.text = $"{warrior.Class.ToString().ToUpperInvariant()}  LV {warrior.Progression.CurrentLevel}     TIME  {flow.RunTime:0.0}s\nSTRIKES  {warrior.AttackCount}     DEPTH  {flow.RoomDepth}";
             }
 
             if (selected != null && EventSystem.current != null)

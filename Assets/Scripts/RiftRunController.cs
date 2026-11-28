@@ -242,8 +242,12 @@ namespace CubeRift
             if (kind == EnemyArchetype.DemonCaster || kind == EnemyArchetype.DemonBrute)
                 clone.GetComponent<DemonBrain>().ConfigureDifficulty(damage, speed, windup);
             else clone.GetComponent<OrcBrain>().ConfigureDifficulty(damage, speed, windup);
+            float eliteChance = Mathf.Min(0.35f, 0.04f + Depth * 0.025f);
+            bool guaranteedElite = IsFinalRoom && Depth >= 3 && index == 0;
+            bool elite = guaranteedElite || (Depth >= 2 && random.NextDouble() < eliteChance);
+            if (elite) unit.PromoteToElite();
             clone.SetActive(true);
-            Debug.Log($"ENEMY SPAWN: kind={kind} name={clone.name} hp={health.Maximum:0} damage={damage:0}");
+            Debug.Log($"ENEMY SPAWN: kind={kind} name={clone.name} elite={(elite ? 1 : 0)} hp={health.Maximum:0} damage={(elite ? damage * 1.25f : damage):0.0}");
             return health;
         }
 

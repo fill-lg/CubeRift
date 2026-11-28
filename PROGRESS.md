@@ -11,14 +11,17 @@
 - Active abilities use a 0.2 s cast impact, class animation and `HeroAbilityEffect` rune rings, energy shards and light. They are blocked during basic attacks, dodge and cooldown.
 - HUD shows ability name, remaining cooldown and an independent fill bar. Title class cards and control hints describe RMB abilities.
 - `HeroProgression` stores independent level, experience, pending choices and modifiers for each class during a run. New runs and application launches do not preserve this progression as meta-progression.
-- Enemy XP rewards: Orc Guard 30, Orc Brute 45, Demon Caster 35 and Demon Brute 50. Room-clear bonus is `20 + 5 × (depth - 1)` XP. Excess XP carries into later levels.
+- Enemy XP rewards: Orc Guard 30, Orc Brute 45, Demon Caster 35 and Demon Brute 50; elite enemies award double. Room-clear bonus is `20 + 5 × (depth - 1)` XP. Excess XP carries into later levels.
 - Level thresholds begin at 60 XP and grow by about 30%, rounded to 5 XP. Every level grants one mandatory three-card draft after the room is cleared.
 - Every draft guarantees one class special: Warrior gains +0.20 m melee radius, Archer gains +20% projectile speed and +2 m range, Mage gains +0.45 m splash radius. These bonuses stack.
 - Shared upgrades: +18% damage, +15 maximum HP with a 15 HP heal, +8% movement speed with faster dodge recovery, and 10% faster attack recovery. Multiplicative cooldown modifiers have safety floors.
 - Upgrade state pauses play and keeps the room exit closed until a card is chosen by click or keys 1/2/3. HUD displays class, level, current/next-level XP and an XP bar.
 - `CombatProjectile` supports hero/enemy ownership, direct hits, area damage, arrows, arcane bolts and fireballs. Opponent filtering prevents friendly fire.
 - `HeroAppearance` switches articulated warrior/archer/mage rigs. Class visuals include hoods, bow, quiver, robe, staff, crystal and class-specific materials.
-- `EnemyUnit` provides a shared enemy marker, archetype and display name for targeting, combat, UI and QA.
+- `EnemyUnit` provides a shared enemy marker, archetype and display name for targeting, combat, UI and QA. Its idempotent elite promotion works before activation and on living enemies.
+- Elite modifiers: 1.6× maximum HP, 1.25× damage, 1.1× speed and 0.9× windup. Elites have a slightly larger rig, animated gold crown/rune ring, `ELITE` display-name prefix and double XP.
+- Elite generation starts at depth 2 with chance `min(35%, 4% + depth × 2.5%)`. The first enemy is guaranteed elite in a final room from depth 3.
+- Elite attacks: Orc Guard follows up after 0.24 s for 65% damage; Orc Brute slams a 3.4 m area for 1.15× damage; Demon Brute slams 3.8 m for 1.2×; Demon Caster fires three projectiles at −10°/0°/+10° for 80% damage each.
 - `DemonBrain` adds a ranged caster and heavy melee brute. Caster keeps distance, checks line of sight, telegraphs and fires; brute pursues and performs a slower heavy attack.
 - Biome encounter composition: Overworld primarily Orc Guard/Brute, Nether mixed demons and orcs, End primarily Demon Caster/Brute. All archetypes scale with depth.
 - Multi-room endless structure: locations contain 4, 5, 6, 7 and then at most 8 rooms. Ordinary rooms open a rising gate; only the final room builds a dimension portal.
@@ -32,7 +35,18 @@
 - Inverted vertical camera input, 240 FPS cap with vSync disabled, and pull-forward camera deocclusion.
 - Repeatable editor scene generator and isolated visual helpers: `BuildPrototype`, `PrototypeVisualUpgrade`, `PrototypeClassVisuals`.
 - Windows release executable and launcher.
-- QA-only accelerated room clearing and transition commands in the inert-unless-invoked `QaPlaytest` runner.
+- QA-only accelerated room clearing, transitions and deterministic `riftelite` promotion in the inert-unless-invoked `QaPlaytest` runner.
+
+## Verified in v0.6.0
+
+- Elite Orc Guard: 100 → 160 HP, 25 damage primary strike and 16.25 damage follow-up. A second promotion is rejected without stacking. Reward is 60 XP instead of 30.
+- Elite Orc Brute: depth-2 test has 251 HP and lands a 38.3 damage slam in a 3.4 m radius. Elite Demon Brute has 450 HP at depth 5 and lands a 49.5 damage slam in a 3.8 m radius.
+- Elite Demon Caster: 213 HP at depth 5; triple cast spawns three projectiles with 19.8 damage each. The central projectile hits the player for 19.8.
+- Automatic final-room generation produces elite Orc Guard and Demon Caster before activation without runtime errors. Portal transition and the next End/Nether encounter complete normally.
+- `elite-orc`, `elite-brute`, `elite-demon`, `defeat-hud`, normal `warrior-combat` and full `mage-chain` all finish with `errors_logged=0`; QA-step errors were also checked and eliminated.
+- Warrior melee regression remains 100 → 75 → 50 → 25. Mage completes four upgrades, the final portal and location 2 room 1/5.
+- HUD checks at 1280×720 and 1600×900 report 0 problems, including the two-line defeat statistics. Elite crowns, rings, target labels and combat effects were visually reviewed.
+- Final Windows build: succeeded, 0 errors and 0 build warnings.
 
 ## Verified in v0.5.0
 
@@ -71,7 +85,7 @@
 
 ## Next
 
-1. More varied enemy attack patterns and elite modifiers.
-2. Additional run modifiers and ability-focused upgrades.
-3. Persistent class unlocks and meta-progression between runs.
-4. Boss encounters and a connected procedural room graph.
+1. Additional run modifiers and ability-focused upgrades.
+2. Persistent class unlocks and meta-progression between runs.
+3. Boss encounters and a connected procedural room graph.
+4. More enemy archetypes and coordinated squad behaviours.

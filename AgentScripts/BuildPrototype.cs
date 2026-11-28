@@ -120,7 +120,7 @@ public static class BuildPrototype
         Bind(portal, "player", player.transform);
         Bind(portal, "run", run);
         PrototypeVisualUpgrade.Apply(player, orc, portal);
-        orc.AddComponent<EnemyUnit>().Configure(EnemyArchetype.OrcGuard, "ORC / RUIN GUARD");
+        orc.GetComponent<EnemyUnit>().Configure(EnemyArchetype.OrcGuard, "ORC / RUIN GUARD");
         PrototypeClassVisuals.Apply(player, warrior, playerAnimator);
         GameObject demonCaster = PrototypeClassVisuals.CreateDemon(orc, playerHealth, EnemyArchetype.DemonCaster);
         GameObject demonBrute = PrototypeClassVisuals.CreateDemon(orc, playerHealth, EnemyArchetype.DemonBrute);
@@ -473,7 +473,7 @@ public static class BuildPrototype
         MakeImage("ResultsShade", results.transform, new Color(0.02f, 0.03f, 0.06f, 0.66f), true);
         GameObject resultCard = MakePanel("ResultCard", results.transform, new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(600f, 500f), new Color(0.035f, 0.065f, 0.12f, 0.97f));
         TextMeshProUGUI resultTitle = MakeText("ResultTitle", resultCard.transform, "RIFT OPENED", 50, Cyan, new Vector2(0.5f, 1f), new Vector2(0f, -42f), new Vector2(540f, 84f), FontStyles.Bold);
-        TextMeshProUGUI resultStats = MakeText("ResultStats", resultCard.transform, "TIME  0s     STRIKES  0", 22, Hex("D6E3EC"), new Vector2(0.5f, 1f), new Vector2(0f, -150f), new Vector2(540f, 48f));
+        TextMeshProUGUI resultStats = MakeText("ResultStats", resultCard.transform, "TIME  0s     STRIKES  0", 22, Hex("D6E3EC"), new Vector2(0.5f, 1f), new Vector2(0f, -150f), new Vector2(540f, 72f));
         Button retry = MakeButton("RetryButton", resultCard.transform, "PLAY AGAIN", new Vector2(0.5f, 1f), new Vector2(0f, -245f), new Vector2(400f, 70f), true);
         Button resultsMenu = MakeButton("ResultsMenuButton", resultCard.transform, "MENU", new Vector2(0.5f, 1f), new Vector2(0f, -335f), new Vector2(400f, 62f), false);
 
