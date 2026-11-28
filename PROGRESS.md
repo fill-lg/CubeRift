@@ -5,8 +5,14 @@
 - Unity `6000.0.72f1`, active Personal licence, URP, Input System, Cinemachine `3.1.8`, AI Navigation `2.0.12`, uGUI/TextMeshPro.
 - Three selectable heroes with persistent selection across in-app scene restarts: Warrior, Archer and Mage. Title buttons and keys 1/2/3 configure health, movement, attacks, model and animation.
 - Warrior: 120 HP, 5.5 m/s, 25 melee damage. Archer: 90 HP, 5.9 m/s, 18 projectile damage and 22 m range. Mage: 85 HP, 5.2 m/s, 34 projectile damage, 18 m range and 2.15 m splash radius.
+- `HeroProgression` stores independent level, experience, pending choices and modifiers for each class during a run. New runs and application launches do not preserve this progression as meta-progression.
+- Enemy XP rewards: Orc Guard 30, Orc Brute 45, Demon Caster 35 and Demon Brute 50. Room-clear bonus is `20 + 5 × (depth - 1)` XP. Excess XP carries into later levels.
+- Level thresholds begin at 60 XP and grow by about 30%, rounded to 5 XP. Every level grants one mandatory three-card draft after the room is cleared.
+- Every draft guarantees one class special: Warrior gains +0.20 m melee radius, Archer gains +20% projectile speed and +2 m range, Mage gains +0.45 m splash radius. These bonuses stack.
+- Shared upgrades: +18% damage, +15 maximum HP with a 15 HP heal, +8% movement speed with faster dodge recovery, and 10% faster attack recovery. Multiplicative cooldown modifiers have safety floors.
+- Upgrade state pauses play and keeps the room exit closed until a card is chosen by click or keys 1/2/3. HUD displays class, level, current/next-level XP and an XP bar.
 - `CombatProjectile` supports hero/enemy ownership, direct hits, area damage, arrows, arcane bolts and fireballs. Opponent filtering prevents friendly fire.
-- `HeroAppearance` switches articulated warrior/archer/mage rigs. New class visuals include hoods, bow, quiver, robe, staff, crystal and class-specific materials.
+- `HeroAppearance` switches articulated warrior/archer/mage rigs. Class visuals include hoods, bow, quiver, robe, staff, crystal and class-specific materials.
 - `EnemyUnit` provides a shared enemy marker, archetype and display name for targeting, combat, UI and QA.
 - `DemonBrain` adds a ranged caster and heavy melee brute. Caster keeps distance, checks line of sight, telegraphs and fires; brute pursues and performs a slower heavy attack.
 - Biome encounter composition: Overworld primarily Orc Guard/Brute, Nether mixed demons and orcs, End primarily Demon Caster/Brute. All archetypes scale with depth.
@@ -23,18 +29,21 @@
 - Windows release executable and launcher.
 - QA-only accelerated room clearing and transition commands in the inert-unless-invoked `QaPlaytest` runner.
 
-## Verified in v0.3.0
+## Verified in v0.4.0
 
 - Final Windows build: succeeded, 0 errors and 0 build warnings; executable about 97 MB before compression.
-- Archer, Mage and Warrior each complete the first location through rooms 1/4, 2/4, 3/4 and 4/4, open the final portal and enter location 2, room 1/5.
+- Warrior, Archer and Mage each complete the first location through rooms 1/4, 2/4, 3/4 and 4/4, choose upgrades, open the final portal and enter location 2, room 1/5. Each reaches level 5.
 - Warrior real-input melee: Orc HP 100 → 75 → 50 → 25; Orc attacks reduce player HP correctly.
-- Archer real-input hits: Orc HP 100 → 82 → 64 → 46. Selection remains Archer after Pause → Menu → Start.
-- Mage real-input hits: 34 damage to the main target and a nearby second Orc in the same blast; repeated hits correctly reduce HP and kill.
+- Archer real-input hits: Orc HP 100 → 82 → 64 → 46. Mage real-input hits: 34 damage to the main target and a nearby second Orc in the same blast; repeated hits correctly reduce HP and kill.
+- Class upgrades affect live combat: Warrior melee radius 1.25 → 1.45 m; Archer arrow speed 27 → 32.4 m/s and range 22 → 24 m; Mage splash radius 2.15 → 2.60 m. Mage Power increases real hit damage from 34 to 40.12.
+- Shared upgrades verified in play: maximum HP 120 → 135, movement speed 5.50 → 5.94 m/s, Warrior attack recovery 0.42 → 0.38 s.
+- Stacking verified: four Wide Arc choices produce 2.05 m melee radius; four Expanding Void choices produce 3.95 m splash radius.
+- Exit gating verified: exit count remains 0 during Upgrade and becomes 1 in RiftOpen after selection.
 - Demon Caster fireball: Player HP reduced by 20. Demon Brute melee: Player HP reduced by 33. Both use NavMesh and show no runtime errors.
 - Focus cycle verified as DemonBrute → DemonCaster → None → DemonBrute; enemy display names update correctly.
-- Nether and End generation and enemy composition checked visually and in logs.
-- HUD audits at 1280×720 and 1600×900: 0 overflow, offscreen or overlap problems in the class-selection, combat and demon tests.
-- New `classes-visual`, `warrior-combat`, `archer-combat`, `mage-combat`, `archer-chain`, `mage-chain` and `demon-combat` QA runs completed with 0 logged errors.
+- Nether and End generation, enemy composition and portal transitions checked visually and in logs.
+- HUD audits at 1280×720 and 1600×900: 0 overflow, offscreen or overlap problems. Upgrade drafts and class combat frames were reviewed visually.
+- `warrior-combat`, `archer-combat`, `mage-combat`, progression/special-combat scenarios, all class chains, `demon-combat` and `warrior-swift` completed with `errors_logged=0`.
 
 ## Earlier stability baseline
 
@@ -44,15 +53,15 @@
 ## Known limitations
 
 - Rooms are seeded combat arenas linked sequentially, not a branching procedural dungeon graph.
-- There is no experience, upgrade choice, separate class progression, loot or persistent meta-progression between application launches yet.
-- Bosses, audio and final external asset packs are not implemented.
+- Progression is run-based; there is no persistent meta-progression between application launches, loot or unlock tree yet.
+- Additional active class abilities, bosses, audio and final external asset packs are not implemented.
 - The 240 FPS setting is a cap, not a hardware-independent performance guarantee.
 - Two unused template packages remain (`collab-proxy`, `multiplayer.center`); they do not block the build.
 - Enemy windup/recovery intentionally appears stationary in telemetry; this is not a navigation stall.
 
 ## Next
 
-1. Experience rewards and a choice of upgrades after clearing a room.
-2. Separate progression and unlocks for Warrior, Archer and Mage.
-3. Additional class abilities and enemy attack patterns.
+1. Additional active class abilities with dedicated inputs and cooldown UI.
+2. More varied enemy attack patterns and elite modifiers.
+3. Persistent class unlocks and meta-progression between runs.
 4. Boss encounters and a connected procedural room graph.

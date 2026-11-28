@@ -1,0 +1,19 @@
+wait 1.5
+click @MAGE
+key Enter
+wait 0.6
+riftclear
+wait 1.2
+key Digit2
+wait 0.4
+tel
+riftenter
+wait 0.8
+key Q
+wait 0.3
+mdown
+mup
+wait 1
+tel
+shot 01-mage-power-blast
+audit hud 1280x720,1600x900

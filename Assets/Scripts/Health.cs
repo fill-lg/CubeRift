@@ -13,7 +13,7 @@ namespace CubeRift
         public bool IsDead => Current <= 0f;
         public bool Invulnerable { get => invulnerable; set => invulnerable = value; }
         public event Action<float, float> Changed;
-        public event Action Died;
+        public event Action<Health> Died;
 
         private void Awake() => Current = maximum;
 
@@ -22,13 +22,14 @@ namespace CubeRift
             if (IsDead || invulnerable || amount <= 0f) return;
             Current = Mathf.Max(0f, Current - amount);
             Changed?.Invoke(Current, maximum);
-            if (Current <= 0f) Died?.Invoke();
+            if (Current <= 0f) Died?.Invoke(this);
         }
 
-        public void ConfigureMaximum(float value)
+        public void ConfigureMaximum(float value, bool restoreHealth = true, float healAmount = 0f)
         {
+            float previous = Current;
             maximum = Mathf.Max(1f, value);
-            Current = maximum;
+            Current = restoreHealth ? maximum : Mathf.Min(maximum, previous + healAmount);
             Changed?.Invoke(Current, maximum);
         }
 

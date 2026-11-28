@@ -1,0 +1,23 @@
+wait 1.5
+click @ARCHER
+key Enter
+wait 0.6
+tel
+riftclear
+wait 1.2
+tel
+shot 01-archer-upgrade
+audit hud 1280x720,1600x900
+key Digit2
+wait 0.5
+tel
+riftenter
+wait 0.8
+tel
+riftclear
+wait 1.2
+key Digit3
+wait 0.5
+tel
+shot 02-archer-upgraded-room
+audit hud 1280x720,1600x900

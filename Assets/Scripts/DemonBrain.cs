@@ -187,7 +187,7 @@ namespace CubeRift
             if (current < maximum && current > 0f) animator.TriggerHit();
         }
 
-        private void Die()
+        private void Die(Health deadHealth)
         {
             state = BrainState.Dead;
             attackIndicator.SetActive(false);

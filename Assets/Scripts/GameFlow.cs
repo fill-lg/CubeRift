@@ -8,7 +8,7 @@ using UnityEngine.SceneManagement;
 
 namespace CubeRift
 {
-    public enum GameState { Title, Playing, Paused, RiftOpen, Transitioning, Victory, Defeat }
+    public enum GameState { Title, Playing, Paused, Upgrade, RiftOpen, Transitioning, Victory, Defeat }
 
     public sealed class GameFlow : MonoBehaviour
     {
@@ -39,6 +39,7 @@ namespace CubeRift
         public int RoomsInLocation { get; private set; } = 4;
         public bool IsFinalRoom => RoomInLocation >= RoomsInLocation;
         public string DimensionName { get; private set; } = "OVERWORLD";
+        public HeroProgression Progression => playerHealth.GetComponent<WarriorController>().Progression;
 
         private void Awake()
         {
@@ -148,14 +149,28 @@ namespace CubeRift
 #endif
         }
 
-        private void OnPlayerDied()
+        private void OnPlayerDied(Health deadHealth)
         {
             if (IsControllable) SetState(GameState.Defeat);
         }
 
-        private void OnEnemyDied()
+        private void OnEnemyDied(Health enemy)
         {
-            if (State == GameState.Playing && EnemiesRemaining == 0 && !opening) StartCoroutine(OpenRift());
+            if (State != GameState.Playing) return;
+            int experience = 30;
+            EnemyUnit unit = enemy.GetComponent<EnemyUnit>();
+            if (unit != null)
+            {
+                switch (unit.Archetype)
+                {
+                    case EnemyArchetype.OrcBrute: experience = 45; break;
+                    case EnemyArchetype.DemonCaster: experience = 35; break;
+                    case EnemyArchetype.DemonBrute: experience = 50; break;
+                }
+            }
+            Progression.AddExperience(experience);
+            Debug.Log($"ENEMY REWARD: target={enemy.name} xp={experience} remaining={EnemiesRemaining}");
+            if (EnemiesRemaining == 0 && !opening) StartCoroutine(OpenRift());
         }
 
         private IEnumerator OpenRift()
@@ -167,6 +182,31 @@ namespace CubeRift
                 opening = false;
                 yield break;
             }
+            int roomBonus = 20 + (RoomDepth - 1) * 5;
+            Progression.AddExperience(roomBonus);
+            Debug.Log($"ROOM REWARD: depth={RoomDepth} xp={roomBonus}");
+            if (Progression.PendingChoices > 0)
+            {
+                Progression.PrepareDraft();
+                SetState(GameState.Upgrade);
+                yield break;
+            }
+            CompleteRoomClear();
+        }
+
+        public void ChooseUpgrade(int index)
+        {
+            if (State != GameState.Upgrade || Progression.Choose(index) == null) return;
+            if (Progression.PendingChoices > 0)
+            {
+                Progression.PrepareDraft();
+                SetState(GameState.Upgrade);
+            }
+            else CompleteRoomClear();
+        }
+
+        private void CompleteRoomClear()
+        {
             gameplayCamera.GetComponent<ThirdPersonCameraRig>()?.ResetView();
             if (IsFinalRoom && portal != null)
             {
@@ -184,7 +224,7 @@ namespace CubeRift
         private void SetState(GameState next)
         {
             State = next;
-            bool frozen = next == GameState.Title || next == GameState.Paused || next == GameState.Victory || next == GameState.Defeat;
+            bool frozen = next == GameState.Title || next == GameState.Paused || next == GameState.Upgrade || next == GameState.Victory || next == GameState.Defeat;
             Time.timeScale = frozen ? 0f : 1f;
             Cursor.visible = frozen;
             Cursor.lockState = frozen ? CursorLockMode.None : CursorLockMode.Locked;

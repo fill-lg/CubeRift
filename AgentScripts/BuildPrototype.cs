@@ -24,6 +24,11 @@ public static class BuildPrototype
     private static readonly Color Amber = Hex("F2B84B");
     private static readonly Color Coral = Hex("F06455");
 
+    public static void Rebuild()
+    {
+        Debug.Log("PROTOTYPE " + Make());
+    }
+
     public static string Make()
     {
         Materials.Clear();
@@ -445,10 +450,12 @@ public static class BuildPrototype
             new Vector2(0.5f, 0f), new Vector2(0f, 22f), new Vector2(1200f, 72f));
 
         GameObject hud = FullRect("HudScreen", canvasObject.transform);
-        GameObject playerPlate = MakePanel("PlayerStatus", hud.transform, new Vector2(0f, 1f), new Vector2(30f, -30f), new Vector2(370f, 112f), new Color(0.035f, 0.065f, 0.12f, 0.88f));
-        TMP_Text heroLabel = MakeText("HeroLabel", playerPlate.transform, "WARRIOR", 21, Color.white, new Vector2(0f, 1f), new Vector2(20f, -14f), new Vector2(320f, 34f), FontStyles.Bold);
-        Image playerFill = MakeBar("PlayerHealth", playerPlate.transform, new Vector2(20f, -58f), new Vector2(330f, 24f), Cyan);
-        TextMeshProUGUI dodge = MakeText("Dodge", playerPlate.transform, "SPACE  DODGE READY", 17, Hex("D6E3EC"), new Vector2(0f, 1f), new Vector2(20f, -86f), new Vector2(330f, 26f));
+        GameObject playerPlate = MakePanel("PlayerStatus", hud.transform, new Vector2(0f, 1f), new Vector2(30f, -30f), new Vector2(400f, 164f), new Color(0.035f, 0.065f, 0.12f, 0.88f));
+        TMP_Text heroLabel = MakeText("HeroLabel", playerPlate.transform, "WARRIOR  -  LV 1", 21, Color.white, new Vector2(0f, 1f), new Vector2(20f, -12f), new Vector2(360f, 32f), FontStyles.Bold);
+        Image playerFill = MakeBar("PlayerHealth", playerPlate.transform, new Vector2(20f, -52f), new Vector2(360f, 24f), Cyan);
+        TextMeshProUGUI dodge = MakeText("Dodge", playerPlate.transform, "SPACE  DODGE READY", 17, Hex("D6E3EC"), new Vector2(0f, 1f), new Vector2(20f, -82f), new Vector2(360f, 24f));
+        Image experienceFill = MakeBar("Experience", playerPlate.transform, new Vector2(20f, -112f), new Vector2(360f, 13f), Amber);
+        TextMeshProUGUI experienceText = MakeText("ExperienceText", playerPlate.transform, "XP  0 / 60", 16, Hex("D6E3EC"), new Vector2(0f, 1f), new Vector2(20f, -131f), new Vector2(360f, 24f));
         MakePanel("ObjectivePlate", hud.transform, new Vector2(0.5f, 0f), new Vector2(0f, 28f), new Vector2(800f, 88f), new Color(0.025f, 0.045f, 0.09f, 0.76f));
         TextMeshProUGUI objective = MakeText("Objective", hud.transform, "DEFEAT THE ORCS", 22, Color.white, new Vector2(0.5f, 0f), new Vector2(0f, 34f), new Vector2(760f, 76f), FontStyles.Bold);
 
@@ -468,6 +475,16 @@ public static class BuildPrototype
         Button retry = MakeButton("RetryButton", resultCard.transform, "PLAY AGAIN", new Vector2(0.5f, 1f), new Vector2(0f, -245f), new Vector2(400f, 70f), true);
         Button resultsMenu = MakeButton("ResultsMenuButton", resultCard.transform, "MENU", new Vector2(0.5f, 1f), new Vector2(0f, -335f), new Vector2(400f, 62f), false);
 
+        GameObject upgrade = FullRect("UpgradeScreen", canvasObject.transform);
+        MakeImage("UpgradeShade", upgrade.transform, new Color(0.02f, 0.03f, 0.06f, 0.8f), true);
+        GameObject upgradeCard = MakePanel("UpgradeCard", upgrade.transform, new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(1540f, 620f), new Color(0.035f, 0.065f, 0.12f, 0.98f));
+        MakeText("UpgradeTitle", upgradeCard.transform, "CHOOSE AN UPGRADE", 46, Amber, new Vector2(0.5f, 1f), new Vector2(0f, -42f), new Vector2(1450f, 72f), FontStyles.Bold);
+        TMP_Text upgradeSubtitle = MakeText("UpgradeSubtitle", upgradeCard.transform, "WARRIOR  -  LEVEL 2", 24, Hex("D6E3EC"), new Vector2(0.5f, 1f), new Vector2(0f, -126f), new Vector2(1450f, 50f));
+        Button upgrade0 = MakeButton("UpgradeButton0", upgradeCard.transform, "1  UPGRADE", new Vector2(0.5f, 0.5f), new Vector2(-490f, -35f), new Vector2(450f, 280f), false);
+        Button upgrade1 = MakeButton("UpgradeButton1", upgradeCard.transform, "2  UPGRADE", new Vector2(0.5f, 0.5f), new Vector2(0f, -35f), new Vector2(450f, 280f), false);
+        Button upgrade2 = MakeButton("UpgradeButton2", upgradeCard.transform, "3  UPGRADE", new Vector2(0.5f, 0.5f), new Vector2(490f, -35f), new Vector2(450f, 280f), false);
+        MakeText("UpgradeHint", upgradeCard.transform, "PRESS 1 / 2 / 3 OR CLICK  -  THE EXIT OPENS AFTER YOUR CHOICE", 20, Hex("91A9BC"), new Vector2(0.5f, 0f), new Vector2(0f, 38f), new Vector2(1450f, 42f));
+
         GameObject hudControllerObject = new GameObject("HudController");
         HudController controller = hudControllerObject.AddComponent<HudController>();
         Bind(controller, "flow", flow);
@@ -476,13 +493,17 @@ public static class BuildPrototype
         Bind(controller, "hudScreen", hud);
         Bind(controller, "pauseScreen", pause);
         Bind(controller, "resultsScreen", results);
+        Bind(controller, "upgradeScreen", upgrade);
         Bind(controller, "playerHealthFill", playerFill);
+        Bind(controller, "experienceFill", experienceFill);
         Bind(controller, "heroLabel", heroLabel);
         Bind(controller, "dodgeText", dodge);
+        Bind(controller, "experienceText", experienceText);
         Bind(controller, "objectiveText", objective);
         Bind(controller, "resultTitle", resultTitle);
         Bind(controller, "resultStats", resultStats);
         Bind(controller, "classDescription", classDescription);
+        Bind(controller, "upgradeSubtitle", upgradeSubtitle);
         Bind(controller, "warriorButton", warriorButton);
         Bind(controller, "archerButton", archerButton);
         Bind(controller, "mageButton", mageButton);
@@ -493,6 +514,9 @@ public static class BuildPrototype
         Bind(controller, "pauseMenuButton", pauseMenu);
         Bind(controller, "retryButton", retry);
         Bind(controller, "resultsMenuButton", resultsMenu);
+        Bind(controller, "upgradeButton0", upgrade0);
+        Bind(controller, "upgradeButton1", upgrade1);
+        Bind(controller, "upgradeButton2", upgrade2);
         return controller;
     }
 

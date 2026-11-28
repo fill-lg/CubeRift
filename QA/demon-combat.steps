@@ -3,19 +3,27 @@ key Enter
 wait 0.6
 riftclear
 wait 1
+key Digit1
+wait 0.25
 riftenter
 wait 0.5
 riftclear
 wait 1
+key Digit1
+wait 0.25
 riftenter
 wait 0.5
 riftclear
 wait 1
+key Digit1
+wait 0.25
 riftenter
 wait 0.5
 shot 01-final-room
 riftclear
 wait 1
+key Digit1
+wait 0.25
 riftenter
 wait 1
 shot 02-demon-room

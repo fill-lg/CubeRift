@@ -17,6 +17,7 @@ namespace CubeRift
 
         private CharacterController controller;
         private Health health;
+        private HeroProgression progression;
         private InputAction moveAction;
         private InputAction attackAction;
         private InputAction dodgeAction;
@@ -27,6 +28,16 @@ namespace CubeRift
         private float attackDuration = 0.42f;
         private float attackDamage = 25f;
         private float attackRange = 2.4f;
+        private float meleeRadius = 1.25f;
+        private float splashRadius;
+        private float projectileSpeed = 27f;
+        private float dodgeCooldownDuration = 1.1f;
+        private float baseMoveSpeed = 5.5f;
+        private float baseAttackDuration = 0.42f;
+        private float baseAttackDamage = 25f;
+        private float baseAttackRange = 2.4f;
+        private float baseMaximumHealth = 120f;
+        private float baseProjectileSpeed = 27f;
         private float dodgeTime;
         private float dodgeCooldown;
         private bool attackHit;
@@ -35,11 +46,21 @@ namespace CubeRift
         public HeroClass Class { get; private set; } = HeroClass.Warrior;
         public float DodgeCooldown => dodgeCooldown;
         public int AttackCount => attacks;
+        public float AttackDamage => attackDamage;
+        public float MaximumHealth => health != null ? health.Maximum : baseMaximumHealth;
+        public float MoveSpeed => moveSpeed;
+        public float AttackDuration => attackDuration;
+        public float MeleeRadius => meleeRadius;
+        public float SplashRadius => splashRadius;
+        public HeroProgression Progression => progression;
 
         private void Awake()
         {
             controller = GetComponent<CharacterController>();
             health = GetComponent<Health>();
+            progression = GetComponent<HeroProgression>();
+            if (progression == null) progression = gameObject.AddComponent<HeroProgression>();
+            progression.Configure(this);
             health.Changed += OnHealthChanged;
 
             moveAction = new InputAction("Move", InputActionType.Value, expectedControlType: "Vector2");
@@ -73,31 +94,54 @@ namespace CubeRift
             switch (Class)
             {
                 case HeroClass.Archer:
-                    moveSpeed = 5.9f;
-                    attackDuration = 0.44f;
-                    attackDamage = 18f;
-                    attackRange = 22f;
-                    health.ConfigureMaximum(90f);
+                    baseMoveSpeed = 5.9f;
+                    baseAttackDuration = 0.44f;
+                    baseAttackDamage = 18f;
+                    baseAttackRange = 22f;
+                    baseMaximumHealth = 90f;
+                    baseProjectileSpeed = 27f;
                     break;
                 case HeroClass.Mage:
-                    moveSpeed = 5.2f;
-                    attackDuration = 0.72f;
-                    attackDamage = 34f;
-                    attackRange = 18f;
-                    health.ConfigureMaximum(85f);
+                    baseMoveSpeed = 5.2f;
+                    baseAttackDuration = 0.72f;
+                    baseAttackDamage = 34f;
+                    baseAttackRange = 18f;
+                    baseMaximumHealth = 85f;
+                    baseProjectileSpeed = 17f;
                     break;
                 default:
-                    moveSpeed = 5.5f;
-                    attackDuration = 0.42f;
-                    attackDamage = 25f;
-                    attackRange = 2.4f;
-                    health.ConfigureMaximum(120f);
+                    baseMoveSpeed = 5.5f;
+                    baseAttackDuration = 0.42f;
+                    baseAttackDamage = 25f;
+                    baseAttackRange = 2.4f;
+                    baseMaximumHealth = 120f;
+                    baseProjectileSpeed = 27f;
                     break;
             }
             attackTime = -1f;
             attackHit = false;
+            if (progression == null)
+            {
+                progression = GetComponent<HeroProgression>();
+                if (progression == null) progression = gameObject.AddComponent<HeroProgression>();
+                progression.Configure(this);
+            }
+            ApplyProgression(progression.GetModifiers(Class), true, 0f);
             if (appearance != null) appearance.ConfigureClass(Class);
             animator.ConfigureClass(Class);
+        }
+
+        public void ApplyProgression(HeroStatModifiers modifiers, bool restoreHealth, float healAmount)
+        {
+            moveSpeed = baseMoveSpeed * modifiers.MoveMultiplier;
+            attackDuration = baseAttackDuration * modifiers.AttackDurationMultiplier;
+            attackDamage = baseAttackDamage * modifiers.DamageMultiplier;
+            attackRange = baseAttackRange + modifiers.RangeBonus;
+            meleeRadius = 1.25f + modifiers.MeleeRadiusBonus;
+            splashRadius = (Class == HeroClass.Mage ? 2.15f : 0f) + modifiers.SplashRadiusBonus;
+            projectileSpeed = baseProjectileSpeed * modifiers.ProjectileSpeedMultiplier;
+            dodgeCooldownDuration = 1.1f * modifiers.DodgeCooldownMultiplier;
+            health.ConfigureMaximum(baseMaximumHealth + modifiers.MaximumHealthBonus, restoreHealth, healAmount);
         }
 
         private void Update()
@@ -123,7 +167,7 @@ namespace CubeRift
             {
                 dodgeDirection = wishDirection.sqrMagnitude > 0.01f ? wishDirection : transform.forward;
                 dodgeTime = 0.25f;
-                dodgeCooldown = 1.1f;
+                dodgeCooldown = dodgeCooldownDuration;
                 attackTime = -1f;
                 health.Invulnerable = true;
                 animator.TriggerDodge();
@@ -216,16 +260,15 @@ namespace CubeRift
                 if (target != null && (target.transform.position - transform.position).sqrMagnitude <= attackRange * attackRange)
                     direction = (target.transform.position + Vector3.up * 1.05f - origin).normalized;
                 CombatProjectile.Spawn(health, true, origin, direction,
-                    Class == HeroClass.Archer ? 27f : 17f, attackDamage, attackRange,
-                    Class == HeroClass.Mage ? 2.15f : 0f,
+                    projectileSpeed, attackDamage, attackRange, splashRadius,
                     Class == HeroClass.Archer ? ProjectileStyle.Arrow : ProjectileStyle.Arcane,
                     Class == HeroClass.Archer ? arrowMaterial : magicMaterial);
-                Debug.Log($"HERO PROJECTILE: class={Class} damage={attackDamage:0}");
+                Debug.Log($"HERO PROJECTILE: class={Class} damage={attackDamage:0.0} speed={projectileSpeed:0.0} range={attackRange:0.0} splash={splashRadius:0.00}");
                 return;
             }
 
             Vector3 center = transform.position + Vector3.up + transform.forward * 1.1f;
-            foreach (Collider hit in Physics.OverlapSphere(center, 1.25f))
+            foreach (Collider hit in Physics.OverlapSphere(center, meleeRadius))
             {
                 Health target = hit.GetComponentInParent<Health>();
                 if (target == null || target == health || target.GetComponent<EnemyUnit>() == null || target.IsDead) continue;
@@ -234,7 +277,7 @@ namespace CubeRift
                 if (Vector3.Dot(transform.forward, toTarget.normalized) < 0.1f) continue;
                 target.TakeDamage(attackDamage);
                 target.GetComponent<VoxelActorAnimator>()?.TriggerHit();
-                Debug.Log($"PLAYER HIT: target={target.name} hp={target.Current}");
+                Debug.Log($"PLAYER HIT: target={target.name} hp={target.Current} damage={attackDamage:0.0}");
             }
         }
 
@@ -254,6 +297,6 @@ namespace CubeRift
         }
 
         public string QaTel() =>
-            $"class={Class} hp={health.Current:0}/{health.Maximum:0} dodge={dodgeCooldown:0.00} attacks={attacks} target={(targetLock != null && targetLock.Current != null ? targetLock.Current.name : "None")} state={GameFlow.Instance?.State}";
+            $"class={Class} hp={health.Current:0}/{health.Maximum:0} dodge={dodgeCooldown:0.00} attacks={attacks} target={(targetLock != null && targetLock.Current != null ? targetLock.Current.name : "None")} state={GameFlow.Instance?.State} {progression.QaTel()}";
     }
 }
