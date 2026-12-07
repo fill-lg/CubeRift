@@ -85,10 +85,17 @@ All classes share camera-relative movement, acceleration 35 m/s², rotation 720�
 
 ## Routes, boss relics and settings
 
-- After an ordinary room, the player chooses Battle, Elite Hunt or Sanctuary before entering the gate. Battle keeps standard encounter/reward rules. Elite Hunt adds two enemies, promotes the squad and multiplies room XP by 1.6; a final-room boss receives 25% more HP. Sanctuary immediately restores 30% maximum HP, then creates one weakened enemy or a boss with 15% less HP and multiplies room XP by 0.6.
+- After an ordinary room, the player chooses Battle, Elite Hunt or Sanctuary before entering the gate. Battle keeps standard encounter/reward rules. Elite Hunt adds two enemies, promotes the squad and multiplies room XP by 1.6; a final-room boss receives 25% more HP. Sanctuary immediately restores 30% maximum HP, then creates one weakened enemy or a boss with 15% less HP and multiplies room XP by 0.6. Sanctuary has one charge: both its card and direct selection are rejected after use, and killing the location boss restores one charge once.
 - Boss rewards offer three of five run relics. Bloodedge Cube adds 8% basic/RMB/E damage; Rift Amplifier adds 20% RMB damage; Warden Heart adds 12% base maximum HP and heals the gained amount; Windstep Prism adds 10% movement speed; Rift Reach adds 0.35 m RMB radius, or two Fan Volley arrows for Archer. At most two are active, and a third choice replaces the oldest acquired relic (FIFO). These are run-based effects, not persistent unlocks.
-- `GameSettings` persists RU/EN, music/SFX volume, camera sensitivity, fullscreen, reduced flashes and the camera-shake preference. Invalid settings JSON is backed up as `.bak` and reset to defaults. QA settings profiles remain isolated from the player's real profile. There are currently no gameplay camera-shake sources, so the shake toggle is a saved preference rather than a completed feedback mechanic.
+- `GameSettings` persists RU/EN, music/SFX volume, camera sensitivity, fullscreen, reduced flashes, camera-shake preference and an FPS limit of 30/60/120/144/240 or unlimited. Missing or unknown FPS values migrate to 240; unlimited uses `Application.targetFrameRate = -1`, and vSync is disabled. Invalid settings JSON is backed up as `.bak` and reset to defaults. QA settings profiles remain isolated from the player's real profile. There are currently no gameplay camera-shake sources, so the shake toggle is a saved preference rather than a completed feedback mechanic.
 - Localisation covers title, pause, settings, results, upgrades, routes, relics and boss HUD. Reduced flashes limits bright combat pulses and bloom. Full input rebinding, full gamepad navigation and saving the active run are not implemented.
+
+## Interactive arenas and dimension backdrops
+
+- `DimensionBackdrop` adds non-interactive dimensional silhouettes beyond the playable arena: ruined gateways and floating islands in Overworld, basalt clusters and fortress forms in Nether, and crystal islands in End. These pieces are visual scenery, not claimed safe gameplay islands.
+- Each combat room owns two hazard zones. A 1.15–1.45 s warning precedes a 0.36–0.44 s active pulse, followed by 1.65–2.1 s recovery. A pulse can damage the player and enemies once per target; pausing freezes the cycle.
+- Up to three crystal caches use 48 HP and a 1.45 m hit volume that covers horizontal hero projectiles. Breaking one awards eight visual shards and a one-time 4 HP heal, clamped by maximum HP. Basic attacks and class abilities can target `EnemyUnit` or `DestructibleProp`; caches award no XP, do not count as enemies and cannot complete a room.
+- Hazards and cache placement remain inside the seeded arena assembly. Decorative background and actor meshes do not require individual collision when their root gameplay collider or non-interactive role already covers their purpose.
 
 ## Persistent class progression
 
@@ -164,7 +171,9 @@ Unity 6000.6.12f1, Universal Render Pipeline, Input System, Cinemachine, AI Navi
 
 `ShieldSupportBrain` and `FlankerBrain` own the two squad roles and their telegraphs. `Health` owns timed shield absorption before HP. `EnemySpecialCoordinator` is room-local, serializes special actions and releases them on completion, cancellation or death. `ShieldSupportVisual` and `FlankerVisual` provide the cyan projector and coral blade/scarf silhouettes.
 
-The QA runner is inert unless launched with QA arguments. Accelerated `riftclear`, `riftenter`, deterministic `riftelite [filter]`, `riftsquad`, `riftgrant [HeroUpgradeId]`, `riftmetagrant N`, `riftmetareset` and `bossdamage N` support progression, elite, modifier, squad, boss-phase and persistent-save tests and are not normal player controls. `-bossStart` starts directly in the final room only for QA; `QA/boss-route.steps` verifies the normal route without it.
+`DimensionBackdrop` owns distant dimension scenery. `ArenaHazardSystem` owns room-local warning/pulse/recovery cycles and per-pulse hit sets. `DestructibleArenaSystem` seeds caches and rewards, while `DestructibleProp` marks valid non-enemy combat targets. Hero melee, projectiles and ability queries share the `EnemyUnit || DestructibleProp` target filter without granting enemy XP for props.
+
+The QA runner is inert unless launched with QA arguments. Accelerated `riftclear`, `riftenter`, deterministic `riftelite [filter]`, `riftsquad`, `riftprop isolated`, `riftgrant [HeroUpgradeId]`, `riftmetagrant N`, `riftmetareset` and `bossdamage N` support progression, elite, modifier, squad, destructible-target, boss-phase and persistent-save tests and are not normal player controls. `riftprop isolated` disables enemies without damage or rewards, refreshes target lock and positions the hero; subsequent attacks still use real Input System input. `-bossStart` starts directly in the final room only for QA; `QA/boss-route.steps` verifies the normal route without it.
 
 ## Content list and sources
 

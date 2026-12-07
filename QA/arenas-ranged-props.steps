@@ -3,7 +3,7 @@ riftmetareset
 key Digit2
 click @START
 wait 1
-riftprop
+riftprop isolated
 click 0.5 0.5
 wait 0.7
 click 0.5 0.5
@@ -19,7 +19,7 @@ wait 1
 key Digit3
 click @START
 wait 1
-riftprop
+riftprop isolated
 click 0.5 0.5
 wait 1
 click 0.5 0.5

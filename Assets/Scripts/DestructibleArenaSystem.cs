@@ -90,8 +90,10 @@ namespace CubeRift
             cache.transform.localRotation = Quaternion.Euler(0f, random.Next(0, 360), 0f);
 
             BoxCollider box = cache.AddComponent<BoxCollider>();
-            box.center = new Vector3(0f, 0.575f, 0f);
-            box.size = new Vector3(1.05f, 1.15f, 1f);
+            // Horizontal hero projectiles start at about 1.29 m. Keep the hit volume
+            // slightly above the crystal silhouette so free-aim shots cannot pass over it.
+            box.center = new Vector3(0f, 0.725f, 0f);
+            box.size = new Vector3(1.05f, 1.45f, 1f);
 
             Health health = cache.AddComponent<Health>();
             health.ConfigureMaximum(CacheHealth);

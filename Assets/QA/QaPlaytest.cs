@@ -420,7 +420,7 @@ namespace QA
                 case "riftenter": return RiftEnter();
                 case "riftelite": return RiftElite(w.Length > 1 ? Rest(step, 1, 0) : null);
                 case "riftsquad": return RiftSquad();
-                case "riftprop": return RiftProp();
+                case "riftprop": return RiftProp(w.Length > 1 && string.Equals(w[1], "isolated", StringComparison.OrdinalIgnoreCase));
                 case "rifthazard": return RiftHazard();
                 case "riftrecovery": return RiftRecovery();
                 case "riftgrant": return RiftGrant(w.Length > 1 ? w[1] : null);
@@ -531,7 +531,7 @@ namespace QA
             yield return null;
         }
 
-        IEnumerator RiftProp()
+        IEnumerator RiftProp(bool isolateFromEnemies)
         {
             GameObject player = GameObject.FindGameObjectWithTag("Player");
             MonoBehaviour prop = FindAll<MonoBehaviour>().FirstOrDefault(x => x != null &&
@@ -543,6 +543,20 @@ namespace QA
                 yield break;
             }
 
+            int isolatedEnemies = 0;
+            if (isolateFromEnemies)
+            {
+                foreach (MonoBehaviour unit in FindAll<MonoBehaviour>().Where(x => x != null && x.GetType().Name == "EnemyUnit"))
+                {
+                    unit.gameObject.SetActive(false);
+                    isolatedEnemies++;
+                }
+                MonoBehaviour targetLock = player.GetComponents<MonoBehaviour>()
+                    .FirstOrDefault(x => x != null && x.GetType().Name == "TargetLockController");
+                targetLock?.GetType().GetMethod("RefreshEnemies", BindingFlags.Instance | BindingFlags.Public)
+                    ?.Invoke(targetLock, null);
+            }
+
             CharacterController controller = player.GetComponent<CharacterController>();
             if (controller != null) controller.enabled = false;
             Vector3 target = prop.transform.position;
@@ -551,7 +565,7 @@ namespace QA
             facing.y = 0f;
             if (facing.sqrMagnitude > 0.001f) player.transform.rotation = Quaternion.LookRotation(facing.normalized, Vector3.up);
             if (controller != null) controller.enabled = true;
-            Q($"PROP QA positioned for a real attack target={prop.name} player={player.transform.position} (setup only, no damage applied)");
+            Q($"PROP QA positioned for a real attack target={prop.name} player={player.transform.position} isolated_enemies={isolatedEnemies} (setup only, no damage or rewards applied)");
             yield return null;
         }
 

@@ -36,10 +36,23 @@
 - URP rendering polish: Bloom, Neutral Tonemapping, Color Adjustments, Vignette, 4× MSAA and 65 m shadow distance.
 - Target lock works with every `EnemyUnit`: Q cycling, middle-mouse toggle, focus camera and target-aware attacks. Enemy name, numeric HP and health bar appear above the selected enemy only.
 - Navigation is built before runtime enemies are activated. Inactive source templates no longer create agents before the first NavMesh exists.
-- Inverted vertical camera input, 240 FPS cap with vSync disabled, and pull-forward camera deocclusion.
+- Inverted vertical camera input, selectable 30/60/120/144/240/unlimited FPS cap with vSync disabled, F9 counter and pull-forward camera deocclusion.
 - Repeatable editor scene generator and isolated visual helpers: `BuildPrototype`, `PrototypeVisualUpgrade`, `PrototypeClassVisuals`.
 - Windows release executable and launcher.
 - QA-only accelerated room clearing, transitions, deterministic `riftelite` promotion, `riftgrant [HeroUpgradeId]` modifier grants and isolated meta-rank grants/resets in the inert-unless-invoked `QaPlaytest` runner. Upgrade grants use the normal `HeroProgression.GrantUpgrade` path.
+
+## Verified in v0.13.0 — interactive arenas and run controls
+
+- Settings now offer 30/60/120/144/240 FPS and unlimited. Unlimited maps to `Application.targetFrameRate = -1`, vSync stays disabled, legacy/missing values recover to 240, and the choice survives a separate-process restart. F9 shows/hides the FPS counter on the title screen and during play.
+- Sanctuary is single-charge: after one selection its card is unavailable and direct gameplay selection is also rejected. Killing the location boss restores the charge once; the next location can use Sanctuary again.
+- `DimensionBackdrop` gives Overworld, Nether and End distinct non-interactive distant scenery while preserving the seeded combat floor and routes.
+- Two arena hazards use 1.15–1.45 s warnings, 0.36–0.44 s active pulses and 1.65–2.1 s recovery. In the final core run three pulses caused one player hit and one enemy hit; pulse counters stayed unchanged while paused.
+- Destructible crystal caches have 48 HP, award eight visual shards and heal 4 HP once. They give no XP and do not complete a room. Melee and all three classes' real basic attacks can break them; the ranged hit volume now covers projectiles at approximately 1.29 m height.
+- `QA/arenas-core-final`: 41/41 steps, 0 errors; `QA/arenas-ranged-props-round4`: 29/29, 0 errors; `QA/regression-final`: 87/87, 0 errors; `QA/boss-phases-final`: 62/62, 0 errors; `QA/fps-counter-final`: 19/19, 0 errors; `QA/sanctuary-cycle-final`: 88/88, 0 errors.
+- `QA/arenas-dimensions-round3`: 388/388 steps, 0 errors and 0 QA warnings, with 16 rooms across four locations and a confirmed transition to depth 16. Overworld, Nether and End frames were reviewed across the dimension runs; HUD audits report 0 problems at 1280×720 and 1600×900, with no hidden blockers or negative-scale findings.
+- FPS-option checks covered every limit, persistence after restart, legacy JSON and corrupt-JSON backup/recovery. The displayed counter was visually checked both hidden and visible. These are functional tests, not a hardware-independent FPS guarantee.
+- Final `Builds/macOS/CubeRift-Arenas.app`: strict build succeeded, 114 MB and 0 errors. Its single warning is the Unity TextMeshPro package shader `TextMeshPro/Mobile/Distance Field` using deprecated `#pragma enable_d3d11_debug_symbols`; the package was not modified.
+- Release-player verification: `QA/arenas-release-smoke` passed 19/19 steps and `QA/arenas-release-core` passed 41/41, both with 0 logged errors. F9 visibility, HUD, hazards, a real two-hit cache break with one 4 HP reward and the next-room transition were checked in the final app; all new sheets and the cited gameplay frame were reviewed. Accelerated room clears, boss damage and isolated prop placement remain QA setup rather than no-cheats combat-completion claims.
 
 ## Verified in v0.12.0 — routes, relics and settings
 
@@ -152,13 +165,14 @@
 - Persistent class ranks, meta progression and settings are implemented. Five run-based boss relics exist, but broader loot drops, an unlock tree and saving/resuming the active run are not implemented yet.
 - Two active abilities per class are implemented. Alternate pre-run ability variants are not implemented. Full input rebinding and full gamepad navigation are still pending.
 - Camera-shake preference is saved, but there are currently no gameplay camera-shake sources. Audio files and play events are verified; human listening and balance review remain pending.
-- The 240 FPS setting is a cap, not a hardware-independent performance guarantee.
+- FPS limits of 30/60/120/144/240 and unlimited are caps, not hardware-independent performance guarantees.
+- Dimension backdrops are non-interactive scenery; larger arena-template variety and playable safe islands remain future work.
 - Two unused template packages remain (`collab-proxy`, `multiplayer.center`); they do not block the build.
 - Enemy windup/recovery intentionally appears stationary in telemetry; this is not a navigation stall.
 
 ## Next
 
-1. Interactive arena hazards, destructible props and safe islands.
-2. Alternate secondary-ability choices before a run and optional hit-stop/camera-feedback accessibility settings.
-3. Broader instant loot, a room map/challenge route and saving the active run with relics.
-4. Full remapping/gamepad navigation, effect-quality options and manual listening/balance review.
+1. Alternate secondary-ability choices before a run, additional arena templates/playable safe islands and optional hit-stop/camera feedback.
+2. Broader instant loot, a room map/challenge route and saving the active run with relics.
+3. Full remapping/gamepad navigation, effect-quality options and manual listening/balance review.
+4. Long-run memory/performance profiling and a current verified Windows build.
