@@ -1,0 +1,60 @@
+wait 1
+riftmetareset
+key Digit3
+click @START
+wait 1
+riftclear
+wait 1.4
+key Digit1
+wait 0.25
+key Digit1
+wait 0.25
+key Digit1
+wait 0.25
+riftenter
+wait 1.5
+riftclear
+wait 1.4
+key Digit1
+wait 0.25
+key Digit1
+wait 0.25
+key Digit1
+wait 0.25
+riftenter
+wait 1.5
+riftclear
+wait 1.4
+key Digit1
+wait 0.25
+key Digit1
+wait 0.25
+key Digit1
+wait 0.25
+riftenter
+waitlog BOSS SPAWN 3
+wait 1.5
+tel
+shot natural_boss_room
+audit hud 1600x900
+bossdamage 9999
+waitlog BOSS REWARD 3
+wait 1.5
+shot natural_boss_upgrade
+audit hud 1600x900
+key Digit1
+wait 0.25
+key Digit1
+wait 0.25
+key Digit1
+wait 0.25
+key Digit1
+wait 0.25
+key Digit1
+wait 0.5
+riftenter
+waitlog ROOM ENTERED 5
+wait 1.5
+tel
+shot natural_next_location
+quit

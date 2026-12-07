@@ -1,0 +1,21 @@
+wait 1
+riftmetareset
+key Digit2
+click @START
+wait 1
+tel
+bossdamage 9999
+wait 1.5
+key Digit1
+wait 0.25
+key Digit1
+wait 0.25
+key Digit1
+wait 0.4
+shot archer_reach_draft
+tel
+key Digit2
+wait 0.4
+tel
+shot archer_reach_applied
+quit

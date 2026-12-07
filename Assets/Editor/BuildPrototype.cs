@@ -33,6 +33,8 @@ public static class BuildPrototype
     {
         Materials.Clear();
         CreateMaterials();
+        HeroClassDefinition[] heroDefinitions = GameDataSetup.EnsureHeroDefinitions();
+        EnemyArchetypeDefinition[] enemyDefinitions = GameDataSetup.EnsureEnemyDefinitions();
         Scene scene = EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
         EnsureFolder("Assets/Scenes");
         EditorSceneManager.SaveScene(scene, "Assets/Scenes/Main.unity");
@@ -54,6 +56,7 @@ public static class BuildPrototype
         controller.stepOffset = 0.3f;
         Health playerHealth = player.AddComponent<Health>();
         WarriorController warrior = player.AddComponent<WarriorController>();
+        GameDataSetup.AssignReferences(warrior, "classDefinitions", heroDefinitions);
 
         GameObject orc = BuildActor("Orc", new Vector3(0f, 0.08f, -2.5f), true,
             Materials["Moss"], Materials["Leather"], Materials["OrcSkin"], Materials["Coral"], out VoxelActorAnimator orcAnimator);
@@ -100,6 +103,7 @@ public static class BuildPrototype
         Bind(hud, "flow", flow);
 
         RiftRunController run = new GameObject("RiftRun").AddComponent<RiftRunController>();
+        GameDataSetup.AssignReferences(run, "enemyDefinitions", enemyDefinitions);
         Bind(run, "flow", flow);
         Bind(run, "playerHealth", playerHealth);
         Bind(run, "warrior", warrior);
@@ -126,13 +130,23 @@ public static class BuildPrototype
         GameObject demonBrute = PrototypeClassVisuals.CreateDemon(orc, playerHealth, EnemyArchetype.DemonBrute);
         Bind(run, "initialDemonCaster", demonCaster.GetComponent<Health>());
         Bind(run, "initialDemonBrute", demonBrute.GetComponent<Health>());
+        GameObject shieldSupport = SquadEncounterSetup.CreateSpecialist(demonCaster, playerHealth, EnemyArchetype.ShieldSupport);
+        GameObject flanker = SquadEncounterSetup.CreateSpecialist(orc, playerHealth, EnemyArchetype.Flanker);
+        Bind(run, "initialShieldSupport", shieldSupport.GetComponent<Health>());
+        Bind(run, "initialFlanker", flanker.GetComponent<Health>());
         orc.SetActive(false);
         demonCaster.SetActive(false);
         demonBrute.SetActive(false);
+        shieldSupport.SetActive(false);
+        flanker.SetActive(false);
 
         GameObject eventSystem = new GameObject("EventSystem", typeof(EventSystem), typeof(InputSystemUIInputModule));
         eventSystem.transform.SetParent(canvas.transform.parent, false);
 
+        EnvironmentArtSetup.Apply();
+        UpgradeIconSetup.Apply();
+        DimensionAudioSetup.Apply();
+        BossEncounterSetup.Apply();
         EditorSceneManager.MarkSceneDirty(scene);
         EditorSceneManager.SaveScene(scene, "Assets/Scenes/Main.unity");
         EditorBuildSettings.scenes = new[] { new EditorBuildSettingsScene("Assets/Scenes/Main.unity", true) };
@@ -186,7 +200,10 @@ public static class BuildPrototype
         sunObject.transform.rotation = Quaternion.Euler(48f, -32f, 0f);
         RenderSettings.ambientMode = AmbientMode.Flat;
         RenderSettings.ambientLight = Hex("87AABD");
-        RenderSettings.fog = false;
+        // URP must see fog in the saved scene or it strips FOG_EXP2 from player builds.
+        RenderSettings.fog = true;
+        RenderSettings.fogMode = FogMode.ExponentialSquared;
+        RenderSettings.fogDensity = 0.0035f;
 
         GameObject volumeObject = new GameObject("PostProcessing");
         Volume volume = volumeObject.AddComponent<Volume>();
@@ -294,6 +311,7 @@ public static class BuildPrototype
         Material skin, Material weapon, out VoxelActorAnimator actorAnimator)
     {
         GameObject root = new GameObject(name);
+        if (orc) root.layer = EnemyUnit.CollisionLayer;
         root.transform.position = position;
         Transform visual = new GameObject("VisualRoot").transform;
         visual.SetParent(root.transform, false);
@@ -369,6 +387,7 @@ public static class BuildPrototype
         composer.Damping = new Vector2(0.12f, 0.12f);
         CinemachineDeoccluder deoccluder = gameplayObject.AddComponent<CinemachineDeoccluder>();
         deoccluder.CollideAgainst = 1;
+        deoccluder.TransparentLayers = 1 << EnemyUnit.CollisionLayer;
         deoccluder.IgnoreTag = "Player";
         deoccluder.AvoidObstacles.Enabled = true;
         deoccluder.AvoidObstacles.CameraRadius = 0.3f;
@@ -378,6 +397,7 @@ public static class BuildPrototype
         deoccluder.AvoidObstacles.DampingWhenOccluded = 0.1f;
         rig = gameplayObject.AddComponent<ThirdPersonCameraRig>();
         Bind(rig, "orbital", orbital);
+        Bind(rig, "deoccluder", deoccluder);
     }
 
     private static EnemyTargetDisplay BuildTargetDisplay(Transform enemy, Health health, TargetLockController targetLock)
@@ -444,6 +464,7 @@ public static class BuildPrototype
 
     private static HudController BuildUi(GameFlow flow, WarriorController warrior, out Canvas canvas)
     {
+        UpgradeIconCatalog upgradeIconCatalog = UpgradeIconSetup.EnsureCatalog();
         GameObject canvasObject = new GameObject("GameUI", typeof(RectTransform), typeof(Canvas), typeof(CanvasScaler), typeof(GraphicRaycaster));
         canvas = canvasObject.GetComponent<Canvas>();
         canvas.renderMode = RenderMode.ScreenSpaceOverlay;
@@ -480,18 +501,20 @@ public static class BuildPrototype
             Hex("91A9BC"), new Vector2(0f, 1f), new Vector2(38f, -535f), new Vector2(752f, 48f));
 
         MakePanel("ControlsPlate", title.transform, new Vector2(0.5f, 0f), new Vector2(0f, 16f), new Vector2(1400f, 84f), new Color(0.025f, 0.045f, 0.09f, 0.82f));
-        MakeText("Controls", title.transform, "WASD - MOVE     MOUSE - CAMERA     LMB - ATTACK     RMB - ABILITY\nSPACE - DODGE     Q / MMB - TARGET     ESC - PAUSE", 20, Color.white,
+        MakeText("Controls", title.transform, "WASD - MOVE     MOUSE - CAMERA     LMB - ATTACK     RMB - ABILITY     E - SECOND SKILL\nSPACE - DODGE     Q / MMB - TARGET     ESC - PAUSE     F9 - FPS", 20, Color.white,
             new Vector2(0.5f, 0f), new Vector2(0f, 22f), new Vector2(1360f, 72f));
 
         GameObject hud = FullRect("HudScreen", canvasObject.transform);
-        GameObject playerPlate = MakePanel("PlayerStatus", hud.transform, new Vector2(0f, 1f), new Vector2(30f, -30f), new Vector2(400f, 206f), new Color(0.035f, 0.065f, 0.12f, 0.88f));
+        GameObject playerPlate = MakePanel("PlayerStatus", hud.transform, new Vector2(0f, 1f), new Vector2(30f, -30f), new Vector2(400f, 248f), new Color(0.035f, 0.065f, 0.12f, 0.88f));
         TMP_Text heroLabel = MakeText("HeroLabel", playerPlate.transform, "WARRIOR  -  LV 1", 21, Color.white, new Vector2(0f, 1f), new Vector2(20f, -12f), new Vector2(360f, 32f), FontStyles.Bold);
         Image playerFill = MakeBar("PlayerHealth", playerPlate.transform, new Vector2(20f, -52f), new Vector2(360f, 24f), Cyan);
         TextMeshProUGUI dodge = MakeText("Dodge", playerPlate.transform, "SPACE  DODGE READY", 17, Hex("D6E3EC"), new Vector2(0f, 1f), new Vector2(20f, -82f), new Vector2(360f, 24f));
         TextMeshProUGUI abilityText = MakeText("AbilityText", playerPlate.transform, "RMB  WHIRLWIND READY", 16, Hex("D6E3EC"), new Vector2(0f, 1f), new Vector2(20f, -107f), new Vector2(360f, 24f));
         Image abilityFill = MakeBar("AbilityCooldown", playerPlate.transform, new Vector2(20f, -132f), new Vector2(360f, 7f), Hex("B58CF2"));
-        Image experienceFill = MakeBar("Experience", playerPlate.transform, new Vector2(20f, -149f), new Vector2(360f, 13f), Amber);
-        TextMeshProUGUI experienceText = MakeText("ExperienceText", playerPlate.transform, "XP  0 / 60", 16, Hex("D6E3EC"), new Vector2(0f, 1f), new Vector2(20f, -168f), new Vector2(360f, 24f));
+        TextMeshProUGUI secondaryAbilityText = MakeText("SecondaryAbilityText", playerPlate.transform, "E  SHIELD CHARGE READY", 16, Hex("D6E3EC"), new Vector2(0f, 1f), new Vector2(20f, -149f), new Vector2(360f, 24f));
+        Image secondaryAbilityFill = MakeBar("SecondaryAbilityCooldown", playerPlate.transform, new Vector2(20f, -174f), new Vector2(360f, 7f), Hex("59E1C8"));
+        Image experienceFill = MakeBar("Experience", playerPlate.transform, new Vector2(20f, -191f), new Vector2(360f, 13f), Amber);
+        TextMeshProUGUI experienceText = MakeText("ExperienceText", playerPlate.transform, "XP  0 / 60", 16, Hex("D6E3EC"), new Vector2(0f, 1f), new Vector2(20f, -210f), new Vector2(360f, 24f));
         MakePanel("ObjectivePlate", hud.transform, new Vector2(0.5f, 0f), new Vector2(0f, 28f), new Vector2(800f, 88f), new Color(0.025f, 0.045f, 0.09f, 0.76f));
         TextMeshProUGUI objective = MakeText("Objective", hud.transform, "DEFEAT THE ORCS", 22, Color.white, new Vector2(0.5f, 0f), new Vector2(0f, 34f), new Vector2(760f, 76f), FontStyles.Bold);
 
@@ -513,16 +536,20 @@ public static class BuildPrototype
 
         GameObject upgrade = FullRect("UpgradeScreen", canvasObject.transform);
         MakeImage("UpgradeShade", upgrade.transform, new Color(0.02f, 0.03f, 0.06f, 0.8f), true);
-        GameObject upgradeCard = MakePanel("UpgradeCard", upgrade.transform, new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(1540f, 620f), new Color(0.035f, 0.065f, 0.12f, 0.98f));
+        GameObject upgradeCard = MakePanel("UpgradeCard", upgrade.transform, new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(1540f, 690f), new Color(0.035f, 0.065f, 0.12f, 0.98f));
         MakeText("UpgradeTitle", upgradeCard.transform, "CHOOSE AN UPGRADE", 46, Amber, new Vector2(0.5f, 1f), new Vector2(0f, -42f), new Vector2(1450f, 72f), FontStyles.Bold);
         TMP_Text upgradeSubtitle = MakeText("UpgradeSubtitle", upgradeCard.transform, "WARRIOR  -  LEVEL 2", 24, Hex("D6E3EC"), new Vector2(0.5f, 1f), new Vector2(0f, -126f), new Vector2(1450f, 50f));
-        Button upgrade0 = MakeButton("UpgradeButton0", upgradeCard.transform, "1  UPGRADE", new Vector2(0.5f, 0.5f), new Vector2(-490f, -35f), new Vector2(450f, 280f), false);
-        Button upgrade1 = MakeButton("UpgradeButton1", upgradeCard.transform, "2  UPGRADE", new Vector2(0.5f, 0.5f), new Vector2(0f, -35f), new Vector2(450f, 280f), false);
-        Button upgrade2 = MakeButton("UpgradeButton2", upgradeCard.transform, "3  UPGRADE", new Vector2(0.5f, 0.5f), new Vector2(490f, -35f), new Vector2(450f, 280f), false);
+        Button upgrade0 = MakeButton("UpgradeButton0", upgradeCard.transform, "1  UPGRADE", new Vector2(0.5f, 0.5f), new Vector2(-490f, -20f), UpgradeCardView.CardSize, false);
+        Button upgrade1 = MakeButton("UpgradeButton1", upgradeCard.transform, "2  UPGRADE", new Vector2(0.5f, 0.5f), new Vector2(0f, -20f), UpgradeCardView.CardSize, false);
+        Button upgrade2 = MakeButton("UpgradeButton2", upgradeCard.transform, "3  UPGRADE", new Vector2(0.5f, 0.5f), new Vector2(490f, -20f), UpgradeCardView.CardSize, false);
+        UpgradeCardView.CreateOrUpdate(upgrade0, 1);
+        UpgradeCardView.CreateOrUpdate(upgrade1, 2);
+        UpgradeCardView.CreateOrUpdate(upgrade2, 3);
         MakeText("UpgradeHint", upgradeCard.transform, "PRESS 1 / 2 / 3 OR CLICK  -  THE EXIT OPENS AFTER YOUR CHOICE", 20, Hex("91A9BC"), new Vector2(0.5f, 0f), new Vector2(0f, 38f), new Vector2(1450f, 42f));
 
         GameObject hudControllerObject = new GameObject("HudController");
         HudController controller = hudControllerObject.AddComponent<HudController>();
+        hudControllerObject.AddComponent<FpsCounter>();
         Bind(controller, "flow", flow);
         Bind(controller, "warrior", warrior);
         Bind(controller, "titleScreen", title);
@@ -533,10 +560,12 @@ public static class BuildPrototype
         Bind(controller, "playerHealthFill", playerFill);
         Bind(controller, "experienceFill", experienceFill);
         Bind(controller, "abilityFill", abilityFill);
+        Bind(controller, "secondaryAbilityFill", secondaryAbilityFill);
         Bind(controller, "classMetaFill", classMetaFill);
         Bind(controller, "heroLabel", heroLabel);
         Bind(controller, "dodgeText", dodge);
         Bind(controller, "abilityText", abilityText);
+        Bind(controller, "secondaryAbilityText", secondaryAbilityText);
         Bind(controller, "experienceText", experienceText);
         Bind(controller, "objectiveText", objective);
         Bind(controller, "resultTitle", resultTitle);
@@ -544,6 +573,7 @@ public static class BuildPrototype
         Bind(controller, "classDescription", classDescription);
         Bind(controller, "classMetaText", classMetaText);
         Bind(controller, "upgradeSubtitle", upgradeSubtitle);
+        Bind(controller, "upgradeIconCatalog", upgradeIconCatalog);
         Bind(controller, "warriorButton", warriorButton);
         Bind(controller, "archerButton", archerButton);
         Bind(controller, "mageButton", mageButton);

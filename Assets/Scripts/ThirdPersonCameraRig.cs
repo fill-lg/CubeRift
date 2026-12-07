@@ -7,10 +7,18 @@ namespace CubeRift
     public sealed class ThirdPersonCameraRig : MonoBehaviour
     {
         [SerializeField] private CinemachineOrbitalFollow orbital;
+        [SerializeField] private CinemachineDeoccluder deoccluder;
         [SerializeField] private TargetLockController targetLock;
         [SerializeField, Range(0.01f, 0.5f)] private float horizontalSensitivity = 0.12f;
         [SerializeField, Range(0.01f, 0.5f)] private float verticalSensitivity = 0.08f;
         private InputAction lookAction;
+        private float sensitivityMultiplier = 1f;
+
+        public void ApplySettings(GameSettingsSnapshot settings)
+        {
+            sensitivityMultiplier = settings == null ? 1f : Mathf.Clamp(settings.CameraSensitivity,
+                GameSettings.MinCameraSensitivity, GameSettings.MaxCameraSensitivity);
+        }
 
         private void Awake()
         {
@@ -22,6 +30,7 @@ namespace CubeRift
 
         private void OnEnable() => lookAction.Enable();
         private void OnDisable() => lookAction.Disable();
+        private void OnDestroy() => lookAction.Dispose();
 
         private void Update()
         {
@@ -35,15 +44,15 @@ namespace CubeRift
                     float desiredYaw = Mathf.Atan2(fromTarget.x, fromTarget.z) * Mathf.Rad2Deg + 180f;
                     float blend = 1f - Mathf.Exp(-8f * Time.deltaTime);
                     orbital.HorizontalAxis.Value = Mathf.LerpAngle(orbital.HorizontalAxis.Value, desiredYaw, blend);
-                    orbital.VerticalAxis.Value = Mathf.Lerp(orbital.VerticalAxis.Value, 18f, blend);
+                    orbital.VerticalAxis.Value = Mathf.Lerp(orbital.VerticalAxis.Value, 26f, blend);
                 }
                 return;
             }
 
             Vector2 delta = lookAction.ReadValue<Vector2>();
-            orbital.HorizontalAxis.Value += delta.x * horizontalSensitivity;
+            orbital.HorizontalAxis.Value += delta.x * horizontalSensitivity * sensitivityMultiplier;
             orbital.VerticalAxis.Value = Mathf.Clamp(
-                orbital.VerticalAxis.Value - delta.y * verticalSensitivity, -10f, 45f);
+                orbital.VerticalAxis.Value - delta.y * verticalSensitivity * sensitivityMultiplier, -10f, 45f);
         }
 
         public void ResetView()
@@ -52,7 +61,18 @@ namespace CubeRift
             orbital.VerticalAxis.Value = 20f;
         }
 
-        public string QaTel() =>
-            $"camera_pitch={orbital.VerticalAxis.Value:0.00} target_fps={Application.targetFrameRate} vsync={QualitySettings.vSyncCount}";
+        public string QaTel()
+        {
+            CinemachineCamera gameplayCamera = GetComponent<CinemachineCamera>();
+            Camera camera = Camera.main;
+            Transform player = gameplayCamera != null ? gameplayCamera.Target.TrackingTarget : null;
+            float distance = camera != null && player != null
+                ? Vector3.Distance(camera.transform.position, player.position + Vector3.up * 1.35f)
+                : 0f;
+            float displacement = deoccluder != null && gameplayCamera != null
+                ? deoccluder.GetCameraDisplacementDistance(gameplayCamera)
+                : 0f;
+            return $"camera_pitch={orbital.VerticalAxis.Value:0.00} camera_dist={distance:0.00} camera_displaced={displacement:0.00} sensitivity={sensitivityMultiplier:0.00} target_fps={Application.targetFrameRate} vsync={QualitySettings.vSyncCount}";
+        }
     }
 }

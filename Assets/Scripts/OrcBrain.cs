@@ -7,6 +7,7 @@ namespace CubeRift
     public sealed class OrcBrain : MonoBehaviour
     {
         private enum BrainState { Idle, Chase, Windup, Followup, Recover, Dead }
+        private const float RepathInterval = 0.15f;
 
         [SerializeField] private Health playerHealth;
         [SerializeField] private VoxelActorAnimator animator;
@@ -42,10 +43,17 @@ namespace CubeRift
         {
             attackDamage = Mathf.Max(1f, damage);
             windupDuration = Mathf.Max(0.4f, windup);
-            NavMeshAgent navigationAgent = GetComponent<NavMeshAgent>();
-            navigationAgent.speed = speed;
-            navigationAgent.acceleration = Mathf.Max(18f, speed * 5.5f);
-            navigationAgent.angularSpeed = 540f + speed * 30f;
+            if (agent == null) agent = GetComponent<NavMeshAgent>();
+            ConfigureAgent(speed);
+            int pathPhase = Mathf.Abs(Mathf.RoundToInt(transform.position.x * 3f + transform.position.z * 5f));
+            pathTimer = RepathInterval * ((pathPhase & 7) / 8f);
+        }
+
+        private void ConfigureAgent(float speed)
+        {
+            agent.speed = speed;
+            agent.acceleration = Mathf.Max(18f, speed * 5.5f);
+            agent.angularSpeed = 540f + speed * 30f;
         }
 
         public void ApplyEliteModifiers()
@@ -54,10 +62,8 @@ namespace CubeRift
             eliteModifiersApplied = true;
             attackDamage *= 1.25f;
             windupDuration = Mathf.Max(0.4f, windupDuration * 0.9f);
-            NavMeshAgent navigationAgent = GetComponent<NavMeshAgent>();
-            navigationAgent.speed *= 1.1f;
-            navigationAgent.acceleration = Mathf.Max(18f, navigationAgent.speed * 5.5f);
-            navigationAgent.angularSpeed = 540f + navigationAgent.speed * 30f;
+            if (agent == null) agent = GetComponent<NavMeshAgent>();
+            ConfigureAgent(agent.speed * 1.1f);
         }
 
         private void Start() => agent.isStopped = true;
@@ -93,11 +99,7 @@ namespace CubeRift
                     animator.SetMove(agent.velocity.magnitude / Mathf.Max(0.1f, agent.speed));
                     if (distance <= 2.05f)
                     {
-                        state = BrainState.Windup;
-                        timer = windupDuration;
-                        agent.isStopped = true;
-                        attackIndicator.SetActive(true);
-                        animator.TriggerWindup(windupDuration);
+                        BeginWindup();
                     }
                     else
                     {
@@ -106,7 +108,7 @@ namespace CubeRift
                         if (pathTimer <= 0f)
                         {
                             agent.SetDestination(playerHealth.transform.position);
-                            pathTimer = 0.15f;
+                            pathTimer = RepathInterval;
                         }
                     }
                     break;
@@ -122,6 +124,15 @@ namespace CubeRift
                     if (timer <= 0f) state = BrainState.Chase;
                     break;
             }
+        }
+
+        private void BeginWindup()
+        {
+            state = BrainState.Windup;
+            timer = windupDuration;
+            agent.isStopped = true;
+            attackIndicator.SetActive(true);
+            animator.TriggerWindup(windupDuration);
         }
 
         private void UpdateWindup(Vector3 toPlayer, float distance, float dt)
@@ -211,6 +222,15 @@ namespace CubeRift
             foreach (Collider collider in GetComponents<Collider>()) collider.enabled = false;
         }
 
-        public string QaTel() => $"hp={health.Current:0}/{health.Maximum:0} elite={(unit.IsElite ? 1 : 0)} ai={state} nav={(agent.isOnNavMesh ? 1 : 0)} damage={attackDamage:0.0} speed={agent.speed:0.00}";
+        private void OnDestroy()
+        {
+            if (health != null)
+            {
+                health.Died -= Die;
+                health.Changed -= OnHealthChanged;
+            }
+        }
+
+        public string QaTel() => $"hp={health.Current:0}/{health.Maximum:0} shield={health.CurrentShield:0} absorbed={health.TotalShieldAbsorbed:0} elite={(unit.IsElite ? 1 : 0)} ai={state} nav={(agent.isOnNavMesh ? 1 : 0)} damage={attackDamage:0.0} speed={agent.speed:0.00}";
     }
 }

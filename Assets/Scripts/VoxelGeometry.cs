@@ -7,6 +7,7 @@ namespace CubeRift
     public static class VoxelGeometry
     {
         private static Mesh beveledCube;
+        private static readonly Dictionary<Vector3Int, Mesh> scaledCubes = new Dictionary<Vector3Int, Mesh>();
 
         public static Mesh Cube
         {
@@ -15,6 +16,39 @@ namespace CubeRift
                 if (beveledCube == null) beveledCube = CreateBeveledCube(0.055f);
                 return beveledCube;
             }
+        }
+
+        public static Mesh ScaledCube(Vector3 scale)
+        {
+            Vector3Int key = new Vector3Int(
+                Mathf.RoundToInt(Mathf.Abs(scale.x) * 50f),
+                Mathf.RoundToInt(Mathf.Abs(scale.y) * 50f),
+                Mathf.RoundToInt(Mathf.Abs(scale.z) * 50f));
+            if (scaledCubes.TryGetValue(key, out Mesh cached) && cached != null) return cached;
+
+            Mesh source = Cube;
+            Vector3[] vertices = source.vertices;
+            Vector3[] normals = source.normals;
+            Vector2[] sourceUvs = source.uv;
+            Vector2[] uvs = new Vector2[sourceUvs.Length];
+            Vector3 repeats = new Vector3(key.x, key.y, key.z) / 50f;
+            for (int i = 0; i < uvs.Length; i++)
+            {
+                Vector3 normal = normals[i];
+                float x = Mathf.Abs(normal.x);
+                float y = Mathf.Abs(normal.y);
+                float z = Mathf.Abs(normal.z);
+                Vector2 repeat = x >= y && x >= z ? new Vector2(repeats.z, repeats.y) :
+                    y >= z ? new Vector2(repeats.x, repeats.z) : new Vector2(repeats.x, repeats.y);
+                uvs[i] = Vector2.Scale(sourceUvs[i], repeat);
+            }
+
+            Mesh mesh = UnityEngine.Object.Instantiate(source);
+            mesh.name = $"CubeRift_VoxelUV_{key.x}_{key.y}_{key.z}";
+            mesh.uv = uvs;
+            mesh.RecalculateTangents();
+            scaledCubes[key] = mesh;
+            return mesh;
         }
 
         public static void EnhanceActors(Transform root)
@@ -27,6 +61,7 @@ namespace CubeRift
         private static Mesh CreateBeveledCube(float bevel)
         {
             List<Vector3> vertices = new List<Vector3>();
+            List<Vector2> uvs = new List<Vector2>();
             List<int> triangles = new List<int>();
             Vector3[] axes = { Vector3.right, Vector3.up, Vector3.forward };
 
@@ -37,7 +72,7 @@ namespace CubeRift
                 Vector3 u = axes[(axis + 1) % 3] * (0.5f - bevel);
                 Vector3 v = axes[(axis + 2) % 3] * (0.5f - bevel);
                 Vector3 center = normal * 0.5f;
-                Quad(vertices, triangles, center - u - v, center + u - v, center + u + v, center - u + v, normal);
+                Quad(vertices, uvs, triangles, center - u - v, center + u - v, center + u + v, center - u + v, normal);
             }
 
             for (int a = 0; a < 3; a++)
@@ -51,7 +86,7 @@ namespace CubeRift
                     Vector3 p1 = axes[a] * (sa * (0.5f - bevel)) + axes[b] * (sb * 0.5f) + axes[c] * -(0.5f - bevel);
                     Vector3 p2 = p1 + axes[c] * (1f - bevel * 2f);
                     Vector3 p3 = p0 + axes[c] * (1f - bevel * 2f);
-                    Quad(vertices, triangles, p0, p1, p2, p3, (axes[a] * sa + axes[b] * sb).normalized);
+                    Quad(vertices, uvs, triangles, p0, p1, p2, p3, (axes[a] * sa + axes[b] * sb).normalized);
                 }
             }
 
@@ -62,22 +97,39 @@ namespace CubeRift
                 Vector3 a = new Vector3(sx * 0.5f, sy * (0.5f - bevel), sz * (0.5f - bevel));
                 Vector3 b = new Vector3(sx * (0.5f - bevel), sy * 0.5f, sz * (0.5f - bevel));
                 Vector3 c = new Vector3(sx * (0.5f - bevel), sy * (0.5f - bevel), sz * 0.5f);
-                Triangle(vertices, triangles, a, b, c, new Vector3(sx, sy, sz).normalized);
+                Triangle(vertices, uvs, triangles, a, b, c, new Vector3(sx, sy, sz).normalized);
             }
 
             Mesh mesh = new Mesh { name = "CubeRift_BeveledVoxel" };
             mesh.SetVertices(vertices);
+            mesh.SetUVs(0, uvs);
             mesh.SetTriangles(triangles, 0);
             mesh.RecalculateNormals();
+            mesh.RecalculateTangents();
             mesh.RecalculateBounds();
             return mesh;
         }
 
-        private static void Quad(List<Vector3> vertices, List<int> triangles,
+        private static void AddVertex(List<Vector3> vertices, List<Vector2> uvs, Vector3 point, Vector3 normal)
+        {
+            const float faceSize = 0.89f;
+            vertices.Add(point);
+            float x = Mathf.Abs(normal.x);
+            float y = Mathf.Abs(normal.y);
+            float z = Mathf.Abs(normal.z);
+            Vector2 projected = x >= y && x >= z ? new Vector2(point.z, point.y) :
+                y >= z ? new Vector2(point.x, point.z) : new Vector2(point.x, point.y);
+            uvs.Add(projected / faceSize + Vector2.one * 0.5f);
+        }
+
+        private static void Quad(List<Vector3> vertices, List<Vector2> uvs, List<int> triangles,
             Vector3 a, Vector3 b, Vector3 c, Vector3 d, Vector3 normal)
         {
             int start = vertices.Count;
-            vertices.Add(a); vertices.Add(b); vertices.Add(c); vertices.Add(d);
+            AddVertex(vertices, uvs, a, normal);
+            AddVertex(vertices, uvs, b, normal);
+            AddVertex(vertices, uvs, c, normal);
+            AddVertex(vertices, uvs, d, normal);
             bool reverse = Vector3.Dot(Vector3.Cross(b - a, c - a), normal) < 0f;
             if (!reverse)
             {
@@ -91,11 +143,13 @@ namespace CubeRift
             }
         }
 
-        private static void Triangle(List<Vector3> vertices, List<int> triangles,
+        private static void Triangle(List<Vector3> vertices, List<Vector2> uvs, List<int> triangles,
             Vector3 a, Vector3 b, Vector3 c, Vector3 normal)
         {
             int start = vertices.Count;
-            vertices.Add(a); vertices.Add(b); vertices.Add(c);
+            AddVertex(vertices, uvs, a, normal);
+            AddVertex(vertices, uvs, b, normal);
+            AddVertex(vertices, uvs, c, normal);
             if (Vector3.Dot(Vector3.Cross(b - a, c - a), normal) >= 0f)
             {
                 triangles.Add(start); triangles.Add(start + 1); triangles.Add(start + 2);

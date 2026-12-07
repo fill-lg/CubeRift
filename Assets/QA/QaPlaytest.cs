@@ -415,8 +415,14 @@ namespace QA
                 case "padhold": return Moving(PadButton(ParsePad(w[1]), F(w[2])), step);
                 case "tel": Tel(); return null;
                 case "riftclear": return RiftClear();
+                case "bossdamage": return BossDamage(w.Length > 1 ? F(w[1]) : 0f);
+                case "playerdamage": return PlayerDamage(w.Length > 1 ? F(w[1]) : 0f);
                 case "riftenter": return RiftEnter();
                 case "riftelite": return RiftElite(w.Length > 1 ? Rest(step, 1, 0) : null);
+                case "riftsquad": return RiftSquad();
+                case "riftprop": return RiftProp();
+                case "rifthazard": return RiftHazard();
+                case "riftrecovery": return RiftRecovery();
                 case "riftgrant": return RiftGrant(w.Length > 1 ? w[1] : null);
                 case "riftmetagrant": return RiftMetaGrant(w.Length > 1 ? w[1] : null);
                 case "riftmetareset": return RiftMetaReset();
@@ -447,6 +453,61 @@ namespace QA
             yield return null;
         }
 
+        IEnumerator BossDamage(float amount)
+        {
+            MonoBehaviour boss = FindAll<MonoBehaviour>().FirstOrDefault(x => x != null && x.GetType().Name == "BossBrain");
+            if (boss == null) { Q("ERROR bossdamage: BossBrain not found"); yield break; }
+            Component health = boss.GetComponent("Health");
+            PropertyInfo dead = health.GetType().GetProperty("IsDead");
+            PropertyInfo current = health.GetType().GetProperty("Current");
+            MethodInfo damage = health.GetType().GetMethod("TakeDamage", BindingFlags.Instance | BindingFlags.Public);
+            if (amount <= 0f || dead == null || current == null || damage == null)
+            {
+                Q("ERROR bossdamage: expected positive damage and a valid boss Health");
+                yield break;
+            }
+            if ((bool)dead.GetValue(health, null)) { Q("ERROR bossdamage: boss is already dead"); yield break; }
+            try
+            {
+                damage.Invoke(health, new object[] { amount });
+            }
+            catch (TargetInvocationException ex)
+            {
+                Exception cause = ex.InnerException ?? ex;
+                Debug.LogException(cause, boss);
+                Q($"ERROR bossdamage: {cause.GetType().Name}: {cause.Message}\n{cause.StackTrace}");
+                yield break;
+            }
+            Q($"BOSS QA damage={amount:0.0} hp={current.GetValue(health, null)} (phase setup, not a combat clear)");
+            yield return null;
+        }
+
+        IEnumerator PlayerDamage(float amount)
+        {
+            GameObject player = GameObject.FindGameObjectWithTag("Player");
+            Component health = player != null ? player.GetComponent("Health") : null;
+            PropertyInfo current = health != null ? health.GetType().GetProperty("Current") : null;
+            MethodInfo damage = health != null ? health.GetType().GetMethod("TakeDamage", BindingFlags.Instance | BindingFlags.Public) : null;
+            if (amount <= 0f || current == null || damage == null)
+            {
+                Q("ERROR playerdamage: expected positive damage and a valid player Health");
+                yield break;
+            }
+            try
+            {
+                damage.Invoke(health, new object[] { amount });
+            }
+            catch (TargetInvocationException ex)
+            {
+                Exception cause = ex.InnerException ?? ex;
+                Debug.LogException(cause, health);
+                Q($"ERROR playerdamage: {cause.GetType().Name}: {cause.Message}\n{cause.StackTrace}");
+                yield break;
+            }
+            Q($"PLAYER QA damage={amount:0.0} hp={current.GetValue(health, null)} (route recovery setup)");
+            yield return null;
+        }
+
         IEnumerator RiftEnter()
         {
             MonoBehaviour run = FindAll<MonoBehaviour>().FirstOrDefault(x => x != null && x.GetType().Name == "RiftRunController");
@@ -456,6 +517,95 @@ namespace QA
             enterExit?.Invoke(run, null);
             enterPortal?.Invoke(run, null);
             Q("RIFT QA requested active room transition");
+            yield return null;
+        }
+
+        IEnumerator RiftSquad()
+        {
+            MonoBehaviour run = FindAll<MonoBehaviour>().FirstOrDefault(x => x != null && x.GetType().Name == "RiftRunController");
+            if (run == null) { Q("ERROR riftsquad: RiftRunController not found"); yield break; }
+            MethodInfo prepare = run.GetType().GetMethod("PrepareQaSquad", BindingFlags.Instance | BindingFlags.Public);
+            if (prepare == null) { Q("ERROR riftsquad: PrepareQaSquad not found"); yield break; }
+            prepare.Invoke(run, null);
+            Q("SQUAD QA deterministic encounter prepared; setup only, attacks and damage are not simulated by this command");
+            yield return null;
+        }
+
+        IEnumerator RiftProp()
+        {
+            GameObject player = GameObject.FindGameObjectWithTag("Player");
+            MonoBehaviour prop = FindAll<MonoBehaviour>().FirstOrDefault(x => x != null &&
+                x.GetType().Name == "DestructibleProp" && x.GetComponent("Health") is Component health &&
+                health.GetType().GetProperty("IsDead")?.GetValue(health, null) is bool dead && !dead);
+            if (player == null || prop == null)
+            {
+                Q("ERROR riftprop: living player and DestructibleProp are required");
+                yield break;
+            }
+
+            CharacterController controller = player.GetComponent<CharacterController>();
+            if (controller != null) controller.enabled = false;
+            Vector3 target = prop.transform.position;
+            player.transform.position = target + new Vector3(0f, 0.08f, 1.85f);
+            Vector3 facing = target - player.transform.position;
+            facing.y = 0f;
+            if (facing.sqrMagnitude > 0.001f) player.transform.rotation = Quaternion.LookRotation(facing.normalized, Vector3.up);
+            if (controller != null) controller.enabled = true;
+            Q($"PROP QA positioned for a real attack target={prop.name} player={player.transform.position} (setup only, no damage applied)");
+            yield return null;
+        }
+
+        IEnumerator RiftHazard()
+        {
+            GameObject player = GameObject.FindGameObjectWithTag("Player");
+            MonoBehaviour system = FindAll<MonoBehaviour>().FirstOrDefault(x => x != null && x.GetType().Name == "ArenaHazardSystem");
+            MonoBehaviour enemy = FindAll<MonoBehaviour>().FirstOrDefault(x => x != null && x.GetType().Name == "EnemyUnit" &&
+                x.GetComponent("Health") is Component health &&
+                health.GetType().GetProperty("IsDead")?.GetValue(health, null) is bool dead && !dead);
+            FieldInfo zonesField = system != null ? system.GetType().GetField("zones", BindingFlags.Instance | BindingFlags.NonPublic) : null;
+            IList zones = zonesField?.GetValue(system) as IList;
+            if (player == null || system == null || enemy == null || zones == null || zones.Count == 0)
+            {
+                Q("ERROR rifthazard: player, living enemy and at least one hazard zone are required");
+                yield break;
+            }
+
+            object zone = zones[0];
+            Type zoneType = zone.GetType();
+            zoneType.GetField("Phase", BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic)
+                ?.SetValue(zone, Enum.Parse(zoneType.GetField("Phase", BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic).FieldType, "Warning"));
+            float warning = (float)zoneType.GetField("WarningDuration", BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic).GetValue(zone);
+            zoneType.GetField("PhaseTime", BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic)
+                ?.SetValue(zone, warning - 0.35f);
+            Transform root = ((Transform)zoneType.GetField("Root", BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic).GetValue(zone));
+            Vector3 position = root.position;
+            position.y = 0.08f;
+
+            CharacterController controller = player.GetComponent<CharacterController>();
+            if (controller != null) controller.enabled = false;
+            player.transform.position = position;
+            if (controller != null) controller.enabled = true;
+            Component agent = enemy.GetComponent("NavMeshAgent");
+            MethodInfo warp = agent?.GetType().GetMethod("Warp", BindingFlags.Instance | BindingFlags.Public);
+            if (warp != null) warp.Invoke(agent, new object[] { position });
+            else enemy.transform.position = position;
+            Q($"HAZARD QA positioned player and {enemy.name} in {root.name}; warning remains 0.35 s (setup only, pulse damage is realtime)");
+            yield return null;
+        }
+
+        IEnumerator RiftRecovery()
+        {
+            MonoBehaviour run = FindAll<MonoBehaviour>().FirstOrDefault(x => x != null && x.GetType().Name == "RiftRunController");
+            MethodInfo select = run?.GetType().GetMethod("SelectRoute", BindingFlags.Instance | BindingFlags.Public);
+            Type routeType = select?.GetParameters()[0].ParameterType;
+            if (run == null || select == null || routeType == null)
+            {
+                Q("ERROR riftrecovery: RiftRunController.SelectRoute not found");
+                yield break;
+            }
+            object recovery = Enum.Parse(routeType, "Recovery");
+            bool accepted = select.Invoke(run, new[] { recovery }) is bool result && result;
+            Q($"SANCTUARY QA direct_select accepted={(accepted ? 1 : 0)}");
             yield return null;
         }
 
@@ -1038,11 +1188,7 @@ namespace QA
             if (!graphicLooked)
             {
                 graphicLooked = true;
-                foreach (var asm in AppDomain.CurrentDomain.GetAssemblies())
-                {
-                    var t = asm.GetType("UnityEngine.UI.Graphic", false);
-                    if (t != null) { graphicType = t; break; }
-                }
+                graphicType = Type.GetType("UnityEngine.UI.Graphic, UnityEngine.UI", false);
             }
             return graphicType;
         }

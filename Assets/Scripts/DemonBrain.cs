@@ -1,4 +1,3 @@
-using System;
 using UnityEngine;
 using UnityEngine.AI;
 
@@ -8,6 +7,7 @@ namespace CubeRift
     public sealed class DemonBrain : MonoBehaviour
     {
         private enum BrainState { Idle, Chase, Windup, Recover, Dead }
+        private const float RepathInterval = 0.16f;
 
         [SerializeField] private Health playerHealth;
         [SerializeField] private VoxelActorAnimator animator;
@@ -18,6 +18,7 @@ namespace CubeRift
         private NavMeshAgent agent;
         private Health health;
         private EnemyUnit unit;
+        private readonly RaycastHit[] lineOfSightHits = new RaycastHit[64];
         private BrainState state = BrainState.Idle;
         private Vector3 indicatorBaseScale;
         private float attackDamage = 18f;
@@ -48,10 +49,17 @@ namespace CubeRift
         {
             attackDamage = Mathf.Max(1f, damage);
             windupDuration = Mathf.Max(0.45f, windup);
-            NavMeshAgent navigationAgent = GetComponent<NavMeshAgent>();
-            navigationAgent.speed = speed;
-            navigationAgent.acceleration = Mathf.Max(18f, speed * 5.5f);
-            navigationAgent.angularSpeed = 480f + speed * 30f;
+            if (agent == null) agent = GetComponent<NavMeshAgent>();
+            ConfigureAgent(speed);
+            int pathPhase = Mathf.Abs(Mathf.RoundToInt(transform.position.x * 3f + transform.position.z * 5f));
+            pathTimer = RepathInterval * ((pathPhase & 7) / 8f);
+        }
+
+        private void ConfigureAgent(float speed)
+        {
+            agent.speed = speed;
+            agent.acceleration = Mathf.Max(18f, speed * 5.5f);
+            agent.angularSpeed = 480f + speed * 30f;
         }
 
         public void ApplyEliteModifiers()
@@ -60,10 +68,8 @@ namespace CubeRift
             eliteModifiersApplied = true;
             attackDamage *= 1.25f;
             windupDuration = Mathf.Max(0.45f, windupDuration * 0.9f);
-            NavMeshAgent navigationAgent = GetComponent<NavMeshAgent>();
-            navigationAgent.speed *= 1.1f;
-            navigationAgent.acceleration = Mathf.Max(18f, navigationAgent.speed * 5.5f);
-            navigationAgent.angularSpeed = 480f + navigationAgent.speed * 30f;
+            if (agent == null) agent = GetComponent<NavMeshAgent>();
+            ConfigureAgent(agent.speed * 1.1f);
         }
 
         private void Update()
@@ -115,18 +121,14 @@ namespace CubeRift
                 : distance <= 2.55f;
             if (canAttack)
             {
-                state = BrainState.Windup;
-                timer = windupDuration;
-                agent.isStopped = true;
-                attackIndicator.SetActive(true);
-                animator.TriggerWindup(windupDuration);
+                BeginWindup();
                 return;
             }
 
             agent.isStopped = false;
             pathTimer -= dt;
             if (pathTimer > 0f) return;
-            pathTimer = 0.16f;
+            pathTimer = RepathInterval;
             Vector3 destination = playerHealth.transform.position;
             if (IsCaster && distance < 7.5f)
             {
@@ -135,6 +137,15 @@ namespace CubeRift
                 if (NavMesh.SamplePosition(desired, out NavMeshHit hit, 4f, NavMesh.AllAreas)) destination = hit.position;
             }
             agent.SetDestination(destination);
+        }
+
+        private void BeginWindup()
+        {
+            state = BrainState.Windup;
+            timer = windupDuration;
+            agent.isStopped = true;
+            attackIndicator.SetActive(true);
+            animator.TriggerWindup(windupDuration);
         }
 
         private void UpdateWindup(Vector3 toPlayer, float distance, float dt)
@@ -213,17 +224,20 @@ namespace CubeRift
         {
             Vector3 origin = transform.position + Vector3.up * 1.4f;
             Vector3 target = playerHealth.transform.position + Vector3.up * 1.05f;
-            RaycastHit[] hits = Physics.RaycastAll(origin, (target - origin).normalized,
+            int hitCount = Physics.RaycastNonAlloc(origin, (target - origin).normalized, lineOfSightHits,
                 Vector3.Distance(origin, target) + 0.15f, ~0, QueryTriggerInteraction.Ignore);
-            Array.Sort(hits, (a, b) => a.distance.CompareTo(b.distance));
-            foreach (RaycastHit hit in hits)
+            float nearestDistance = float.MaxValue;
+            bool visible = false;
+            for (int i = 0; i < hitCount; i++)
             {
-                if (hit.collider.transform.IsChildOf(transform)) continue;
+                RaycastHit hit = lineOfSightHits[i];
+                if (hit.distance >= nearestDistance || hit.collider.transform.IsChildOf(transform)) continue;
                 Health hitHealth = hit.collider.GetComponentInParent<Health>();
                 if (hitHealth != null && hitHealth.GetComponent<EnemyUnit>() != null) continue;
-                return hitHealth == playerHealth;
+                nearestDistance = hit.distance;
+                visible = hitHealth == playerHealth;
             }
-            return false;
+            return visible;
         }
 
         private void FacePlayer(Vector3 toPlayer)
@@ -247,6 +261,15 @@ namespace CubeRift
             if (agent.isOnNavMesh) agent.isStopped = true;
             agent.enabled = false;
             foreach (Collider collider in GetComponents<Collider>()) collider.enabled = false;
+        }
+
+        private void OnDestroy()
+        {
+            if (health != null)
+            {
+                health.Died -= Die;
+                health.Changed -= OnHealthChanged;
+            }
         }
 
         public string QaTel() =>

@@ -1,0 +1,121 @@
+{
+  "generator": "SourceAssets/Audio/generate_audio.py",
+  "seed": 6042026,
+  "source": "Original procedural synthesis with numpy; no external samples or recordings.",
+  "clips": [
+    {
+      "file": "music_overworld.wav",
+      "seconds": 19.08,
+      "channels": 2,
+      "sample_rate": 22050
+    },
+    {
+      "file": "music_nether.wav",
+      "seconds": 23.88,
+      "channels": 2,
+      "sample_rate": 22050
+    },
+    {
+      "file": "music_end.wav",
+      "seconds": 31.88,
+      "channels": 2,
+      "sample_rate": 22050
+    },
+    {
+      "file": "ambient_overworld.wav",
+      "seconds": 15.88,
+      "channels": 2,
+      "sample_rate": 22050
+    },
+    {
+      "file": "ambient_nether.wav",
+      "seconds": 15.88,
+      "channels": 2,
+      "sample_rate": 22050
+    },
+    {
+      "file": "ambient_end.wav",
+      "seconds": 15.88,
+      "channels": 2,
+      "sample_rate": 22050
+    },
+    {
+      "file": "sfx_attack_melee.wav",
+      "seconds": 0.28,
+      "channels": 1,
+      "sample_rate": 22050
+    },
+    {
+      "file": "sfx_attack_arrow.wav",
+      "seconds": 0.2,
+      "channels": 1,
+      "sample_rate": 22050
+    },
+    {
+      "file": "sfx_attack_arcane.wav",
+      "seconds": 0.38,
+      "channels": 1,
+      "sample_rate": 22050
+    },
+    {
+      "file": "sfx_ability.wav",
+      "seconds": 0.72,
+      "channels": 1,
+      "sample_rate": 22050
+    },
+    {
+      "file": "sfx_dodge.wav",
+      "seconds": 0.24,
+      "channels": 1,
+      "sample_rate": 22050
+    },
+    {
+      "file": "sfx_projectile_hit.wav",
+      "seconds": 0.2,
+      "channels": 1,
+      "sample_rate": 22050
+    },
+    {
+      "file": "sfx_enemy_death.wav",
+      "seconds": 0.65,
+      "channels": 1,
+      "sample_rate": 22050
+    },
+    {
+      "file": "sfx_ui_confirm.wav",
+      "seconds": 0.255,
+      "channels": 1,
+      "sample_rate": 22050
+    },
+    {
+      "file": "sfx_ui_pause.wav",
+      "seconds": 0.29,
+      "channels": 1,
+      "sample_rate": 22050
+    },
+    {
+      "file": "sfx_ui_upgrade.wav",
+      "seconds": 0.695,
+      "channels": 1,
+      "sample_rate": 22050
+    },
+    {
+      "file": "sfx_rift_open.wav",
+      "seconds": 1.15,
+      "channels": 1,
+      "sample_rate": 22050
+    },
+    {
+      "file": "sfx_victory.wav",
+      "seconds": 1.48,
+      "channels": 1,
+      "sample_rate": 22050
+    },
+    {
+      "file": "sfx_defeat.wav",
+      "seconds": 1.34,
+      "channels": 1,
+      "sample_rate": 22050
+    }
+  ]
+}

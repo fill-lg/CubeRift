@@ -1,0 +1,96 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 3328a9cb5f5d64288a2f59d65984f445, type: 3}
+  m_Name: UpgradeIconCatalog
+  m_EditorClassIdentifier: CubeRift.Runtime::CubeRift.UpgradeIconCatalog
+  entries:
+  - Upgrade: 0
+    HeroClass: 0
+    Icon: {fileID: 21300000, guid: 8f78392a1c2ad4cb6b21453b0649173d, type: 3}
+  - Upgrade: 1
+    HeroClass: 0
+    Icon: {fileID: 21300000, guid: 87d4e32d00956466881c657a604939ca, type: 3}
+  - Upgrade: 2
+    HeroClass: 0
+    Icon: {fileID: 21300000, guid: bf46516742bc5465c9be270726f27ce8, type: 3}
+  - Upgrade: 3
+    HeroClass: 0
+    Icon: {fileID: 21300000, guid: 10eb0d554982f4894aca70efdc4855da, type: 3}
+  - Upgrade: 4
+    HeroClass: 0
+    Icon: {fileID: 21300000, guid: 7f11da945f6e349439a91353b39fdc6a, type: 3}
+  - Upgrade: 5
+    HeroClass: 0
+    Icon: {fileID: 21300000, guid: 67f0568f8ce6048bf99986aeb1967217, type: 3}
+  - Upgrade: 6
+    HeroClass: 0
+    Icon: {fileID: 21300000, guid: 3a2da797f322a4a81b1146a72b10507f, type: 3}
+  - Upgrade: 7
+    HeroClass: 0
+    Icon: {fileID: 21300000, guid: beb0bb3a75b7348c2832b508a89cc2e3, type: 3}
+  - Upgrade: 8
+    HeroClass: 0
+    Icon: {fileID: 21300000, guid: 0a9c0fe7773ed4e55ad5d06b465d3a35, type: 3}
+  - Upgrade: 0
+    HeroClass: 1
+    Icon: {fileID: 21300000, guid: 6baf8520082bd4f37b2025be93ed2d61, type: 3}
+  - Upgrade: 1
+    HeroClass: 1
+    Icon: {fileID: 21300000, guid: 61372c2da881b4955b22fb01e0d4c4f8, type: 3}
+  - Upgrade: 2
+    HeroClass: 1
+    Icon: {fileID: 21300000, guid: 1a38469bdbb4e47faa38d3133891221d, type: 3}
+  - Upgrade: 3
+    HeroClass: 1
+    Icon: {fileID: 21300000, guid: 78abe08f87d6f420fbfb3e29db9c0374, type: 3}
+  - Upgrade: 4
+    HeroClass: 1
+    Icon: {fileID: 21300000, guid: a559ad450062044e1adc8aa085e0756b, type: 3}
+  - Upgrade: 5
+    HeroClass: 1
+    Icon: {fileID: 21300000, guid: f2556e31e06a84f5097da43f1b75b125, type: 3}
+  - Upgrade: 6
+    HeroClass: 1
+    Icon: {fileID: 21300000, guid: b6faa8413ce0b403a91526b52bead9c0, type: 3}
+  - Upgrade: 7
+    HeroClass: 1
+    Icon: {fileID: 21300000, guid: 77f167d79fe48443baba9228576f1f6a, type: 3}
+  - Upgrade: 8
+    HeroClass: 1
+    Icon: {fileID: 21300000, guid: 4802f965c48cd43f5b9a47bc98adbe95, type: 3}
+  - Upgrade: 0
+    HeroClass: 2
+    Icon: {fileID: 21300000, guid: 9a952a31f59c74039a8082c9dcce821f, type: 3}
+  - Upgrade: 1
+    HeroClass: 2
+    Icon: {fileID: 21300000, guid: 8a6f1889f095449e897ef176997ff49f, type: 3}
+  - Upgrade: 2
+    HeroClass: 2
+    Icon: {fileID: 21300000, guid: 5b4f9485599894e9d868fbfefd8bc486, type: 3}
+  - Upgrade: 3
+    HeroClass: 2
+    Icon: {fileID: 21300000, guid: fff1cccb016544a83adf9b143f00ced3, type: 3}
+  - Upgrade: 4
+    HeroClass: 2
+    Icon: {fileID: 21300000, guid: 427efe90a236549738d704d83cad13bc, type: 3}
+  - Upgrade: 5
+    HeroClass: 2
+    Icon: {fileID: 21300000, guid: 6fa552c4c15dc41d486bb8e336cc1259, type: 3}
+  - Upgrade: 6
+    HeroClass: 2
+    Icon: {fileID: 21300000, guid: e4bd9d3a5a57640e984e42ce960bf7cd, type: 3}
+  - Upgrade: 7
+    HeroClass: 2
+    Icon: {fileID: 21300000, guid: d5109776dba3f46d49f99b02f4061b66, type: 3}
+  - Upgrade: 8
+    HeroClass: 2
+    Icon: {fileID: 21300000, guid: 950e2d7fa9ca94e87aad3231bcd6104e, type: 3}

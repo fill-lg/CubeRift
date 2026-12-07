@@ -1,0 +1,45 @@
+wait 1
+click @SETTINGS
+wait 0.3
+click @LanguageButton
+wait 0.3
+shot settings_ru
+audit hud 1280x720,1600x900
+click @BackButton
+wait 0.3
+key Digit3
+click @START
+wait 1
+riftgrant Vitality
+riftgrant Vitality
+riftgrant Vitality
+riftgrant Vitality
+riftgrant Vitality
+riftgrant Vitality
+riftgrant Vitality
+riftgrant Vitality
+key Q
+wait 0.2
+tel
+shot boss_ru
+audit hud 1280x720,1600x900
+bossdamage 230
+wait 0.4
+shot boss_phase_2_ru
+audit hud 1280x720
+bossdamage 220
+wait 0.4
+shot boss_phase_3_ru
+bossdamage 9999
+waitlog BOSS REWARD 3
+wait 1.5
+key Digit1
+wait 0.3
+key Digit1
+wait 0.3
+key Digit1
+wait 0.5
+tel
+shot relic_ru
+audit hud 1280x720,1600x900
+quit

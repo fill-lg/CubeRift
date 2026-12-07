@@ -1,0 +1,8 @@
+wait 1
+tel
+click @SETTINGS
+wait 0.3
+shot fps_settings_reloaded_144
+audit hud 1280x720,1600x900
+tel
+quit

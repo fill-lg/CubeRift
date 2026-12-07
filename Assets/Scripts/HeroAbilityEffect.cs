@@ -52,7 +52,7 @@ namespace CubeRift
             glow.type = LightType.Point;
             glow.color = color;
             glow.range = radius * 1.5f;
-            glow.intensity = 2.5f;
+            glow.intensity = GameSettings.Current.ReducedFlashes ? 0.8f : 2.5f;
         }
 
         private GameObject Cube(string name, Transform parent, Material material)
@@ -74,7 +74,7 @@ namespace CubeRift
             shards.Rotate(0f, -290f * Time.deltaTime, 0f, Space.Self);
             shards.localScale = Vector3.one * Mathf.Lerp(0.5f, radius * 0.75f, p);
             shards.localPosition = Vector3.up * (Mathf.Sin(p * Mathf.PI) * 0.45f);
-            if (glow != null) glow.intensity = 2.5f * (1f - p);
+            if (glow != null) glow.intensity = (GameSettings.Current.ReducedFlashes ? 0.8f : 2.5f) * (1f - p);
             if (p >= 1f) Destroy(gameObject);
         }
     }

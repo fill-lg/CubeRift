@@ -1,0 +1,18 @@
+wait 1
+riftmetareset
+click @START
+wait 0.4
+riftsquad
+wait 0.3
+tel
+riftclear
+wait 1.3
+shot cancelled_clear
+key Digit1
+wait 0.3
+riftenter
+wait 1
+shot next_room_cleanup
+tel
+audit hud 1280x720
+quit

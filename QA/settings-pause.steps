@@ -1,0 +1,23 @@
+wait 1
+click @START
+wait 1
+key Escape
+wait 0.3
+click @PauseSettingsButton
+wait 0.3
+shot pause_settings
+audit hud 1280x720,1600x900
+key Escape
+wait 0.3
+shot pause_restored
+audit hud 1280x720,1600x900
+click @PauseSettingsButton
+wait 0.3
+click @BackButton
+wait 0.3
+shot pause_back
+key Enter
+wait 0.3
+shot gameplay_resumed
+tel
+quit

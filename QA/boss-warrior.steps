@@ -1,0 +1,30 @@
+wait 1
+riftmetareset
+key Digit1
+click @START
+wait 1
+riftgrant Vitality
+riftgrant Vitality
+riftgrant Vitality
+riftgrant Vitality
+riftgrant Vitality
+riftgrant Vitality
+riftgrant Vitality
+riftgrant Vitality
+key Q
+hold W 1.45
+shot warrior_approach
+mdown
+wait 2.2
+mup
+shot warrior_melee
+audit near -0.1,0,-1.9 4
+rclick 0.5 0.5
+wait 0.4
+key Space
+hold D 0.7
+shot warrior_dodge
+tel
+wait 2
+tel
+quit

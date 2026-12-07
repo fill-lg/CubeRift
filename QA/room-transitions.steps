@@ -1,0 +1,39 @@
+wait 1
+riftmetareset
+key Digit1
+click @START
+wait 1
+tel
+wait 0.4
+tel
+riftclear
+wait 1.3
+key Digit1
+wait 0.3
+riftenter
+wait 1.5
+tel
+riftclear
+wait 1.3
+key Digit1
+wait 0.3
+riftenter
+wait 1.5
+tel
+riftclear
+wait 1.3
+key Digit1
+wait 0.3
+riftenter
+wait 1.5
+tel
+shot final_room
+riftclear
+wait 1.3
+key Digit1
+wait 0.3
+riftenter
+wait 1.5
+tel
+shot next_location
+quit

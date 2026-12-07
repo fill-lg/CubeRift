@@ -2,14 +2,14 @@
 
 ## Done
 
-- Unity `6000.0.72f1`, active Personal licence, URP, Input System, Cinemachine `3.1.8`, AI Navigation `2.0.12`, uGUI/TextMeshPro.
+- Unity `6000.6.12f1`, active Personal licence, URP, Input System, Cinemachine, AI Navigation, uGUI/TextMeshPro.
 - Three selectable heroes with persistent selection across in-app scene restarts: Warrior, Archer and Mage. Title buttons and keys 1/2/3 configure health, movement, attacks, model and animation.
 - Warrior: 120 HP, 5.5 m/s, 25 melee damage. Archer: 90 HP, 5.9 m/s, 18 projectile damage and 22 m range. Mage: 85 HP, 5.2 m/s, 34 projectile damage, 18 m range and 2.15 m splash radius.
 - Warrior RMB `Whirlwind`: 6 s cooldown, 1.6× attack damage to all enemies in a 3.4 m base radius. Wide Arc expands this radius. `Cyclone Mastery` adds 0.35 m radius and removes 0.5 s cooldown.
 - Archer RMB `Fan Volley`: 5 s cooldown, five real arrows in a 28-degree spread at 0.8× attack damage each and 1.1× projectile speed. Progression modifies arrow speed, range and damage. `Volley Mastery` adds two arrows and removes 0.4 s cooldown; any arrow count uses a symmetric 7-degree step.
 - Mage RMB `Rift Nova`: 7 s cooldown, 1.35× attack damage in a 3.6 m base radius at the target or a forward fallback point. Expanding Void expands this radius. `Nova Mastery` multiplies ability damage by 1.25 and removes 0.6 s cooldown.
 - Active abilities use a 0.2 s cast impact, class animation and `HeroAbilityEffect` rune rings, energy shards and light. They are blocked during basic attacks, dodge and cooldown. Final ability cooldown cannot fall below 2 s.
-- HUD shows ability name, remaining cooldown and an independent fill bar. Title class cards and control hints describe RMB abilities.
+- HUD shows both active ability names, remaining cooldowns and independent fill bars. Title class cards and control hints describe RMB and E abilities.
 - `HeroProgression` stores independent level, experience, pending choices and modifiers for each class during a run. New runs reset these run-based levels and cards.
 - `HeroMetaProgression` stores independent persistent rank, current/total meta XP, kills, rooms and best depth for each class. Enemy and room rewards immediately grant equal meta XP and save the profile.
 - Five persistent ranks require 80/150/220/300 XP for successive promotions. Rank 2 gives all classes +8% basic and ability damage; rank 3 gives Warrior +15 HP, Archer +2 m range or Mage +12 HP; rank 4 removes 0.4/0.35/0.5 s from their respective ability cooldowns; rank 5 gives +5% movement speed. Permanent and run modifiers stack.
@@ -40,6 +40,53 @@
 - Repeatable editor scene generator and isolated visual helpers: `BuildPrototype`, `PrototypeVisualUpgrade`, `PrototypeClassVisuals`.
 - Windows release executable and launcher.
 - QA-only accelerated room clearing, transitions, deterministic `riftelite` promotion, `riftgrant [HeroUpgradeId]` modifier grants and isolated meta-rank grants/resets in the inert-unless-invoked `QaPlaytest` runner. Upgrade grants use the normal `HeroProgression.GrantUpgrade` path.
+
+## Verified in v0.12.0 — routes, relics and settings
+
+- Three real route choices: standard battle, Elite Hunt with two extra elite enemies and ×1.6 room XP, or Sanctuary with immediate 30% maximum-HP healing, a weakened next encounter and ×0.6 room XP. Elite/sanctuary boss HP modifiers are also applied.
+- Five boss relics with verified live-stat effects, three-card post-boss drafts and a maximum of two active relics. FIFO replacement was verified across three boss rewards. Relics reset with the run; they are not persistent unlocks.
+- Persistent RU/EN localisation and settings for music/SFX, camera sensitivity, fullscreen, reduced flashes and camera-shake preference. Settings work from title and pause; Back/Escape restore the caller screen. Corrupt JSON creates `.bak` and recovers to defaults without touching the real user profile in QA.
+- Boss name/phases and relic glyphs are localised, including Cyrillic font coverage. F9 toggles the FPS overlay. Obsolete Unity object-search calls were replaced without changing target-selection rules; current compilation has 0 errors and 0 warnings.
+- `QA/routes-current-regression-v2`: 87/87 steps, 0 errors, 210.0 average FPS. `QA/routes-current-boss`: 62/62, 0 errors, 205.4 average FPS. `QA/routes-current-ru-boss-v3`: 45/45, 0 errors, 150.0 average FPS. `QA/routes-current-settings`: 26/26, 0 errors. HUD audits report 0 problems at 1280×720 and 1600×900; Russian boss/relic frames were visually reviewed.
+- Earlier same-feature regressions: secondary abilities 100/100 at 204.7 FPS, squads 31/31 at 169.7 FPS. Settings reload 10/10, pause settings 23/23 and corrupt-settings recovery 10/10 passed. Accelerated room/boss damage is QA setup, not a no-cheats completion claim.
+- Final macOS `Builds/macOS/CubeRift-Routes.app`: strict build succeeded, 114 MB, 0 errors and 0 build warnings. `QA/routes-release-smoke`: 19/19 steps, 0 errors; F9 shows/hides the counter on title and in gameplay.
+
+## Verified in v0.11.0 — coordinated enemy squads
+
+- `Shield Support`: 90 HP, 12 damage and 3.6 m/s movement. It holds a 6–10 m position, channels for 0.75 s and grants a living ally within 8 m a 35-point shield for 4 s; cooldown is 9 s. Elites grant 45 shield. Death of the caster or target cancels the channel without granting the shield.
+- `Flanker`: 80 HP, 16 damage and 6.8 m/s movement. A 0.55 s telegraph precedes a validated NavMeshAgent dash at 13 m/s, followed by a 4.5 s dash cooldown and 0.8 s recovery. There is no teleportation or movement through invalid paths.
+- A room-local `EnemySpecialCoordinator` permits one special action at a time, adds a 0.35 s gap and releases ownership on completion, cancellation or death. Room transitions destroy the old coordinator rather than retaining static state.
+- Support can enter suitable encounters from depth 2 and Flanker from depth 3, at most one of each per squad. Final-room Rift Warden spawning is unchanged. Base rewards are 40 XP for Support and 35 XP for Flanker, doubled for elites. The target HUD includes remaining shield.
+- The upgrade draft now hides the combat HUD, removing the XP/title overlap while preserving the three-card draft and keyboard/click selection.
+- `QA/squad-final`: 31/31 steps, 0 errors, 169.9 average FPS. Flanker dealt 16 damage; Support granted 35 shield; two hits absorbed 25 + 10 shield before further HP damage. Coordinator counters finished at started=2, released=2, rejected=2. All nine frames were reviewed and 0 magenta-like image flags were found.
+- `QA/support-cancel-final`: 16/16 steps, 0 errors, 153.0 average FPS. Target death produced `SUPPORT SHIELD CANCEL`, released the coordinator and granted no shield. Upgrade HUD audits at 1280×720 report 0 problems. Earlier lifecycle and cleanup scenarios also confirmed 4 s shield expiry, dash cancellation on death and coordinator reset in the next room.
+- `QA/secondary-squad-final`: 100/100 steps, 0 errors, 203.0 average FPS. `QA/regression-squad-final`: 81/81 steps at 1600×900, 0 errors, 190.7 average FPS, with 0 HUD problems at both 1600×900 and 1280×720. `QA/boss-squad-final`: 58/58 steps, 0 errors, 205.3 average FPS, including Fan, Ring, reward, portal and next-location checks.
+- Final macOS `Builds/macOS/CubeRift-Squad.app`: strict build succeeded, 114 MB, 0 errors. The audio pool remains 27 clips; no new WAV files or manual-listening claim are added in this iteration.
+
+## Verified in v0.10.0 — secondary abilities
+
+- Warrior E `Shield Charge`: 7 s cooldown, 0.12 s windup, up to 4.25 m over 0.30 s, 1.6× attack damage once per enemy along the collision-resolved path.
+- Archer E `Arrow Rain`: 8 s cooldown, 0.65 s telegraph, twelve visual arrows and one 2.1× damage application in a 2.75 m area.
+- Mage E `Rift Chain`: 7 s cooldown, up to four unique targets, 5.5 m jump radius, 1.35× initial damage and 0.85 damage retention per jump.
+- Shared `HeroSecondaryAbility` lifecycle, mutually exclusive combat actions, class/room resets, HUD cooldown rows and three original PCM WAV cues. Total project audio is 27 clips.
+- Enemy colliders now use a dedicated layer excluded only from camera deocclusion. Combat queries still hit them; walls still pull the camera forward. Lock-on pitch is 26° for better close-range area/effect readability.
+- `QA/secondary-final`: 100/100 steps, 0 errors, 203.1 average FPS. Real hits: Warrior 40 damage, Archer 37.8, Mage 45.9 then 39.0. Warrior traveled 2.33 m before contact; a repeated E during cooldown kept `secondary_uses=1`. Q+E and Mage E without Q were exercised with real Input System input.
+- `QA/regression-secondary-final`: 81/81 steps at 1600×900, 0 errors, 207.5 average FPS. Current and 1280×720 HUD audits report 0 problems. Title, all classes, pause, upgrades, elite and combat frames were visually reviewed.
+- `QA/boss-secondary-final`: 58/58 steps, 0 errors, 205.3 average FPS. Fan, Ring, reward, upgrade, portal and next-dimension frames were visually reviewed.
+- Final macOS `Builds/macOS/CubeRift-Abilities.app`: strict build succeeded, 114 MB, 0 errors. Audio files and play events are verified; no manual listening claim. Accelerated boss damage remains phase setup, not a no-cheats combat-clear claim.
+
+## Verified in v0.9.0 — Rift Warden
+
+- Final rooms spawn a unique three-phase Rift Warden with scaled HP/damage, Cleave, Slam, Aimed Shot, Fan and Ring attacks, 0.60–1.00 s telegraphs and at least 0.55 s recovery.
+- Original crown/horns/pauldrons/crystal/greatblade silhouette, dimension palettes, independent boss HUD, boss music and five new boss audio clips. Total project audio is 24 WAV clips.
+- Boss death grants 300 base XP plus depth scaling and 25% maximum-HP healing, then preserves ordinary room rewards and upgrade gating before portal entry.
+- Fixed stale `DemonBrain`/`OrcBrain` Health subscriptions on destroyed components; the original death-callback failure was reproduced, diagnosed and rerun successfully.
+- `QA/boss-preview-round3`: 58/58 steps, 0 errors, 203.4 average FPS, all three phases, real hero projectile damage, boss damage to player, Fan/Ring frames, reward, upgrades, portal and next dimension.
+- `QA/boss-warrior-combat-round3`: real Input System movement, LMB sword hit, RMB Whirlwind hit, Space dodge, Slam and Cleave damage; 0 errors. The reported stationary contact is the expected boss capsule during melee, confirmed by a near audit; decorative shards intentionally have no colliders.
+- `QA/boss-natural-route-1600`: 60/60 steps, 0 errors, ordinary rooms 1–4 without `-bossStart`, natural 725 HP boss, reward and next location; HUD and upgrade audits at 1600×900 report 0 problems.
+- `QA/regression-boss-preview`: 81/81 steps, 0 errors, 206.9 average FPS. Title, all classes, pause, upgrades, elite, room transition and combat sheets were visually reviewed.
+- Final macOS `Builds/macOS/CubeRift-Boss.app`: strict build succeeded, 113 MB, 0 errors. `QA/final-regression` passed 81/81 steps at 196.4 average FPS and `QA/final-boss` passed 58/58 at 203.8 average FPS, both with 0 logged errors; final sheets and cited boss/reward/transition frames were visually reviewed.
+- Audio files and play events are verified; no manual listening claim. Accelerated boss damage is phase setup, not a no-cheats combat-clear claim.
 
 ## Verified in v0.8.0
 
@@ -101,15 +148,17 @@
 
 ## Known limitations
 
-- Rooms are seeded combat arenas linked sequentially, not a branching procedural dungeon graph.
-- Persistent class ranks are implemented, but there is no loot or broader unlock tree yet.
-- Only one active ability per class is implemented; additional ability slots, bosses, audio and final external asset packs are not implemented.
+- Rooms are seeded combat arenas with a route choice between sequential rooms, not a branching procedural dungeon map.
+- Persistent class ranks, meta progression and settings are implemented. Five run-based boss relics exist, but broader loot drops, an unlock tree and saving/resuming the active run are not implemented yet.
+- Two active abilities per class are implemented. Alternate pre-run ability variants are not implemented. Full input rebinding and full gamepad navigation are still pending.
+- Camera-shake preference is saved, but there are currently no gameplay camera-shake sources. Audio files and play events are verified; human listening and balance review remain pending.
 - The 240 FPS setting is a cap, not a hardware-independent performance guarantee.
 - Two unused template packages remain (`collab-proxy`, `multiplayer.center`); they do not block the build.
 - Enemy windup/recovery intentionally appears stationary in telemetry; this is not a navigation stall.
 
 ## Next
 
-1. Boss encounters and a connected procedural room graph.
-2. More enemy archetypes and coordinated squad behaviours.
-3. Additional active ability slots, loot and audio.
+1. Interactive arena hazards, destructible props and safe islands.
+2. Alternate secondary-ability choices before a run and optional hit-stop/camera-feedback accessibility settings.
+3. Broader instant loot, a room map/challenge route and saving the active run with relics.
+4. Full remapping/gamepad navigation, effect-quality options and manual listening/balance review.

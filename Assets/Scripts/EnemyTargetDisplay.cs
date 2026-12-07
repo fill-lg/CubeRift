@@ -13,6 +13,17 @@ namespace CubeRift
         [SerializeField] private TMP_Text healthText;
         [SerializeField] private TMP_Text nameText;
         private Camera mainCamera;
+        private EnemyUnit unit;
+        private int lastCurrentHealth = -1;
+        private int lastMaximumHealth = -1;
+        private int lastShield = -1;
+        private string displayedName;
+
+        private void Awake()
+        {
+            unit = health.GetComponent<EnemyUnit>();
+            mainCamera = Camera.main;
+        }
 
         private void LateUpdate()
         {
@@ -24,9 +35,21 @@ namespace CubeRift
 
             float ratio = Mathf.Clamp01(health.Current / health.Maximum);
             healthFill.fillAmount = ratio;
-            healthText.text = $"{Mathf.CeilToInt(health.Current)} / {Mathf.CeilToInt(health.Maximum)}";
-            EnemyUnit unit = health.GetComponent<EnemyUnit>();
-            if (nameText != null && unit != null) nameText.text = unit.DisplayName;
+            int currentHealth = Mathf.CeilToInt(health.Current);
+            int maximumHealth = Mathf.CeilToInt(health.Maximum);
+            int currentShield = Mathf.CeilToInt(health.CurrentShield);
+            if (currentHealth != lastCurrentHealth || maximumHealth != lastMaximumHealth || currentShield != lastShield)
+            {
+                lastCurrentHealth = currentHealth;
+                lastMaximumHealth = maximumHealth;
+                lastShield = currentShield;
+                healthText.text = currentShield > 0 ? $"{currentHealth} / {maximumHealth}  +{currentShield} SHIELD" : $"{currentHealth} / {maximumHealth}";
+            }
+            if (nameText != null && unit != null && displayedName != unit.DisplayName)
+            {
+                displayedName = unit.DisplayName;
+                nameText.text = displayedName;
+            }
             if (mainCamera == null) mainCamera = Camera.main;
             if (mainCamera != null) displayRoot.transform.rotation = mainCamera.transform.rotation;
         }

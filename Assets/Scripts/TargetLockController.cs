@@ -1,5 +1,4 @@
 using System.Collections.Generic;
-using System.Linq;
 using UnityEngine;
 using UnityEngine.InputSystem;
 
@@ -35,6 +34,12 @@ namespace CubeRift
             toggleAction.Disable();
         }
 
+        private void OnDestroy()
+        {
+            cycleAction.Dispose();
+            toggleAction.Dispose();
+        }
+
         private void Start() => RefreshEnemies();
 
         private void Update()
@@ -52,7 +57,7 @@ namespace CubeRift
             visited.Clear();
             enemies.Clear();
             Health playerHealth = GetComponent<Health>();
-            foreach (Health candidate in FindObjectsByType<Health>(FindObjectsSortMode.None))
+            foreach (Health candidate in FindObjectsByType<Health>(FindObjectsInactive.Exclude))
             {
                 if (candidate != playerHealth && candidate.GetComponent<EnemyUnit>() != null)
                     enemies.Add(candidate);
@@ -71,9 +76,17 @@ namespace CubeRift
 
         private Health NearestAvailable()
         {
-            return enemies.Where(IsEligible)
-                .OrderBy(target => (target.transform.position - transform.position).sqrMagnitude)
-                .FirstOrDefault();
+            Health nearest = null;
+            float nearestDistance = float.MaxValue;
+            foreach (Health target in enemies)
+            {
+                if (!IsEligible(target)) continue;
+                float distance = (target.transform.position - transform.position).sqrMagnitude;
+                if (distance >= nearestDistance) continue;
+                nearest = target;
+                nearestDistance = distance;
+            }
+            return nearest;
         }
 
         private void ToggleNearest()
@@ -89,16 +102,23 @@ namespace CubeRift
 
         private void CycleTarget()
         {
-            List<Health> unvisited = enemies.Where(target => IsEligible(target) && !visited.Contains(target))
-                .OrderBy(target => (target.transform.position - transform.position).sqrMagnitude)
-                .ToList();
-            if (unvisited.Count == 0)
+            Health nearest = null;
+            float nearestDistance = float.MaxValue;
+            foreach (Health target in enemies)
+            {
+                if (!IsEligible(target) || visited.Contains(target)) continue;
+                float distance = (target.transform.position - transform.position).sqrMagnitude;
+                if (distance >= nearestDistance) continue;
+                nearest = target;
+                nearestDistance = distance;
+            }
+            if (nearest == null)
             {
                 visited.Clear();
                 ClearTarget();
                 return;
             }
-            Select(unvisited[0]);
+            Select(nearest);
         }
 
         private void Select(Health target)
@@ -115,7 +135,12 @@ namespace CubeRift
             Current = null;
         }
 
-        public string QaTel() =>
-            $"target={(Current == null ? "None" : Current.name)} available={enemies.Count(IsEligible)}";
+        public string QaTel()
+        {
+            int available = 0;
+            foreach (Health enemy in enemies)
+                if (IsEligible(enemy)) available++;
+            return $"target={(Current == null ? "None" : Current.name)} available={available}";
+        }
     }
 }

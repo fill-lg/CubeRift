@@ -1,0 +1,100 @@
+wait 1
+riftmetareset
+key Digit1
+click @START
+wait 1
+riftgrant Vitality
+riftgrant Vitality
+riftgrant Vitality
+riftgrant Vitality
+riftgrant Vitality
+riftgrant Vitality
+riftgrant Vitality
+riftgrant Vitality
+hold W 1.45
+key Q
+wait 0.2
+tel
+key E
+waitlog SECONDARY HIT: class=Warrior name=SHIELD CHARGE 3
+wait 0.12
+shot warrior_charge
+wait 0.3
+shot warrior_charge_after
+tel
+key E
+wait 0.2
+tel
+audit hud 1280x720
+key Escape
+wait 0.2
+click @MENU
+wait 1
+key Digit2
+click @START
+wait 1
+riftgrant Vitality
+riftgrant Vitality
+riftgrant Vitality
+riftgrant Vitality
+riftgrant Vitality
+riftgrant Vitality
+riftgrant Vitality
+riftgrant Vitality
+key Q
+wait 0.2
+key E
+wait 0.35
+shot archer_rain_telegraph
+waitlog ARROW RAIN IMPACT 3
+shot archer_rain_impact
+tel
+audit hud 1280x720
+key Escape
+wait 0.2
+click @MENU
+wait 1
+key Digit3
+click @START
+wait 1
+riftgrant Vitality
+riftgrant Vitality
+riftgrant Vitality
+riftgrant Vitality
+riftgrant Vitality
+riftgrant Vitality
+riftgrant Vitality
+riftgrant Vitality
+key Q
+wait 1.8
+tel
+key E
+wait 0.18
+shot mage_chain_first
+wait 0.5
+shot mage_chain_after
+tel
+audit hud 1280x720
+key Escape
+wait 0.2
+click @MENU
+wait 1
+key Digit3
+click @START
+wait 1
+riftgrant Vitality
+riftgrant Vitality
+riftgrant Vitality
+riftgrant Vitality
+riftgrant Vitality
+riftgrant Vitality
+riftgrant Vitality
+riftgrant Vitality
+key E
+wait 0.04
+shot mage_chain_nolock
+wait 0.5
+shot mage_chain_nolock_after
+tel
+audit hud 1280x720
+quit

@@ -1,0 +1,87 @@
+wait 1
+riftmetareset
+shot title
+audit hud 1280x720
+key Digit2
+wait 0.3
+shot archer_class
+key Digit3
+wait 0.3
+shot mage_class
+key Digit1
+click @START
+wait 1
+shot warrior_start
+tel
+audit colliders 30
+hold W 0.65
+key Q
+wait 0.2
+tel
+click 0.5 0.5
+wait 0.4
+rclick 0.5 0.5
+wait 0.8
+hold Space 0.3
+key Escape
+wait 0.3
+shot pause
+audit hud 1280x720
+key Enter
+wait 0.2
+riftclear
+wait 1.3
+shot upgrade
+audit hud 1280x720
+key Digit1
+wait 0.3
+shot route_choice
+audit hud 1280x720
+key Digit1
+wait 0.3
+shot exit_open
+tel
+riftenter
+wait 1.5
+shot next_room
+tel
+audit colliders 30
+riftelite Orc
+wait 0.3
+shot elite
+riftgrant Vitality
+tel
+riftclear
+wait 1.3
+key Digit1
+wait 0.3
+key Digit1
+wait 1
+key Escape
+wait 0.2
+click @MENU
+wait 1
+key Digit3
+click @START
+wait 0.8
+click 0.5 0.5
+wait 0.9
+rclick 0.5 0.5
+wait 1
+shot mage_combat
+tel
+key Escape
+wait 0.2
+click @MENU
+wait 1
+key Digit2
+click @START
+wait 0.8
+click 0.5 0.5
+wait 0.9
+rclick 0.5 0.5
+wait 1
+shot archer_combat
+tel
+audit hud 1280x720
+quit

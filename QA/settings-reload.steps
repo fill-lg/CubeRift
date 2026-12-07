@@ -1,0 +1,10 @@
+wait 1
+shot title_ru_reloaded
+audit hud 1280x720,1600x900
+tel
+click @SETTINGS
+wait 0.3
+shot settings_ru_reloaded
+audit hud 1280x720,1600x900
+tel
+quit

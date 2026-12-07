@@ -1,0 +1,10 @@
+Asset: Rock064 — Mossy stacked stone
+Source: https://ambientcg.com/view?id=Rock064
+Download: https://ambientcg.com/get?file=Rock064_1K-JPG.zip
+Licence: Creative Commons CC0 1.0 Universal (ambientCG)
+Licence details: https://docs.ambientcg.com/license/
+Taken: 1K Color, NormalGL, Roughness and AmbientOcclusion maps.
+Derived: Rock064_StylizedColor.jpg is a neutral tint-friendly colour map generated locally from the sourced Color map.
+Fetched by: SourceAssets/fetch_surfaces.py
+Previewed with: SourceAssets/fetch_surface_previews.py
+Derived by: SourceAssets/stylize_surfaces.py

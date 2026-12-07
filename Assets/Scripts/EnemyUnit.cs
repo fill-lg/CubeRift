@@ -7,7 +7,9 @@ namespace CubeRift
         OrcGuard,
         OrcBrute,
         DemonCaster,
-        DemonBrute
+        DemonBrute,
+        ShieldSupport,
+        Flanker
     }
 
     [DisallowMultipleComponent]
@@ -19,6 +21,8 @@ namespace CubeRift
         private Transform eliteRing;
         private Transform eliteCrown;
         private float crownHeight;
+
+        public const int CollisionLayer = 8;
 
         public EnemyArchetype Archetype => archetype;
         public string DisplayName => displayName;
@@ -41,6 +45,8 @@ namespace CubeRift
             if (health != null) health.ConfigureMaximum(Mathf.Round(health.Maximum * 1.6f));
             GetComponent<OrcBrain>()?.ApplyEliteModifiers();
             GetComponent<DemonBrain>()?.ApplyEliteModifiers();
+            GetComponent<ShieldSupportBrain>()?.ApplyEliteModifiers();
+            GetComponent<FlankerBrain>()?.ApplyEliteModifiers();
             BuildEliteVisual();
             return true;
         }
@@ -51,18 +57,14 @@ namespace CubeRift
             if (visual == null) return;
             visual.localScale *= 1.08f;
 
-            Renderer sourceRenderer = visual.GetComponentInChildren<Renderer>(true);
-            if (sourceRenderer != null && sourceRenderer.sharedMaterial != null)
-                EliteMaterial = new Material(sourceRenderer.sharedMaterial);
-            else
-                EliteMaterial = new Material(Shader.Find("Universal Render Pipeline/Lit"));
+            Material eliteSource = Resources.Load<Material>("EliteGold");
+            if (eliteSource == null)
+            {
+                Debug.LogError("ELITE VISUAL: missing Assets/Resources/EliteGold.mat; run EnvironmentArtSetup.Apply", this);
+                return;
+            }
+            EliteMaterial = new Material(eliteSource);
             EliteMaterial.name = "EliteGold_Runtime";
-            Color gold = new Color(1f, 0.63f, 0.12f, 1f);
-            EliteMaterial.SetColor("_BaseColor", gold);
-            EliteMaterial.SetFloat("_Metallic", 0.72f);
-            EliteMaterial.SetFloat("_Smoothness", 0.58f);
-            EliteMaterial.EnableKeyword("_EMISSION");
-            EliteMaterial.SetColor("_EmissionColor", gold * 1.65f);
 
             eliteRing = new GameObject("EliteRuneRing").transform;
             eliteRing.SetParent(visual, false);
@@ -99,6 +101,13 @@ namespace CubeRift
             cube.AddComponent<MeshFilter>().sharedMesh = VoxelGeometry.Cube;
             cube.AddComponent<MeshRenderer>().sharedMaterial = material;
             return cube;
+        }
+
+        private void Awake()
+        {
+            // Combat queries use all layers; only camera occlusion treats enemies as transparent.
+            Collider[] colliders = GetComponentsInChildren<Collider>(true);
+            for (int i = 0; i < colliders.Length; i++) colliders[i].gameObject.layer = CollisionLayer;
         }
 
         private void Update()

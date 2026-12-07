@@ -1,0 +1,16 @@
+wait 1
+riftmetareset
+click @START
+wait 0.4
+riftsquad
+waitlog SUPPORT SHIELD: begin 5
+tel
+riftclear
+wait 1.3
+tel
+shot upgrade_without_hud
+audit hud 1280x720
+key Digit1
+wait 0.3
+audit hud 1280x720
+quit

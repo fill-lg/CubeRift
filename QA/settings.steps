@@ -1,0 +1,26 @@
+wait 1
+tel
+click @SETTINGS
+wait 0.3
+shot settings_en
+audit hud 1280x720,1600x900
+tel
+click @LanguageButton
+wait 0.3
+shot settings_ru
+audit hud 1280x720,1600x900
+click 700 150
+click 720 237
+click 790 282
+click @FullscreenToggle
+click @ReducedFlashesToggle
+wait 0.3
+tel
+shot settings_ru_changed
+audit hud 1280x720,1600x900
+click @BackButton
+wait 0.3
+shot title_ru
+audit hud 1280x720,1600x900
+tel
+quit

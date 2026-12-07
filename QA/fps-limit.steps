@@ -1,0 +1,47 @@
+wait 1
+tel
+click @SETTINGS
+wait 0.3
+shot fps_settings_default
+click @FpsLimitButton
+wait 0.15
+tel
+click @FpsLimitButton
+wait 0.15
+tel
+click @FpsLimitButton
+wait 0.15
+tel
+click @FpsLimitButton
+wait 0.15
+tel
+click @FpsLimitButton
+wait 0.15
+tel
+click @FpsLimitButton
+wait 0.15
+tel
+shot fps_settings_all_values
+audit hud 1280x720,1600x900
+click @LanguageButton
+wait 0.3
+shot fps_settings_ru
+audit hud 1280x720,1600x900
+click @FpsLimitButton
+wait 0.1
+click @FpsLimitButton
+wait 0.1
+click @FpsLimitButton
+wait 0.1
+click @FpsLimitButton
+wait 0.1
+click @FpsLimitButton
+wait 0.2
+tel
+shot fps_settings_saved_144
+click @BackButton
+wait 0.3
+click @START
+wait 1
+tel
+quit

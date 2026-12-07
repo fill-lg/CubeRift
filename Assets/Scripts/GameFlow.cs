@@ -1,6 +1,6 @@
+using System;
 using System.Collections;
 using System.Collections.Generic;
-using System.Linq;
 using Unity.Cinemachine;
 using UnityEngine;
 using UnityEngine.InputSystem;
@@ -8,7 +8,7 @@ using UnityEngine.SceneManagement;
 
 namespace CubeRift
 {
-    public enum GameState { Title, Playing, Paused, Upgrade, RiftOpen, Transitioning, Victory, Defeat }
+    public enum GameState { Title, Playing, Paused, Upgrade, RelicDraft, RouteChoice, RiftOpen, Transitioning, Victory, Defeat }
 
     public sealed class GameFlow : MonoBehaviour
     {
@@ -23,6 +23,9 @@ namespace CubeRift
         [SerializeField] private CinemachineCamera gameplayCamera;
 
         private readonly List<Health> enemies = new List<Health>();
+        private WarriorController warrior;
+        private RiftRunController run;
+        private ThirdPersonCameraRig cameraRig;
         private RoomExitController roomExit;
         private GameState stateBeforePause = GameState.Playing;
         private bool opening;
@@ -30,8 +33,25 @@ namespace CubeRift
         public GameState State { get; private set; } = GameState.Title;
         public float RunTime { get; private set; }
         public Health PlayerHealth => playerHealth;
-        public Health OrcHealth => enemies.FirstOrDefault(enemy => enemy != null && !enemy.IsDead) ?? orcHealth;
-        public int EnemiesRemaining => enemies.Count(enemy => enemy != null && !enemy.IsDead);
+        public Health OrcHealth
+        {
+            get
+            {
+                foreach (Health enemy in enemies)
+                    if (enemy != null && !enemy.IsDead) return enemy;
+                return orcHealth;
+            }
+        }
+        public int EnemiesRemaining
+        {
+            get
+            {
+                int remaining = 0;
+                foreach (Health enemy in enemies)
+                    if (enemy != null && !enemy.IsDead) remaining++;
+                return remaining;
+            }
+        }
         public bool IsControllable => State == GameState.Playing || State == GameState.RiftOpen;
         public int RoomDepth { get; private set; } = 1;
         public int LocationDepth { get; private set; } = 1;
@@ -39,13 +59,20 @@ namespace CubeRift
         public int RoomsInLocation { get; private set; } = 4;
         public bool IsFinalRoom => RoomInLocation >= RoomsInLocation;
         public string DimensionName { get; private set; } = "OVERWORLD";
-        public HeroProgression Progression => playerHealth.GetComponent<WarriorController>().Progression;
+        public HeroProgression Progression => warrior.Progression;
+        public RoomRouteOption[] CurrentRouteDraft { get; private set; }
+        public RoomRouteType CurrentRoute => run != null ? run.CurrentRoute : RoomRouteType.Battle;
+        public bool SanctuaryAvailable => run != null && run.SanctuaryAvailable;
+
+        public event Action<GameState> StateChanged;
+        public event Action<Health> EnemyDied;
 
         private void Awake()
         {
-            QualitySettings.vSyncCount = 0;
-            Application.targetFrameRate = 240;
             Instance = this;
+            warrior = playerHealth.GetComponent<WarriorController>();
+            run = FindAnyObjectByType<RiftRunController>();
+            cameraRig = gameplayCamera.GetComponent<ThirdPersonCameraRig>();
             playerHealth.Died += OnPlayerDied;
         }
 
@@ -68,7 +95,8 @@ namespace CubeRift
 
             if (keyboard.escapeKey.wasPressedThisFrame)
             {
-                if (IsControllable)
+                if (hud != null && hud.CloseSettingsOverlay()) { }
+                else if (IsControllable)
                 {
                     stateBeforePause = State;
                     SetState(GameState.Paused);
@@ -92,7 +120,8 @@ namespace CubeRift
             foreach (Health enemy in enemies)
                 if (enemy != null) enemy.Died -= OnEnemyDied;
             enemies.Clear();
-            enemies.AddRange(nextEnemies.Where(enemy => enemy != null));
+            foreach (Health enemy in nextEnemies)
+                if (enemy != null && enemy.GetComponent<EnemyUnit>() != null) enemies.Add(enemy);
             foreach (Health enemy in enemies) enemy.Died += OnEnemyDied;
             portal = nextPortal;
             roomExit = nextExit;
@@ -115,9 +144,10 @@ namespace CubeRift
         {
             if (State != GameState.Title) return;
             RunTime = 0f;
+            Progression.Relics.ResetRun();
             playerHealth.transform.rotation = Quaternion.Euler(0f, 180f, 0f);
             SetState(GameState.Playing);
-            HeroClass heroClass = playerHealth.GetComponent<WarriorController>().Class;
+            HeroClass heroClass = warrior.Class;
             Debug.Log($"LEVEL START: class={heroClass} depth={RoomDepth} dimension={DimensionName} location={LocationDepth} room={RoomInLocation}/{RoomsInLocation} enemies={EnemiesRemaining}");
         }
 
@@ -156,19 +186,32 @@ namespace CubeRift
 
         private void OnEnemyDied(Health enemy)
         {
+            BossBrain boss = enemy.GetComponent<BossBrain>();
+            if (boss != null && run != null) run.RechargeSanctuaryAfterBoss();
             if (State != GameState.Playing) return;
+            EnemyDied?.Invoke(enemy);
             int experience = 30;
+            if (boss != null)
+            {
+                experience = 300 + (RoomDepth - 1) * 25;
+                float recovery = playerHealth.Maximum * 0.25f;
+                playerHealth.Heal(recovery);
+                Debug.Log($"BOSS REWARD: xp={experience} heal={recovery:0} player_hp={playerHealth.Current:0}");
+            }
             EnemyUnit unit = enemy.GetComponent<EnemyUnit>();
-            if (unit != null)
+            if (boss == null && unit != null)
             {
                 switch (unit.Archetype)
                 {
                     case EnemyArchetype.OrcBrute: experience = 45; break;
                     case EnemyArchetype.DemonCaster: experience = 35; break;
                     case EnemyArchetype.DemonBrute: experience = 50; break;
+                    case EnemyArchetype.ShieldSupport: experience = 40; break;
+                    case EnemyArchetype.Flanker: experience = 35; break;
                 }
                 if (unit.IsElite) experience *= 2;
             }
+            experience = ScaleRoomReward(experience);
             Progression.AddExperience(experience);
             Progression.RecordKill(experience);
             float killHealing = Progression.KillHealing;
@@ -181,6 +224,12 @@ namespace CubeRift
             if (EnemiesRemaining == 0 && !opening) StartCoroutine(OpenRift());
         }
 
+        private int ScaleRoomReward(int baseReward)
+        {
+            float multiplier = run != null ? run.CurrentRouteReward : 1f;
+            return Mathf.Max(1, Mathf.RoundToInt(baseReward * multiplier));
+        }
+
         private IEnumerator OpenRift()
         {
             opening = true;
@@ -190,7 +239,7 @@ namespace CubeRift
                 opening = false;
                 yield break;
             }
-            int roomBonus = 20 + (RoomDepth - 1) * 5;
+            int roomBonus = ScaleRoomReward(20 + (RoomDepth - 1) * 5);
             Progression.AddExperience(roomBonus);
             Progression.RecordRoomClear(roomBonus);
             Debug.Log($"ROOM REWARD: depth={RoomDepth} xp={roomBonus}");
@@ -200,7 +249,7 @@ namespace CubeRift
                 SetState(GameState.Upgrade);
                 yield break;
             }
-            CompleteRoomClear();
+            ContinueAfterUpgrades();
         }
 
         public void ChooseUpgrade(int index)
@@ -211,12 +260,56 @@ namespace CubeRift
                 Progression.PrepareDraft();
                 SetState(GameState.Upgrade);
             }
-            else CompleteRoomClear();
+            else ContinueAfterUpgrades();
+        }
+
+        private void ContinueAfterUpgrades()
+        {
+            if (IsFinalRoom)
+            {
+                if (Progression.Relics.PrepareDraft(RoomDepth))
+                {
+                    SetState(GameState.RelicDraft);
+                    return;
+                }
+                CompleteRoomClear();
+                return;
+            }
+            CurrentRouteDraft = RoomRouteOption.Draft(SanctuaryAvailable);
+            SetState(GameState.RouteChoice);
+            Debug.Log($"ROUTE DRAFT: current={CurrentRoute} next_depth={RoomDepth + 1} options=Battle|Elite|Recovery sanctuary_available={(SanctuaryAvailable ? 1 : 0)}");
+        }
+
+        public void ChooseRelic(int index)
+        {
+            if (State != GameState.RelicDraft || Progression.Relics.Choose(index) == null) return;
+            ContinueAfterUpgrades();
+        }
+
+        public void ChooseRoute(int index)
+        {
+            if (State != GameState.RouteChoice || CurrentRouteDraft == null || index < 0 || index >= CurrentRouteDraft.Length || run == null) return;
+            RoomRouteOption selected = CurrentRouteDraft[index];
+            if (selected == null) return;
+            if (selected.Type == RoomRouteType.Recovery && !selected.IsAvailable)
+            {
+                Debug.Log($"SANCTUARY rejected location={LocationDepth} depth={RoomDepth} reason=card_unavailable");
+                return;
+            }
+            if (!run.SelectRoute(selected.Type)) return;
+            if (selected.Type == RoomRouteType.Recovery)
+            {
+                float healing = playerHealth.Maximum * 0.3f;
+                playerHealth.Heal(healing);
+                Debug.Log($"ROUTE RECOVERY: heal={healing:0.0} player_hp={playerHealth.Current:0.0}/{playerHealth.Maximum:0}");
+            }
+            CurrentRouteDraft = null;
+            CompleteRoomClear();
         }
 
         private void CompleteRoomClear()
         {
-            gameplayCamera.GetComponent<ThirdPersonCameraRig>()?.ResetView();
+            cameraRig?.ResetView();
             if (IsFinalRoom && portal != null)
             {
                 portal.Activate();
@@ -233,17 +326,19 @@ namespace CubeRift
         private void SetState(GameState next)
         {
             State = next;
-            bool frozen = next == GameState.Title || next == GameState.Paused || next == GameState.Upgrade || next == GameState.Victory || next == GameState.Defeat;
+            bool frozen = next == GameState.Title || next == GameState.Paused || next == GameState.Upgrade || next == GameState.RelicDraft || next == GameState.RouteChoice || next == GameState.Victory || next == GameState.Defeat;
             Time.timeScale = frozen ? 0f : 1f;
             Cursor.visible = frozen;
             Cursor.lockState = frozen ? CursorLockMode.None : CursorLockMode.Locked;
             titleCamera.Priority = next == GameState.Title ? 30 : 0;
             gameplayCamera.Priority = next == GameState.Title ? 0 : 20;
             if (hud != null) hud.RefreshState(next);
+            StateChanged?.Invoke(next);
         }
 
         private void OnDestroy()
         {
+            if (playerHealth != null) playerHealth.Died -= OnPlayerDied;
             if (Instance == this) Instance = null;
             Time.timeScale = 1f;
             Cursor.visible = true;

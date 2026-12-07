@@ -8,16 +8,36 @@ A third-person voxel action-roguelike prototype. The player selects Warrior, Arc
 
 References are stored outside `Assets/` and are not shipped.
 
-- `Reference/Target/portal-knights-01.jpg`: daylight voxel adventure, chunky silhouettes, cool stone ruins, teal-green foliage and warm props.
-- `Reference/Target/trove-03.jpg`: saturated biome colours, block-built terrain, oversized weapons and bright combat effects.
-- `Reference/Target/risk-of-rain-2-01.jpg`: third-person camera, central combat focus, enemy scale and readable attacks.
-- `Reference/UI/_sheet.jpg`: menu organisation and visible gameplay backdrop, not a HUD layout to copy.
+- `Reference/Target/minecraft-dungeons-02.jpg`: voxel materials remain visible on every architectural piece; stepped silhouettes, dense modular trim and a dark void separate the playable island from the distance.
+- `Reference/Target/hades-01.jpg`: combat readability comes from a restrained floor, large value-separated actors, a few bright landmarks and short effects rather than uniform bloom.
+- `Reference/Target/death-s-door-01.jpg` and `tunic-03.jpg`: near-edge decoration and varied silhouettes make compact arenas feel authored.
+- Earlier `portal-knights`, `trove` and `risk-of-rain-2` frames remain useful for third-person scale and voxel shape language.
+- UI capture: `fetch_ui_refs.py` was attempted, but interfaceingame.com was unreachable; Game UI Database also rejected automated access. The full-size Hades gameplay HUD above is the verified UI reference. Upgrade cards use its clear icon/name/level hierarchy without copying artwork.
+
+## Visual sprint: what the player's camera needs
+
+| Layer | Concrete content for CubeRift | Search / decision |
+| --- | --- | --- |
+| Sky / far | Cool mist and sparse floating ruins in Overworld; hot red haze in Nether; near-black violet void in End. Distant islands need silhouettes and occasional crystals, not extra visual noise. | Existing seeded distant islands and fog retained; tuned per dimension, no HDRI required for the stylized indoor/void setting. |
+| Large forms | Individually readable stone floor tiles, substantial walls, stepped column bases/caps and an unmistakable exit arch. | Existing procedural modular kit; compare Minecraft Dungeons 02. Add UVs and stone/grass surface response rather than replacing the voxel construction. |
+| Near detail | Moss clumps, small flowers, chipped rubble and inset floor runes in Overworld; basalt clusters and lava seams in Nether; asymmetrical floating crystals in End. | Existing seeded plants/rubble/basalt/shards retained and redistributed away from combat focus. Search ambientCG `Rock`, `Ground`, `moss`, `basalt` for surface cues. |
+| Surfaces | Muted, tileable stone with shallow normal detail; softer organic floor in Overworld; dark rough rock in Nether; pale worn mineral in End. Textures must not erase the per-tile colour rhythm. | Candidates: ambientCG Rock064, Rock063, Rock058 and Ground111/110/109, CC0, 1K. Preview before downloading archives; sRGB colour, linear normal/data maps. |
+| Actors | Existing Warrior/Archer/Mage, orc and demon rigs, with clearer team/value separation and no realistic texture pasted onto stylized skin/armour. | Project already owns original rigs and animation. Search shipped-game frames for proportions/readability; no external character replacement in this sprint. |
+| VFX / sound | Small cyan/amber/violet accents, readable attack trails, three musical identities and three ambient beds, concise combat cues. | Existing portal/trail/ability VFX retained; original seeded WAV synthesis by the audio workstream. Icons are original transparent Pillow drawings, not extracted game art. |
+
+### Visual constraints
+
+Keep the voxel silhouettes and seeded gameplay geometry. Texture scale follows a unit cube, so long walls do not become giant stretched rock photographs. Reserve emissive materials for runes, crystals, lava and attacks. Bloom must remain below the point where enemy silhouettes or HUD text disappear. First finish and inspect one Overworld room, then apply the same rules to Nether and End.
 
 ### Visual direction
 
 Overworld uses mossy green blockwork, amber inlays, cool stone and cyan crystals. Nether uses red rock, dark basalt and hot orange accents. End uses violet stone, pale tiles and cold crystals. Modular bevelled cubes retain the voxel style while catching highlights.
 
-Warrior uses indigo/steel armour, amber trim, a plume, cape and sword. Archer uses a green hood, leather armour, bow and quiver. Mage uses a violet robe, hood and crystal staff. Orcs use green skin, dark plate and rust-red weapons. Demon Caster uses violet skin, wings and a magical staff; Demon Brute uses red skin, heavy armour, horns and an oversized cleaver. The portal combines stone/metal rings, cyan-violet runes, particles and a spiral rift.
+Warrior uses indigo/steel armour, amber trim, a plume, cape and sword. Archer uses a green hood, leather armour, bow and quiver. Mage uses a violet robe, hood and crystal staff. Orcs use green skin, dark plate and rust-red weapons. Demon Caster uses violet skin, wings and a magical staff; Demon Brute uses red skin, heavy armour, horns and an oversized cleaver. Shield Support uses a cyan projector/antenna silhouette, while Flanker uses dark armour, coral blades and a scarf. The portal combines stone/metal rings, cyan-violet runes, particles and a spiral rift.
+
+### Squad visual comparison, v0.11
+
+`QA/squad-final/reference-comparison.jpg` compares reviewed squad frames with Hades, Minecraft Dungeons and Death's Door. The new cyan/coral roles and ground telegraphs remain readable and no magenta shader artefacts were found, but three gaps remain explicit: CubeRift arenas repeat floor/wall modules more visibly; near-edge authored props and material variation are sparser; lighting and combat VFX have less depth and hierarchy than the shipped-game references. These are follow-up visual/interactive-arena tasks, not a claim of reference-level production art.
 
 ## Pillars
 
@@ -45,8 +65,12 @@ All classes share camera-relative movement, acceleration 35 m/s², rotation 720�
 - Archer `Fan Volley`: RMB, 5 s cooldown, five real arrows in a 28-degree spread. Each arrow deals 14.4 base damage at 29.7 m/s and uses the hero's upgraded range and projectile speed. `Volley Mastery` adds two arrows and removes 0.4 s cooldown; a 7-degree step keeps every arrow count symmetric.
 - Mage `Rift Nova`: RMB, 7 s cooldown, 45.9 base damage in a 3.6 m radius at the focused target or a forward fallback point. Expanding Void also expands the nova. `Nova Mastery` multiplies ability damage by 1.25 and removes 0.6 s cooldown.
 - Abilities have a 0.2 s cast impact, use class animations and procedural rune-ring/shard effects, and cannot overlap a basic attack or dodge.
-- Ability cooldowns are independent of basic attack recovery and dodge. Damage upgrades modify ability damage; attack-speed upgrades do not shorten active cooldowns. `Rift Alacrity`, persistent rank perks and mastery reductions do affect them, with a final 2 s minimum.
-- HUD shows the class ability name, remaining cooldown and a separate fill bar.
+- Warrior E `Shield Charge`: 7 s cooldown, 0.12 s windup and a collision-resolved 4.25 m rush over 0.30 s. Each enemy along the path takes 1.6× attack damage once per cast; target-assisted facing reaches 7.5 m.
+- Archer E `Arrow Rain`: 8 s cooldown, a 0.65 s ground telegraph and twelve visual arrows. After the volley, enemies in the 2.75 m target area take 2.1× attack damage once.
+- Mage E `Rift Chain`: 7 s cooldown, up to four unique targets with 5.5 m jumps. The first hit deals 1.35× attack damage and each subsequent jump retains 85% of the previous hit's damage.
+- E abilities have independent cooldowns, cast lifecycles and class-specific effects/sounds. They are blocked by basic attacks, RMB abilities and dodge, reset safely on class changes and are cancelled during room transitions.
+- RMB ability cooldowns are independent of basic attack recovery and dodge. Damage upgrades modify ability damage; attack-speed upgrades do not shorten active cooldowns. `Rift Alacrity`, persistent rank perks and mastery reductions affect RMB cooldowns, with a final 2 s minimum.
+- HUD shows both ability names, remaining cooldowns and separate fill bars.
 
 ## Run progression
 
@@ -56,8 +80,15 @@ All classes share camera-relative movement, acceleration 35 m/s², rotation 720�
 - Each level grants one choice from three cards after clearing the current room. The first card is always the class special; the other two are sampled from shared upgrades without replacement within that draft.
 - Shared upgrades: +18% damage, +15 maximum HP plus 15 healing, +8% movement speed with shorter dodge cooldown, and 10% faster attack recovery. Additional cards provide `Rift Fury` (+12% basic and ability damage), `Rift Alacrity` (0.88× ability cooldown, 0.5 multiplier floor) and `Rift Siphon` (3 HP per kill).
 - Upgrades stack. Cooldown reduction is clamped to preserve playable attack, dodge and ability timing.
-- The upgrade state pauses gameplay. The gate or portal stays closed until every pending choice for that draft is resolved by click or keys 1/2/3.
+- The upgrade state pauses gameplay and hides the combat HUD. The gate or portal stays closed until every pending choice for that draft is resolved by click or keys 1/2/3.
 - Class run states are independent and reset for a new run. Permanent rank modifiers are applied separately.
+
+## Routes, boss relics and settings
+
+- After an ordinary room, the player chooses Battle, Elite Hunt or Sanctuary before entering the gate. Battle keeps standard encounter/reward rules. Elite Hunt adds two enemies, promotes the squad and multiplies room XP by 1.6; a final-room boss receives 25% more HP. Sanctuary immediately restores 30% maximum HP, then creates one weakened enemy or a boss with 15% less HP and multiplies room XP by 0.6.
+- Boss rewards offer three of five run relics. Bloodedge Cube adds 8% basic/RMB/E damage; Rift Amplifier adds 20% RMB damage; Warden Heart adds 12% base maximum HP and heals the gained amount; Windstep Prism adds 10% movement speed; Rift Reach adds 0.35 m RMB radius, or two Fan Volley arrows for Archer. At most two are active, and a third choice replaces the oldest acquired relic (FIFO). These are run-based effects, not persistent unlocks.
+- `GameSettings` persists RU/EN, music/SFX volume, camera sensitivity, fullscreen, reduced flashes and the camera-shake preference. Invalid settings JSON is backed up as `.bak` and reset to defaults. QA settings profiles remain isolated from the player's real profile. There are currently no gameplay camera-shake sources, so the shake toggle is a saved preference rather than a completed feedback mechanic.
+- Localisation covers title, pause, settings, results, upgrades, routes, relics and boss HUD. Reduced flashes limits bright combat pulses and bloom. Full input rebinding, full gamepad navigation and saving the active run are not implemented.
 
 ## Persistent class progression
 
@@ -75,17 +106,33 @@ All classes share camera-relative movement, acceleration 35 m/s², rotation 720�
 - Orc Brute: more health and damage, slightly slower heavy variant. Elite replaces its directional hit with a 3.4 m ground slam for 1.15× damage.
 - Demon Caster: projectile attack, prefers range, retreats when pressured and checks walls for line of sight. Elite fires three projectiles at −10°/0°/+10°, each for 80% damage.
 - Demon Brute: high health and damage, slow pursuit, long windup and close-range strike. Elite uses a 3.8 m ground slam for 1.2× damage.
+- Shield Support: 90 HP, 12 damage, 3.6 m/s movement and 6–10 m preferred range. After a 0.75 s channel it grants a living ally within 8 m a 35-point shield for 4 s, with a 9 s cooldown; elites grant 45. Caster/target death cancels the channel. Base reward is 40 XP.
+- Flanker: 80 HP, 16 damage and 6.8 m/s movement. It validates a flank route with NavMesh sampling/path queries, telegraphs for 0.55 s, then dashes through the NavMeshAgent at 13 m/s. Dash cooldown is 4.5 s and recovery is 0.8 s. Base reward is 35 XP.
+- A room-local `EnemySpecialCoordinator` allows one Support channel or Flanker dash at a time and inserts a 0.35 s gap. Completion, cancellation and death release the action; room transitions reset coordination. Support enters suitable squads from depth 2 and Flanker from depth 3, at most one of each, without replacing the Rift Warden.
+- `Health.CurrentShield` absorbs damage before HP and expires independently of caster lifetime. The target display shows remaining shield; elite XP remains double the archetype reward.
 - All elites receive 1.6× HP, 1.25× damage, 1.1× speed and 0.9× windup. Promotion is idempotent and safe before `Awake` or on a live enemy. Gold crown, rune ring, larger rig and `ELITE` prefix communicate the variant; XP is doubled.
 - Elite chance begins at depth 2 and is `min(35%, 4% + depth × 2.5%)`. Final rooms from depth 3 guarantee an elite first enemy.
 
 Overworld is primarily orcs with occasional casters in deeper rooms. Nether mixes both demon types and orc brutes. End emphasizes casters and demon brutes. Difficulty modifies health, damage, speed and windup without removing attack readability.
+
+## Rift Warden boss encounter
+
+- Every final room now spawns one Rift Warden instead of an ordinary enemy squad. Base HP is `620 + 35 × (depth - 1) + 140 × (location - 1)`; the natural depth-4 first boss has 725 HP.
+- Phase 1 is above 65% HP, phase 2 spans 30–65%, and phase 3 is below 30%. Large hits pass through every intermediate phase without skipping rewards.
+- Attacks use 0.60–1.00 s telegraphs and at least 0.55 s recovery: Cleave, a 3.9 m Slam, Aimed Shot, a five-projectile Fan, then a seven-projectile Fan and sixteen-projectile Ring in later phases.
+- `BossVisualBuilder` adds a crown, horns, pauldrons, chest crystal and greatblade to the Demon Brute rig, with Overworld/Nether/End palettes. `BossHudController` provides a non-interactive top-center name, phase, health bar and numeric HP, hidden outside a living encounter.
+- Boss music crossfades with dimension music. Phase, slam, volley and death cues are separate original clips.
+- Death grants `300 + 25 × (depth - 1)` XP and heals 25% of maximum HP once. Normal room-clear XP and all pending upgrade drafts still apply before the portal opens.
+- `DemonBrain` and `OrcBrain` unsubscribe from Health events on destruction, preventing replaced AI from intercepting boss death callbacks.
 
 ## Controls and feel targets
 
 - WASD: camera-relative movement.
 - Mouse: orbit camera with inverted vertical input.
 - Left mouse: class basic attack.
-- Right mouse: class active ability with an independent cooldown.
+- Right mouse: primary class active ability with an independent cooldown.
+- E: secondary class ability with an independent cooldown.
+- F9: toggle the FPS counter.
 - Space: dodge with a short cooldown.
 - Q: cycle living enemies within 18 m; clear after the last unselected target.
 - Middle mouse: toggle the nearest target.
@@ -102,8 +149,8 @@ Overworld is primarily orcs with occasional casters in deeper rooms. Nether mixe
 3. Each arena uses a 27×27 foundation, seeded column layout, rune pattern and biome details.
 4. Early encounters contain 2–3 enemies; later encounters contain up to 6. Archetype composition depends on the dimension.
 5. Enemy deaths and room completion award run XP and immediately saved persistent meta XP. Level-ups queue upgrade choices.
-6. If a level was gained, clearing the room opens the upgrade draft. Selection applies modifiers immediately and only then opens the exit.
-7. Clearing an ordinary room activates a rising gate. Only the final room contains a portal.
+6. If a level was gained, clearing the room opens the upgrade draft. Selection applies modifiers immediately. After an ordinary room the player also chooses the next route; only then does the exit open.
+7. Clearing an ordinary room activates a rising gate after pending upgrades and route selection. Only the final room contains a portal. Boss death opens a three-card relic draft before the portal can be used.
 8. Gate entry advances to the next room and heals 15 HP. Portal entry advances to room 1 of the next location, heals 30 HP and selects a different dimension.
 9. Transitions clear old actors, rebuild the arena and NavMesh, then activate and configure the new encounter. The selected hero, run depth, health, class level, XP and upgrades are preserved; persistent rank stats remain applied; target lock and camera reset.
 
@@ -111,19 +158,22 @@ A `-runSeed N` command-line argument supports repeatable QA runs. Dimension sele
 
 ## Architecture
 
-Unity 6000.0.72f1, Universal Render Pipeline, Input System, Cinemachine, AI Navigation, uGUI/TextMeshPro. Assembly definitions separate runtime, editor and QA code.
+Unity 6000.6.12f1, Universal Render Pipeline, Input System, Cinemachine, AI Navigation, uGUI/TextMeshPro. Assembly definitions separate runtime, editor and QA code.
 
-`RiftRunController` owns room identity, seeded assembly, difficulty, elite rolls, templates and transitions. `GameFlow` owns encounter state, upgrade gating, exits, elite XP rewards, persistent reward forwarding and Rift Siphon kill healing. `HeroProgression` owns per-class run XP, levels, drafts and modifiers, with one `GrantUpgrade` path shared by normal choices and QA. `HeroMetaProgression` owns persistent profiles, rank thresholds, unlock summaries, immediate atomic JSON saves and corrupt-file recovery. `WarriorController` is the shared three-class hero controller retained under its original name for scene serialization; it combines persistent and run modifiers into live stats. `Health` supports maximum-HP bonuses without unwanted full healing. `HeroAppearance` selects rigs; `CombatProjectile` handles ranged damage; `EnemyUnit` identifies every hostile and owns idempotent elite promotion and visuals; `OrcBrain` and `DemonBrain` implement normal and elite AI attacks. `HeroAbilityEffect` is also reused for enemy ground slams. `TargetLockController` refreshes after generation. `VoxelActorAnimator` handles class and enemy motion. Scene construction and visuals remain in editor helpers.
+`RiftRunController` owns room identity, seeded assembly, difficulty, elite rolls, templates, boss spawning and transitions. `GameFlow` owns encounter state, upgrade gating, exits, boss and elite XP rewards, persistent reward forwarding and Rift Siphon kill healing. `BossBrain` owns phased combat and telegraphs; `BossVisualBuilder` and `BossHudController` own its appearance and encounter HUD. `HeroProgression` owns per-class run XP, levels, drafts and modifiers, with one `GrantUpgrade` path shared by normal choices and QA. `HeroMetaProgression` owns persistent profiles, rank thresholds, unlock summaries, immediate atomic JSON saves and corrupt-file recovery. `WarriorController` is the shared three-class hero controller retained under its original name for scene serialization; it combines persistent and run modifiers into live stats and routes E input to `HeroSecondaryAbility`. `ShieldChargeAbility`, `ArrowRainAbility` and `ChainLightningAbility` own concrete secondary casts, while the shared base owns cooldown, cancellation and area damage. `Health` supports maximum-HP bonuses without unwanted full healing. `HeroAppearance` selects rigs; `CombatProjectile` handles ranged damage; `EnemyUnit` identifies every hostile, assigns the combat/camera separation layer and owns idempotent elite promotion and visuals; `OrcBrain` and `DemonBrain` implement normal and elite AI attacks. `HeroAbilityEffect` is also reused for enemy ground slams. `TargetLockController` refreshes after generation. `ThirdPersonCameraRig` handles lock-on framing and exposes camera telemetry. `VoxelActorAnimator` handles class and enemy motion. Scene construction and visuals remain in editor helpers.
 
-The QA runner is inert unless launched with QA arguments. Accelerated `riftclear`, `riftenter`, deterministic `riftelite [filter]`, `riftgrant [HeroUpgradeId]`, `riftmetagrant N` and `riftmetareset` support progression, elite, modifier and persistent-save tests and are not normal player controls.
+`ShieldSupportBrain` and `FlankerBrain` own the two squad roles and their telegraphs. `Health` owns timed shield absorption before HP. `EnemySpecialCoordinator` is room-local, serializes special actions and releases them on completion, cancellation or death. `ShieldSupportVisual` and `FlankerVisual` provide the cyan projector and coral blade/scarf silhouettes.
+
+The QA runner is inert unless launched with QA arguments. Accelerated `riftclear`, `riftenter`, deterministic `riftelite [filter]`, `riftsquad`, `riftgrant [HeroUpgradeId]`, `riftmetagrant N`, `riftmetareset` and `bossdamage N` support progression, elite, modifier, squad, boss-phase and persistent-save tests and are not normal player controls. `-bossStart` starts directly in the final room only for QA; `QA/boss-route.steps` verifies the normal route without it.
 
 ## Content list and sources
 
 - Heroes, weapons, orcs, demons, elite crowns/rings, ruins, portal and biome props: original procedural voxel geometry and materials.
 - Sky and lighting: URP procedural sky, directional/point lights and dimension-specific palettes.
+- Architecture and arena surfaces: ambientCG Rock064 and Ground111 (CC0), with original neutral colour derivatives, normal and occlusion maps; full provenance in `CREDITS.md` and each asset folder's `SOURCE.txt`.
 - Portal surface: original `CubeRift/PortalRift` shader.
-- UI: original uGUI layout using dark translucent plates, cyan health, amber primary action and coral danger.
-- Audio: not yet implemented; only original or properly licensed cues may be added.
+- UI: original uGUI layout using dark translucent plates, cyan health, amber primary action and coral danger. Twenty-seven original class-specific upgrade icons are generated by `SourceAssets/UI/generate_upgrade_icons.py`.
+- Audio: twenty-seven original synthesized WAV clips from `SourceAssets/Audio/generate_audio.py`, `generate_boss_audio.py` and `generate_secondary_abilities.py`; independent music and ambient loops for Overworld, Nether and End, a boss loop and combat/UI cues. Import and playback are verified through Unity and telemetry; human listening is not claimed.
 
 ## Required screens and checks
 
@@ -132,6 +182,7 @@ The QA runner is inert unless launched with QA arguments. Accelerated `riftclear
 - Three-card upgrade draft with class identity, pending choice count and keyboard/click selection.
 - Results with run statistics, persistent rank and earned meta XP, Retry and Menu without overlap.
 - Enemy name and health above the model only while targeted; elite name, crown and rune ring remain readable.
+- Boss HUD with name, phase, health bar and numeric HP; hidden after death and outside the encounter.
 - Pause with Resume, Restart and Menu.
 - Real-input checks for sword, arrow, area magic, enemy fireballs, heavy melee, death and focus cycling.
 - Elite checks for every empowered attack, real damage, automatic generation, double XP and non-stacking repeat promotion.
@@ -142,6 +193,6 @@ The QA runner is inert unless launched with QA arguments. Accelerated `riftclear
 
 ## Acceptance
 
-The project compiles without errors and the Windows build starts on the title screen. All three classes can fight, take damage, earn XP, choose upgrades, clear a full location and cross the portal. Each RMB ability deals real damage and respects its independent cooldown. Upgrade effects apply to real stats and damage, stack correctly and gate exits until selected. Persistent enemy/room rewards produce class-specific ranks, survive application restart, affect real combat and combine with run modifiers. Saves are atomic, invalid JSON recovers through a backup and QA profiles remain isolated. Both demon archetypes navigate and damage the player. Every elite variant uses its empowered attack and awards double XP; generation works before enemy activation. Target cycling works across enemy types. New QA runs complete without logged errors or HUD-audit problems.
+The project compiles without errors and the macOS build starts on the title screen. All three classes can fight, take damage, earn XP, choose upgrades, clear a full location and cross the portal. The Rift Warden spawns naturally in the final room, executes three phased patterns, takes real class damage, damages the player, awards its reward once and opens the portal only after pending upgrades. Each RMB and E ability deals real damage and respects its independent cooldown. Upgrade effects apply to real stats and damage, stack correctly and gate exits until selected. Persistent enemy/room rewards produce class-specific ranks, survive application restart, affect real combat and combine with run modifiers. Saves are atomic, invalid JSON recovers through a backup and QA profiles remain isolated. Both demon archetypes navigate and damage the player. Every elite variant uses its empowered attack and awards double XP; generation works before enemy activation. Target cycling works across enemy types. New QA runs complete without logged errors or HUD-audit problems.
 
-This remains a prototype: no claim is made about loot, additional ability slots, bosses, audio or a branching dungeon graph until those systems are implemented.
+This remains a prototype: there is no broader loot drop table, alternate pre-run ability variants, branching dungeon map or active-run save yet. Five run-based boss relics and three route choices are implemented. Boss, dimension and secondary-ability audio are implemented and telemetry-verified, but human listening is not claimed.

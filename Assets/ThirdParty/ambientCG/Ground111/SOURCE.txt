@@ -1,0 +1,10 @@
+Asset: Ground111 — Ground with gravel and red mineral fragments
+Source: https://ambientcg.com/view?id=Ground111
+Download: https://ambientcg.com/get?file=Ground111_1K-JPG.zip
+Licence: Creative Commons CC0 1.0 Universal (ambientCG)
+Licence details: https://docs.ambientcg.com/license/
+Taken: 1K Color, NormalGL, Roughness and AmbientOcclusion maps.
+Derived: Ground111_StylizedColor.jpg is a neutral tint-friendly colour map generated locally from the sourced Color map.
+Fetched by: SourceAssets/fetch_surfaces.py
+Previewed with: SourceAssets/fetch_surface_previews.py
+Derived by: SourceAssets/stylize_surfaces.py

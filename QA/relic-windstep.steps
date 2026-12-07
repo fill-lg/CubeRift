@@ -1,0 +1,21 @@
+wait 1
+riftmetareset
+key Digit2
+click @START
+wait 1
+tel
+bossdamage 9999
+wait 1.5
+key Digit1
+wait 0.25
+key Digit1
+wait 0.25
+key Digit1
+wait 0.4
+shot windstep_draft
+tel
+key Digit3
+wait 0.4
+tel
+shot windstep_applied
+quit

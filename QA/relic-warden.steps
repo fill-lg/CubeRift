@@ -1,0 +1,21 @@
+wait 1
+riftmetareset
+key Digit1
+click @START
+wait 1
+tel
+bossdamage 9999
+wait 1.5
+key Digit1
+wait 0.25
+key Digit1
+wait 0.25
+key Digit1
+wait 0.4
+shot warden_draft
+tel
+key Digit2
+wait 0.4
+tel
+shot warden_applied
+quit

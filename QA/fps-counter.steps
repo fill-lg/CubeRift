@@ -1,0 +1,19 @@
+wait 1
+key F9
+wait 0.5
+shot fps_title
+audit hud 1280x720
+key F9
+wait 0.3
+shot fps_hidden
+audit hud 1280x720
+key Digit1
+click @START
+wait 0.8
+key F9
+wait 0.6
+shot fps_game
+audit hud 1280x720
+key F9
+wait 0.2
+quit

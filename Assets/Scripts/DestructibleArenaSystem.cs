@@ -1,0 +1,137 @@
+using System;
+using System.Collections.Generic;
+using UnityEngine;
+
+namespace CubeRift
+{
+    /// <summary>
+    /// Builds optional crystal caches for ordinary (non-boss) rooms.
+    /// They deliberately have no EnemyUnit and are never registered with GameFlow as enemies,
+    /// so destroying them cannot award kill XP or count toward encounter completion.
+    /// The only reward is an immediate, one-time 4 HP heal per cache; no inventory is involved.
+    /// </summary>
+    public sealed class DestructibleArenaSystem : MonoBehaviour
+    {
+        public const float RewardHealing = 4f;
+        private const float CacheHealth = 48f;
+
+        private static readonly Vector3 PlayerSpawn = new Vector3(0f, 0f, 6f);
+        private static readonly Vector3 RoomExit = new Vector3(0f, 0f, -11.5f);
+        private static readonly Vector3[] CandidatePositions =
+        {
+            new Vector3(-10.6f, 0.03f, -6.2f),
+            new Vector3(10.6f, 0.03f, -1.4f),
+            new Vector3(-10.6f, 0.03f, 3.6f),
+            new Vector3(10.6f, 0.03f, 7f),
+            new Vector3(-8.8f, 0.03f, 10.4f),
+            new Vector3(8.8f, 0.03f, 10.4f)
+        };
+
+        private readonly List<DestructibleProp> props = new List<DestructibleProp>();
+        private readonly HashSet<DestructibleProp> rewardedProps = new HashSet<DestructibleProp>();
+        private string dimensionName;
+
+        public int Count => props.Count;
+        public int BrokenCount { get; private set; }
+        public int RewardCount => rewardedProps.Count;
+        public float TotalHealingApplied { get; private set; }
+
+        public static DestructibleArenaSystem Build(Transform parent, string dimensionName, int seed,
+            Material stoneSource, Material crystalSource)
+        {
+            if (parent == null) throw new ArgumentNullException(nameof(parent));
+
+            GameObject root = new GameObject("DestructibleArenaSystem");
+            root.transform.SetParent(parent, false);
+            DestructibleArenaSystem system = root.AddComponent<DestructibleArenaSystem>();
+            system.dimensionName = string.IsNullOrWhiteSpace(dimensionName) ? "UNKNOWN" : dimensionName;
+            system.Populate(seed, stoneSource, crystalSource);
+            return system;
+        }
+
+        /// <summary>Applies damage only when target is a live cache owned by this system.</summary>
+        public bool TryDamage(Health target, float amount)
+        {
+            if (target == null) return false;
+            DestructibleProp prop = target.GetComponent<DestructibleProp>();
+            if (prop == null || prop.Owner != this) return false;
+            return prop.TryDamage(amount);
+        }
+
+        public string QaTel() =>
+            $"broken={BrokenCount} count={Count} reward={RewardCount} reward_kind=heal_4hp " +
+            $"heal_applied={TotalHealingApplied:0.0}";
+
+        private void Populate(int seed, Material stoneSource, Material crystalSource)
+        {
+            System.Random random = new System.Random(seed);
+            Vector3[] positions = (Vector3[])CandidatePositions.Clone();
+            for (int i = 0; i < positions.Length; i++)
+            {
+                int other = random.Next(i, positions.Length);
+                (positions[i], positions[other]) = (positions[other], positions[i]);
+            }
+
+            int desiredCount = 2 + random.Next(0, 2);
+            for (int i = 0; i < positions.Length && props.Count < desiredCount; i++)
+            {
+                if (!IsAllowedPosition(positions[i])) continue;
+                CreateCache(positions[i], random, stoneSource, crystalSource);
+            }
+
+            Debug.Log($"DESTRUCTIBLE BUILD: dimension={dimensionName} seed={seed} count={Count} reward=heal_4hp", this);
+        }
+
+        private void CreateCache(Vector3 position, System.Random random, Material stoneSource, Material crystalSource)
+        {
+            GameObject cache = new GameObject($"VoxelCrystalCache_{props.Count + 1}");
+            cache.transform.SetParent(transform, false);
+            cache.transform.localPosition = position;
+            cache.transform.localRotation = Quaternion.Euler(0f, random.Next(0, 360), 0f);
+
+            BoxCollider box = cache.AddComponent<BoxCollider>();
+            box.center = new Vector3(0f, 0.575f, 0f);
+            box.size = new Vector3(1.05f, 1.15f, 1f);
+
+            Health health = cache.AddComponent<Health>();
+            health.ConfigureMaximum(CacheHealth);
+            DestructibleProp prop = cache.AddComponent<DestructibleProp>();
+            prop.Configure(this, random.Next(), stoneSource, crystalSource);
+            props.Add(prop);
+        }
+
+        private static bool IsAllowedPosition(Vector3 position)
+        {
+            bool nearEdge = Mathf.Abs(position.x) >= 8.5f || Mathf.Abs(position.z) >= 8.5f;
+            return nearEdge && FlatDistance(position, PlayerSpawn) >= 3f &&
+                   FlatDistance(position, RoomExit) >= 3f && FlatDistance(position, Vector3.zero) >= 4f;
+        }
+
+        private static float FlatDistance(Vector3 a, Vector3 b)
+        {
+            a.y = 0f;
+            b.y = 0f;
+            return Vector3.Distance(a, b);
+        }
+
+        internal void NotifyBroken(DestructibleProp prop)
+        {
+            if (prop == null || !props.Contains(prop) || !rewardedProps.Add(prop)) return;
+            BrokenCount++;
+
+            Health player = GameFlow.Instance != null ? GameFlow.Instance.PlayerHealth : null;
+            float applied = 0f;
+            if (player != null && !player.IsDead)
+            {
+                float previous = player.Current;
+                player.Heal(RewardHealing);
+                applied = Mathf.Max(0f, player.Current - previous);
+                TotalHealingApplied += applied;
+            }
+
+            string playerHealth = player != null ? player.Current.ToString("0.0") : "None";
+            Debug.Log($"DESTRUCTIBLE BROKEN: dimension={dimensionName} target={prop.name} " +
+                      $"broken={BrokenCount}/{Count} reward=heal_4hp heal_applied={applied:0.0} player_hp={playerHealth}", prop);
+        }
+    }
+}

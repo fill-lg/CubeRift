@@ -1,0 +1,10 @@
+wait 1
+shot title_recovered
+audit hud 1280x720
+tel
+click @SETTINGS
+wait 0.3
+shot settings_recovered
+audit hud 1280x720
+tel
+quit

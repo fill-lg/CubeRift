@@ -1,0 +1,29 @@
+wait 1
+riftmetareset
+key Digit2
+click @START
+wait 1
+riftprop
+click 0.5 0.5
+wait 0.7
+click 0.5 0.5
+wait 0.7
+click 0.5 0.5
+wait 0.8
+tel
+shot archer_cache
+key Escape
+wait 0.2
+click @MENU
+wait 1
+key Digit3
+click @START
+wait 1
+riftprop
+click 0.5 0.5
+wait 1
+click 0.5 0.5
+wait 1
+tel
+shot mage_cache
+quit

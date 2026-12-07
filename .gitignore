@@ -44,6 +44,8 @@ QA/*/
 QA/*.png
 QA/*.jpg
 QA/*.log
+QA/*.data
+QA/compile-*.json
 
 # Local backup and tooling artifacts
 .runtime/

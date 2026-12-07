@@ -1,0 +1,158 @@
+wait 1
+riftmetareset
+key Digit3
+click @START
+wait 1
+tel
+bossdamage 9999
+wait 1.5
+key Digit1
+wait 0.25
+key Digit1
+wait 0.25
+key Digit1
+wait 0.4
+shot mage_relic_draft_1
+audit hud 1280x720,1600x900
+tel
+key Digit1
+wait 0.4
+tel
+riftenter
+wait 1.5
+riftclear
+wait 0.2
+riftclear
+wait 1.3
+key Digit3
+wait 0.25
+key Digit3
+wait 0.25
+key Digit3
+wait 0.25
+riftenter
+wait 1.3
+riftclear
+wait 0.2
+riftclear
+wait 1.3
+key Digit3
+wait 0.25
+key Digit3
+wait 0.25
+key Digit3
+wait 0.25
+riftenter
+wait 1.3
+riftclear
+wait 0.2
+riftclear
+wait 1.3
+key Digit3
+wait 0.25
+key Digit3
+wait 0.25
+key Digit3
+wait 0.25
+riftenter
+wait 1.3
+riftclear
+wait 0.2
+riftclear
+wait 1.3
+key Digit3
+wait 0.25
+key Digit3
+wait 0.25
+key Digit3
+wait 0.25
+riftenter
+wait 1.5
+bossdamage 9999
+wait 1.5
+key Digit1
+wait 0.25
+key Digit1
+wait 0.25
+key Digit1
+wait 0.25
+key Digit1
+wait 0.4
+shot mage_relic_draft_2
+tel
+riftenter
+wait 1.5
+riftclear
+wait 0.2
+riftclear
+wait 1.3
+key Digit3
+wait 0.25
+key Digit3
+wait 0.25
+key Digit3
+wait 0.25
+riftenter
+wait 1.3
+riftclear
+wait 0.2
+riftclear
+wait 1.3
+key Digit3
+wait 0.25
+key Digit3
+wait 0.25
+key Digit3
+wait 0.25
+riftenter
+wait 1.3
+riftclear
+wait 0.2
+riftclear
+wait 1.3
+key Digit3
+wait 0.25
+key Digit3
+wait 0.25
+key Digit3
+wait 0.25
+riftenter
+wait 1.3
+riftclear
+wait 0.2
+riftclear
+wait 1.3
+key Digit3
+wait 0.25
+key Digit3
+wait 0.25
+key Digit3
+wait 0.25
+riftenter
+wait 1.3
+riftclear
+wait 0.2
+riftclear
+wait 1.3
+key Digit3
+wait 0.25
+key Digit3
+wait 0.25
+key Digit3
+wait 0.25
+riftenter
+wait 1.5
+bossdamage 9999
+wait 1.5
+key Digit1
+wait 0.25
+key Digit1
+wait 0.25
+key Digit1
+wait 0.25
+key Digit1
+wait 0.4
+shot mage_relic_draft_3
+tel
+shot mage_relic_fifo
+quit

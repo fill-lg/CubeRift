@@ -1,0 +1,62 @@
+wait 1
+riftmetareset
+key Digit3
+click @START
+wait 1
+riftgrant Vitality
+riftgrant Vitality
+riftgrant Vitality
+riftgrant Vitality
+riftgrant Vitality
+riftgrant Vitality
+riftgrant Vitality
+riftgrant Vitality
+key Q
+wait 0.2
+tel
+shot boss_phase_1
+audit hud 1280x720
+click 0.5 0.5
+wait 1
+tel
+bossdamage 230
+wait 0.4
+tel
+shot boss_phase_2
+waitlog BOSS ATTACK: phase=2 attack=Fan 15
+waitlog BOSS ATTACK: phase=2 attack=Fan stage=strike 5
+wait 0.25
+shot boss_fan
+bossdamage 220
+wait 0.4
+tel
+shot boss_phase_3
+waitlog BOSS ATTACK: phase=3 attack=Ring 25
+waitlog BOSS ATTACK: phase=3 attack=Ring stage=strike 5
+wait 0.25
+shot boss_ring
+bossdamage 9999
+waitlog BOSS REWARD 3
+wait 1.5
+tel
+shot boss_reward
+audit hud 1280x720
+key Digit1
+wait 0.3
+key Digit1
+wait 0.3
+key Digit1
+wait 0.3
+shot boss_relic
+audit hud 1280x720
+key Digit1
+waitlog RIFT OPENED 3
+wait 0.5
+shot boss_portal
+audit hud 1280x720
+riftenter
+waitlog ROOM ENTERED 5
+wait 1.5
+tel
+shot boss_next_location
+quit

@@ -1,0 +1,46 @@
+wait 1
+riftmetareset
+key Digit2
+click @START
+wait 0.6
+click 0.5 0.5
+wait 1
+rclick 0.5 0.5
+wait 1.4
+tel
+click 0.5 0.5
+wait 0.9
+click 0.5 0.5
+wait 0.9
+click 0.5 0.5
+wait 0.9
+click 0.5 0.5
+wait 0.9
+click 0.5 0.5
+wait 0.9
+click 0.5 0.5
+wait 0.9
+click 0.5 0.5
+wait 0.9
+click 0.5 0.5
+wait 1
+tel
+shot pool_archer
+key Escape
+wait 0.2
+click @MENU
+wait 0.8
+key Digit3
+click @START
+wait 0.6
+click 0.5 0.5
+wait 1
+click 0.5 0.5
+wait 1
+click 0.5 0.5
+wait 1
+click 0.5 0.5
+wait 1
+tel
+shot pool_mage
+quit

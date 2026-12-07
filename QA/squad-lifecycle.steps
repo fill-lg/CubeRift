@@ -1,0 +1,25 @@
+wait 1
+riftmetareset
+click @START
+wait 0.4
+riftsquad
+waitlog SUPPORT SHIELD: granted 6
+tel
+hold D 0.55
+hold W 0.35
+wait 4.4
+shot shield_expired
+tel
+riftsquad
+waitlog SUPPORT SHIELD: begin 6
+riftclear
+wait 1.3
+shot cancelled_clear
+key Digit1
+wait 0.3
+riftenter
+wait 1.2
+shot next_room_cleanup
+tel
+audit hud 1280x720
+quit

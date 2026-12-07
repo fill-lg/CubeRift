@@ -1,0 +1,31 @@
+wait 1
+riftmetareset
+key Digit1
+click @START
+wait 0.5
+riftsquad
+wait 0.25
+shot squad_start
+shots 5 0.3 flanker_telegraph
+waitlog SUPPORT SHIELD: granted 6
+shot shield_granted
+tel
+hold W 0.75
+key Q
+tel
+click 0.5 0.5
+wait 0.25
+rclick 0.5 0.5
+wait 0.25
+key E
+waitlog SHIELD ABSORB 4
+shot shield_combat
+tel
+key Space
+hold S 0.55
+wait 1.2
+shot flanker_recover
+tel
+audit near 0,0,4 4
+audit hud 1280x720
+quit

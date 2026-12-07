@@ -1,0 +1,88 @@
+wait 1
+riftmetareset
+click @START
+wait 1
+playerdamage 60
+wait 0.2
+tel
+riftclear
+wait 1.3
+key Digit1
+wait 0.3
+shot sanctuary_available
+key Digit3
+wait 0.3
+tel
+riftenter
+wait 1.5
+tel
+riftclear
+wait 1.3
+shot sanctuary_spent
+audit hud 1280x720,1600x900
+key Digit3
+wait 0.2
+tel
+riftrecovery
+wait 0.2
+tel
+key Digit2
+wait 0.3
+riftenter
+wait 1.5
+tel
+riftclear
+wait 1.3
+key Digit1
+wait 0.15
+key Digit1
+wait 0.15
+key Digit1
+wait 0.15
+key Digit1
+wait 0.15
+key Digit1
+wait 0.15
+key Digit1
+wait 0.15
+key Digit1
+wait 0.15
+key Digit1
+wait 0.3
+riftenter
+wait 1.5
+tel
+shot sanctuary_boss
+bossdamage 9999
+waitlog SANCTUARY recharged 3
+wait 1.3
+tel
+key Digit1
+wait 0.15
+key Digit1
+wait 0.15
+key Digit1
+wait 0.15
+key Digit1
+wait 0.15
+key Digit1
+wait 0.15
+key Digit1
+wait 0.15
+key Digit1
+wait 0.15
+key Digit1
+wait 0.3
+riftenter
+wait 1.8
+tel
+riftclear
+wait 1.3
+key Digit1
+wait 0.3
+tel
+shot sanctuary_next_location
+key Digit3
+wait 0.3
+tel
+quit

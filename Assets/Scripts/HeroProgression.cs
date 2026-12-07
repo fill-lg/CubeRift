@@ -63,6 +63,7 @@ namespace CubeRift
         private readonly ClassProgress[] states = { new ClassProgress(), new ClassProgress(), new ClassProgress() };
         private WarriorController warrior;
         private HeroUpgradeOption[] draft;
+        private BossRelicSystem relics;
 
         public int CurrentLevel => State.Level;
         public int CurrentExperience => State.Experience;
@@ -73,15 +74,20 @@ namespace CubeRift
         public int MetaRank => warrior == null ? 1 : HeroMetaProgression.Snapshot(warrior.Class).Rank;
         public int RunMetaExperience { get; private set; }
         public HeroUpgradeOption[] CurrentDraft => draft;
+        public BossRelicSystem Relics => relics;
         private ClassProgress State => states[(int)warrior.Class];
 
         public void Configure(WarriorController owner)
         {
             warrior = owner;
+            if (relics == null) relics = new BossRelicSystem(this, warrior);
         }
 
-        public HeroStatModifiers GetModifiers(HeroClass heroClass) =>
-            Combine(states[(int)heroClass].Modifiers, HeroMetaProgression.GetModifiers(heroClass));
+        public HeroStatModifiers GetModifiers(HeroClass heroClass)
+        {
+            HeroStatModifiers combined = Combine(states[(int)heroClass].Modifiers, HeroMetaProgression.GetModifiers(heroClass));
+            return relics == null ? combined : Combine(combined, relics.GetModifiers(heroClass));
+        }
 
         private static HeroStatModifiers Combine(HeroStatModifiers run, HeroStatModifiers permanent)
         {
@@ -289,7 +295,7 @@ namespace CubeRift
         {
             if (warrior == null) return "progression=unconfigured";
             string options = draft == null ? "None" : string.Join("|", Array.ConvertAll(draft, option => option.Title));
-            return $"level={State.Level} xp={State.Experience}/{NextLevelExperience} pending={State.PendingChoices} options={options} {StatsTel()} {HeroMetaProgression.QaTel(warrior.Class)}";
+            return $"level={State.Level} xp={State.Experience}/{NextLevelExperience} pending={State.PendingChoices} options={options} {StatsTel()} {HeroMetaProgression.QaTel(warrior.Class)} {(relics == null ? "relics=unconfigured" : relics.QaTel())}";
         }
     }
 }
