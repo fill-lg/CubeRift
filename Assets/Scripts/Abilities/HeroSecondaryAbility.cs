@@ -17,6 +17,7 @@ namespace CubeRift
 
         public abstract HeroClass AbilityClass { get; }
         public abstract string AbilityName { get; }
+        public virtual int VariantIndex => 0;
         public abstract float CooldownDuration { get; }
         public float Cooldown { get; private set; }
         public int UseCount { get; private set; }

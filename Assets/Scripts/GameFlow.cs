@@ -148,7 +148,7 @@ namespace CubeRift
             playerHealth.transform.rotation = Quaternion.Euler(0f, 180f, 0f);
             SetState(GameState.Playing);
             HeroClass heroClass = warrior.Class;
-            Debug.Log($"LEVEL START: class={heroClass} depth={RoomDepth} dimension={DimensionName} location={LocationDepth} room={RoomInLocation}/{RoomsInLocation} enemies={EnemiesRemaining}");
+            Debug.Log($"LEVEL START: class={heroClass} secondary={warrior.SecondaryAbilityName} secondary_variant={warrior.SecondaryAbilityVariant} depth={RoomDepth} dimension={DimensionName} location={LocationDepth} room={RoomInLocation}/{RoomsInLocation} enemies={EnemiesRemaining}");
         }
 
         public void Resume()

@@ -41,6 +41,20 @@
 - Windows release executable and launcher.
 - QA-only accelerated room clearing, transitions, deterministic `riftelite` promotion, `riftgrant [HeroUpgradeId]` modifier grants and isolated meta-rank grants/resets in the inert-unless-invoked `QaPlaytest` runner. Upgrade grants use the normal `HeroProgression.GrantUpgrade` path.
 
+## Verified in v0.14.0 — secondary variants and arena templates
+
+- Title-screen keys 4/5 and two new buttons select the original or alternate E ability independently for Warrior, Archer and Mage. The choice is locked after the run starts, remains class-specific across in-app restarts and is reflected in the class description, HUD and `LEVEL START` telemetry in both languages.
+- Warrior `Guard Pulse`: 9 s cooldown, 0.35 s telegraph, 3.2 m radius, 1.15× attack damage and a 12% maximum-HP heal. Archer `Power Shot`: 6 s cooldown, 0.25 s windup, one real projectile at 2.6× damage, 1.65× projectile speed and `AttackRange + 8 m`, without splash. Mage `Rift Storm`: 9 s cooldown, 0.45 s telegraph and three 3.2 m pulses 0.55 s apart, each dealing 0.7× attack damage.
+- `ArenaTemplateBuilder` selects Citadel, Crossroads or Ring Court deterministically from the room seed. Crossroads and Ring Court add solid architectural layouts while preserving the centre route, exit and spawn points. Arena identity is included in `RUN READY`, `ROOM ENTERED` and telemetry.
+- `QA/secondary-variants-round3`: 79/79 steps, 0 errors and 0 flagged frames. Guard Pulse dealt 28.8 damage and healed 14.4 HP; Power Shot dealt 46.8 damage with 44.55 m/s speed and 30 m range; Rift Storm landed three real hits of 23.8 damage each.
+- `QA/secondary-defaults-variants-build`: 100/100 steps, 0 errors; the original Shield Charge, Arrow Rain and Rift Chain remain functional. `QA/secondary-variants-ru-round1`: 29/29 steps, 0 errors and 0 HUD problems at 1280×720 and 1600×900.
+- `QA/arena-ring-court`: 41/41 steps, 0 errors, no hidden blockers or negative-scale objects; the next room correctly selected another template. `QA/regression-variants`: 87/87 steps, 0 errors and 0 HUD problems. Reviewed frames showed the expected small visual changes from the new architecture without stalls.
+- `QA/dimensions-variants`: 388/388 steps, 0 errors, 0 QA warnings, 0 flagged frames and 0 movement stalls across 16 rooms and four locations. Collider audits report no hidden blockers or negative-scale objects; all reviewed dimension frames retain clear routes and readable HUD.
+- `QA/boss-variants`: 62/62 steps, 0 errors and 0 movement stalls; all three phases, Fan/Ring attacks, rewards, portal and next-location transition passed. Two `SAME-AS-PREV` flags were reviewed as adjacent phase/relic presentation frames, not blank or stuck gameplay.
+- `QA/sanctuary-variants`: 88/88 steps, 0 errors and 0 flagged frames. Repeated Sanctuary selection was rejected by both UI and gameplay logic; the boss restored the charge and the next location offered Sanctuary again. HUD audits report 0 problems at 1280×720 and 1600×900.
+- `QA/fps-limit-variants`: 47/47 steps, 0 errors; every FPS option and both languages passed HUD audits at 1280×720 and 1600×900. Three `SAME-AS-PREV` flags were reviewed as expected static settings screens. `QA/fps-limit-variants-reload`: 8/8 steps, 0 errors; a separate process loaded and applied 144 FPS with vSync disabled. `QA/fps-counter-variants`: 19/19 steps, 0 errors; F9 showed, hid and restored the counter on title and in gameplay.
+- Final `Builds/macOS/CubeRift-Variants.app`: strict build succeeded with 0 errors and 0 warnings. Audio files and existing play events remain verified; no new audio or manual-listening claim is added in this iteration.
+
 ## Verified in v0.13.0 — interactive arenas and run controls
 
 - Settings now offer 30/60/120/144/240 FPS and unlimited. Unlimited maps to `Application.targetFrameRate = -1`, vSync stays disabled, legacy/missing values recover to 240, and the choice survives a separate-process restart. F9 shows/hides the FPS counter on the title screen and during play.
@@ -163,16 +177,16 @@
 
 - Rooms are seeded combat arenas with a route choice between sequential rooms, not a branching procedural dungeon map.
 - Persistent class ranks, meta progression and settings are implemented. Five run-based boss relics exist, but broader loot drops, an unlock tree and saving/resuming the active run are not implemented yet.
-- Two active abilities per class are implemented. Alternate pre-run ability variants are not implemented. Full input rebinding and full gamepad navigation are still pending.
+- Two selectable variants of the secondary ability per class are implemented. Full input rebinding and full gamepad navigation are still pending.
 - Camera-shake preference is saved, but there are currently no gameplay camera-shake sources. Audio files and play events are verified; human listening and balance review remain pending.
 - FPS limits of 30/60/120/144/240 and unlimited are caps, not hardware-independent performance guarantees.
-- Dimension backdrops are non-interactive scenery; larger arena-template variety and playable safe islands remain future work.
+- Three deterministic arena templates are implemented. Dimension backdrops remain non-interactive scenery; playable safe islands remain future work.
 - Two unused template packages remain (`collab-proxy`, `multiplayer.center`); they do not block the build.
 - Enemy windup/recovery intentionally appears stationary in telemetry; this is not a navigation stall.
 
 ## Next
 
-1. Alternate secondary-ability choices before a run, additional arena templates/playable safe islands and optional hit-stop/camera feedback.
+1. Playable safe islands and optional hit-stop/camera feedback with accessibility settings.
 2. Broader instant loot, a room map/challenge route and saving the active run with relics.
 3. Full remapping/gamepad navigation, effect-quality options and manual listening/balance review.
 4. Long-run memory/performance profiling and a current verified Windows build.

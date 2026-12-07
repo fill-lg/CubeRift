@@ -62,6 +62,8 @@ namespace CubeRift
         public int RoomInLocation { get; private set; } = 1;
         public int RoomsInLocation { get; private set; } = 4;
         public int RoomSeed { get; private set; }
+        public ArenaTemplateKind ArenaTemplate { get; private set; }
+        public string ArenaTemplateName => ArenaTemplateBuilder.Name(ArenaTemplate);
         public bool IsFinalRoom => RoomInLocation >= RoomsInLocation;
         public string DimensionName => dimension.ToString().ToUpperInvariant();
         public RoomRouteType CurrentRoute { get; private set; } = RoomRouteType.Battle;
@@ -140,7 +142,7 @@ namespace CubeRift
             flow.SetRoomIdentity(Depth, DimensionName, LocationDepth, RoomInLocation, RoomsInLocation);
             flow.ConfigureEncounter(currentPortal, currentExit, enemies);
             targetLock.RefreshEnemies();
-            Debug.Log($"RUN READY seed={runSeed} room_seed={RoomSeed} dimension={DimensionName} location={LocationDepth} room={RoomInLocation}/{RoomsInLocation} enemies={enemies.Count}");
+            Debug.Log($"RUN READY seed={runSeed} room_seed={RoomSeed} dimension={DimensionName} location={LocationDepth} room={RoomInLocation}/{RoomsInLocation} arena={ArenaTemplateName} enemies={enemies.Count}");
             Debug.Log($"SANCTUARY available location={LocationDepth} depth={Depth} source=run_start");
         }
 
@@ -236,7 +238,7 @@ namespace CubeRift
             playerController.enabled = true;
             transitioning = false;
             flow.BeginGeneratedRoom();
-            Debug.Log($"ROOM ENTERED depth={Depth} dimension={DimensionName} location={LocationDepth} room={RoomInLocation}/{RoomsInLocation} final={(IsFinalRoom ? 1 : 0)} room_seed={RoomSeed} enemies={enemies.Count}");
+            Debug.Log($"ROOM ENTERED depth={Depth} dimension={DimensionName} location={LocationDepth} room={RoomInLocation}/{RoomsInLocation} final={(IsFinalRoom ? 1 : 0)} room_seed={RoomSeed} arena={ArenaTemplateName} enemies={enemies.Count}");
         }
 
         private int SeedForDepth(int depth) => unchecked(runSeed + depth * 7919 + LocationDepth * 104729);
@@ -550,8 +552,13 @@ namespace CubeRift
                 new[] { new Vector3(-8f, 0f, -7f), new Vector3(8f, 0f, -7f), new Vector3(-10f, 0f, 5f), new Vector3(10f, 0f, 5f), new Vector3(-6f, 0f, 1f), new Vector3(6f, 0f, 1f) },
                 new[] { new Vector3(-10f, 0f, -4f), new Vector3(10f, 0f, -4f), new Vector3(-7f, 0f, 8f), new Vector3(7f, 0f, 8f), new Vector3(-6f, 0f, -9f), new Vector3(6f, 0f, -9f) }
             };
-            Vector3[] columns = layouts[random.Next(layouts.Length)];
-            for (int i = 0; i < columns.Length; i++) BuildColumn(currentRoom, columns[i], i, stone, stoneDark, crystal);
+            ArenaTemplate = ArenaTemplateBuilder.Select(RoomSeed);
+            if (ArenaTemplate == ArenaTemplateKind.Citadel)
+            {
+                Vector3[] columns = layouts[random.Next(layouts.Length)];
+                for (int i = 0; i < columns.Length; i++) BuildColumn(currentRoom, columns[i], i, stone, stoneDark, crystal);
+            }
+            else ArenaTemplateBuilder.Build(ArenaTemplate, currentRoom, stone, stoneDark, rune, crystal);
 
             for (int i = 0; i < 12; i++)
             {
@@ -784,7 +791,7 @@ namespace CubeRift
                     ambientMotion = $"ambient_sample={sample.name} ambient_y={sample.localPosition.y:0.000} ambient_yaw={sample.localEulerAngles.y:0.00}";
                 }
             }
-            return $"depth={Depth} dimension={DimensionName} location={LocationDepth} room={RoomInLocation}/{RoomsInLocation} final={(IsFinalRoom ? 1 : 0)} room_seed={RoomSeed} route={CurrentRoute} route_reward={CurrentRouteReward:0.00} sanctuary_available={(SanctuaryAvailable ? 1 : 0)} enemies={flow.EnemiesRemaining} portal={(currentPortal != null && currentPortal.IsActive ? 1 : 0)} exit={(currentExit != null && currentExit.IsActive ? 1 : 0)} batch_static={staticEnvironmentRenderers} batch_dynamic={dynamicEnvironmentRenderers} {ambientMotion} {(specialCoordinator != null ? specialCoordinator.QaTel() : "special_owner=None")} {(destructibleArena != null ? destructibleArena.QaTel() : "props=none")} {(arenaHazards != null ? arenaHazards.QaTel() : "hazards=none")} {(cameraRig != null ? cameraRig.QaTel() : "camera=None")}";
+            return $"depth={Depth} dimension={DimensionName} location={LocationDepth} room={RoomInLocation}/{RoomsInLocation} final={(IsFinalRoom ? 1 : 0)} room_seed={RoomSeed} arena={ArenaTemplateName} route={CurrentRoute} route_reward={CurrentRouteReward:0.00} sanctuary_available={(SanctuaryAvailable ? 1 : 0)} enemies={flow.EnemiesRemaining} portal={(currentPortal != null && currentPortal.IsActive ? 1 : 0)} exit={(currentExit != null && currentExit.IsActive ? 1 : 0)} batch_static={staticEnvironmentRenderers} batch_dynamic={dynamicEnvironmentRenderers} {ambientMotion} {(specialCoordinator != null ? specialCoordinator.QaTel() : "special_owner=None")} {(destructibleArena != null ? destructibleArena.QaTel() : "props=none")} {(arenaHazards != null ? arenaHazards.QaTel() : "hazards=none")} {(cameraRig != null ? cameraRig.QaTel() : "camera=None")}";
         }
 
         private sealed class Theme

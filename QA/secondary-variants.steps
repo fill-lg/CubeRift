@@ -1,0 +1,79 @@
+wait 1
+riftmetareset
+key Digit1
+key Digit5
+waitlog HERO SECONDARY VARIANT: class=Warrior variant=1 3
+shot warrior_variant_title
+audit hud 1280x720
+click @START
+wait 1
+playerdamage 40
+hold W 1.45
+key Q
+wait 0.2
+key E
+waitlog HERO SECONDARY CAST: class=Warrior name=GUARD PULSE 3
+wait 0.18
+shot warrior_guard_telegraph
+waitlog SECONDARY HIT: class=Warrior name=GUARD PULSE 4
+shot warrior_guard_pulse
+wait 0.4
+tel
+audit hud 1280x720
+key Escape
+wait 0.2
+click @MENU
+wait 1
+key Digit2
+click @SECONDARYALTERNATEBUTTON
+waitlog HERO SECONDARY VARIANT: class=Archer variant=1 3
+shot archer_variant_title
+audit hud 1280x720
+click @START
+wait 1
+key Q
+wait 0.2
+key E
+waitlog HERO SECONDARY CAST: class=Archer name=POWER SHOT 3
+wait 0.12
+shot archer_power_windup
+waitlog PROJECTILE HIT 5
+shot archer_power_hit
+wait 0.3
+tel
+audit hud 1280x720
+key Escape
+wait 0.2
+click @MENU
+wait 1
+key Digit3
+key Digit5
+waitlog HERO SECONDARY VARIANT: class=Mage variant=1 3
+shot mage_variant_title
+audit hud 1280x720
+click @START
+wait 1
+key Q
+wait 0.2
+key E
+waitlog HERO SECONDARY CAST: class=Mage name=RIFT STORM 3
+wait 0.2
+shot mage_storm_telegraph
+waitlog SECONDARY HIT: class=Mage name=RIFT STORM 5
+shot mage_storm_first
+wait 1.3
+shot mage_storm_after
+tel
+audit hud 1280x720
+key E
+wait 0.2
+tel
+key Escape
+wait 0.2
+click @MENU
+wait 1
+key Digit1
+key Digit4
+waitlog HERO SECONDARY VARIANT: class=Warrior variant=0 3
+shot warrior_default_restored
+quit

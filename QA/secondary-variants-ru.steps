@@ -1,0 +1,29 @@
+wait 1
+click @SETTINGS
+wait 0.3
+click @LanguageButton
+wait 0.3
+click @BackButton
+wait 0.3
+key Digit1
+key Digit5
+wait 0.3
+shot warrior_variant_ru
+audit hud 1280x720,1600x900
+key Digit2
+wait 0.2
+click @SECONDARYALTERNATEBUTTON
+wait 0.3
+shot archer_variant_ru
+audit hud 1280x720,1600x900
+key Digit3
+wait 0.2
+key Digit5
+wait 0.3
+shot mage_variant_ru
+audit hud 1280x720,1600x900
+click @START
+wait 1
+shot mage_variant_hud_ru
+audit hud 1280x720,1600x900
+quit

@@ -50,6 +50,8 @@ namespace CubeRift
 
         private Button[] upgradeButtons;
         private UpgradeCardView[] upgradeCards;
+        private UnityEngine.UI.Button secondaryDefaultButton;
+        private UnityEngine.UI.Button secondaryAlternateButton;
         private RunChoicePanelController routeChoicePanel;
         private RunChoicePanelController relicChoicePanel;
         private SettingsPanelController settingsPanel;
@@ -96,6 +98,7 @@ namespace CubeRift
                 settingsPanel.ApplyBindings(FindAnyObjectByType<ThirdPersonCameraRig>(), FindAnyObjectByType<DimensionAudioController>());
             }
             else Debug.LogWarning("SETTINGS UI: SettingsPanelController missing from GameUI");
+            CreateSecondaryVariantButtons();
             cyrillicFont = Resources.Load<TMP_FontAsset>("Fonts & Materials/LiberationSans SDF - Fallback");
             if (cyrillicFont != null)
                 foreach (TMP_Text text in titleScreen.transform.parent.GetComponentsInChildren<TMP_Text>(true)) text.font = cyrillicFont;
@@ -126,6 +129,32 @@ namespace CubeRift
             if (settingsPanel == null || !settingsPanel.IsVisible) return false;
             settingsPanel.Hide();
             return true;
+        }
+
+        private void CreateSecondaryVariantButtons()
+        {
+            secondaryDefaultButton = CloneButton(warriorButton, "SecondaryDefaultButton", new Vector2(34f, -488f), 368f);
+            secondaryAlternateButton = CloneButton(warriorButton, "SecondaryAlternateButton", new Vector2(428f, -488f), 368f);
+            ConfigureSecondaryButton(secondaryDefaultButton, 0);
+            ConfigureSecondaryButton(secondaryAlternateButton, 1);
+
+            RectTransform experienceBack = titleScreen.transform.Find("ClassCard/ClassMetaXpBack") as RectTransform;
+            if (experienceBack != null) experienceBack.anchoredPosition = new Vector2(38f, -523f);
+            RectTransform hint = titleScreen.transform.Find("ClassCard/ClassHint") as RectTransform;
+            if (hint != null) hint.anchoredPosition = new Vector2(38f, -578f);
+        }
+
+        private void ConfigureSecondaryButton(UnityEngine.UI.Button button, int variant)
+        {
+            button.onClick.RemoveAllListeners();
+            button.onClick.AddListener(() => SelectSecondaryVariant(variant));
+            RectTransform rect = button.GetComponent<RectTransform>();
+            rect.sizeDelta = new Vector2(rect.sizeDelta.x, 52f);
+            TMP_Text label = button.GetComponentInChildren<TMP_Text>();
+            if (label == null) return;
+            label.rectTransform.sizeDelta = new Vector2(rect.sizeDelta.x - 20f, 46f);
+            label.fontSize = 16f;
+            label.textWrappingMode = TextWrappingModes.NoWrap;
         }
 
         private void CreateSettingsButtons()
@@ -213,6 +242,8 @@ namespace CubeRift
                 if (keyboard.digit1Key.wasPressedThisFrame) SelectClass(HeroClass.Warrior);
                 if (keyboard.digit2Key.wasPressedThisFrame) SelectClass(HeroClass.Archer);
                 if (keyboard.digit3Key.wasPressedThisFrame) SelectClass(HeroClass.Mage);
+                if (keyboard.digit4Key.wasPressedThisFrame) SelectSecondaryVariant(0);
+                if (keyboard.digit5Key.wasPressedThisFrame) SelectSecondaryVariant(1);
             }
             else if (flow.State == GameState.Upgrade && keyboard != null)
             {
@@ -250,7 +281,7 @@ namespace CubeRift
             abilityFill.fillAmount = 1f - Mathf.Clamp01(warrior.AbilityCooldown / warrior.AbilityCooldownDuration);
             if (secondaryAbilityText != null)
             {
-                string secondaryAbility = AbilityName(warrior.Class, true);
+                string secondaryAbility = Localization.T(warrior.SecondaryAbilityLocalizationKey);
                 secondaryAbilityText.text = warrior.SecondaryAbilityCooldown <= 0f
                     ? Localization.T("hud.ability_ready", "E", secondaryAbility)
                     : Localization.T("hud.ability_cooldown", "E", secondaryAbility, warrior.SecondaryAbilityCooldown);
@@ -282,8 +313,12 @@ namespace CubeRift
         {
             selectedClass = heroClass;
             warrior.ConfigureClass(heroClass);
-            classDescription.text = HeroClassInfo.Description(heroClass);
+            string heroKey = heroClass.ToString().ToLowerInvariant();
+            classDescription.text = warrior.SecondaryAbilityVariant == 0
+                ? HeroClassInfo.Description(heroClass)
+                : Localization.T($"class.{heroKey}.description_alt");
             RefreshMeta(heroClass);
+            RefreshSecondaryVariantButtons();
             RefreshClassButton(warriorButton, heroClass == HeroClass.Warrior);
             RefreshClassButton(archerButton, heroClass == HeroClass.Archer);
             RefreshClassButton(mageButton, heroClass == HeroClass.Mage);
@@ -295,6 +330,25 @@ namespace CubeRift
                 Debug.Log($"HERO CLASS: {heroClass}");
                 if (EventSystem.current != null) EventSystem.current.SetSelectedGameObject(startButton.gameObject);
             }
+        }
+
+        private void SelectSecondaryVariant(int variant)
+        {
+            if (!warrior.SetSecondaryVariant(variant)) return;
+            SelectClass(selectedClass, false);
+            if (EventSystem.current != null) EventSystem.current.SetSelectedGameObject(startButton.gameObject);
+        }
+
+        private void RefreshSecondaryVariantButtons()
+        {
+            if (secondaryDefaultButton == null || secondaryAlternateButton == null) return;
+            string hero = warrior.Class.ToString().ToLowerInvariant();
+            TMP_Text defaultLabel = secondaryDefaultButton.GetComponentInChildren<TMP_Text>();
+            TMP_Text alternateLabel = secondaryAlternateButton.GetComponentInChildren<TMP_Text>();
+            if (defaultLabel != null) defaultLabel.text = $"4 E  {Localization.T($"ability.{hero}.secondary")}";
+            if (alternateLabel != null) alternateLabel.text = $"5 E  {Localization.T($"ability.{hero}.secondary_alt")}";
+            RefreshClassButton(secondaryDefaultButton, warrior.SecondaryAbilityVariant == 0);
+            RefreshClassButton(secondaryAlternateButton, warrior.SecondaryAbilityVariant == 1);
         }
 
         private void RefreshMeta(HeroClass heroClass)

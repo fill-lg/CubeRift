@@ -8,6 +8,8 @@ namespace CubeRift
     [RequireComponent(typeof(CharacterController), typeof(Health))]
     public sealed class WarriorController : MonoBehaviour
     {
+        private static readonly int[] selectedSecondaryVariants = new int[3];
+
         [SerializeField] private Transform cameraTransform;
         [SerializeField] private VoxelActorAnimator animator;
         [SerializeField] private Health enemyHealth;
@@ -78,6 +80,9 @@ namespace CubeRift
         public Material ArrowMaterial => arrowMaterial;
         public Material MagicMaterial => magicMaterial;
         public string SecondaryAbilityName => CurrentSecondary != null ? CurrentSecondary.AbilityName : "SECOND SKILL";
+        public int SecondaryAbilityVariant => selectedSecondaryVariants[(int)Class];
+        public string SecondaryAbilityLocalizationKey =>
+            $"ability.{Class.ToString().ToLowerInvariant()}.{(SecondaryAbilityVariant == 0 ? "secondary" : "secondary_alt")}";
         public float SecondaryAbilityCooldown => CurrentSecondary != null ? CurrentSecondary.Cooldown : 0f;
         public float SecondaryAbilityCooldownDuration => CurrentSecondary != null ? CurrentSecondary.CooldownDuration : 1f;
         public int SecondaryAbilityUseCount => CurrentSecondary != null ? CurrentSecondary.UseCount : 0;
@@ -87,7 +92,8 @@ namespace CubeRift
             {
                 if (secondaryAbilities == null) return null;
                 for (int i = 0; i < secondaryAbilities.Length; i++)
-                    if (secondaryAbilities[i] != null && secondaryAbilities[i].AbilityClass == Class)
+                    if (secondaryAbilities[i] != null && secondaryAbilities[i].AbilityClass == Class &&
+                        secondaryAbilities[i].VariantIndex == SecondaryAbilityVariant)
                         return secondaryAbilities[i];
                 return null;
             }
@@ -116,8 +122,11 @@ namespace CubeRift
             secondaryAbilities = new HeroSecondaryAbility[]
             {
                 gameObject.AddComponent<ShieldChargeAbility>(),
+                gameObject.AddComponent<GuardPulseAbility>(),
                 gameObject.AddComponent<ArrowRainAbility>(),
-                gameObject.AddComponent<ChainLightningAbility>()
+                gameObject.AddComponent<PowerShotAbility>(),
+                gameObject.AddComponent<ChainLightningAbility>(),
+                gameObject.AddComponent<RiftStormAbility>()
             };
             for (int i = 0; i < secondaryAbilities.Length; i++) secondaryAbilities[i].Configure(this);
 
@@ -160,6 +169,19 @@ namespace CubeRift
             abilityAction.Dispose();
             secondaryAction.Dispose();
             dodgeAction.Dispose();
+        }
+
+        public bool SetSecondaryVariant(int variantIndex)
+        {
+            if (variantIndex < 0 || variantIndex > 1 || GameFlow.Instance == null || GameFlow.Instance.State != GameState.Title)
+                return false;
+            selectedSecondaryVariants[(int)Class] = variantIndex;
+            if (secondaryAbilities != null)
+                for (int i = 0; i < secondaryAbilities.Length; i++)
+                    if (secondaryAbilities[i] != null && secondaryAbilities[i].AbilityClass == Class)
+                        secondaryAbilities[i].ResetForClassChange();
+            Debug.Log($"HERO SECONDARY VARIANT: class={Class} variant={variantIndex} name={SecondaryAbilityName}");
+            return true;
         }
 
         public void ConfigureClass(HeroClass nextClass)
@@ -485,6 +507,6 @@ namespace CubeRift
         }
 
         public string QaTel() =>
-            $"class={Class} hp={health.Current:0}/{health.Maximum:0} dodge={dodgeCooldown:0.00} ability={AbilityName} ability_cd={abilityCooldown:0.00} ability_cd_duration={AbilityCooldownDuration:0.00} ability_uses={abilityUses} ability_damage={AbilityDamage:0.0} ability_radius={AbilityRadius:0.00} ability_projectiles={AbilityProjectileCount} {CurrentSecondary?.QaTel()} attacks={attacks} target={(targetLock != null && targetLock.Current != null ? targetLock.Current.name : "None")} state={GameFlow.Instance?.State} {progression.QaTel()} {CombatProjectile.PoolTelemetry}";
+            $"class={Class} hp={health.Current:0}/{health.Maximum:0} dodge={dodgeCooldown:0.00} ability={AbilityName} ability_cd={abilityCooldown:0.00} ability_cd_duration={AbilityCooldownDuration:0.00} ability_uses={abilityUses} ability_damage={AbilityDamage:0.0} ability_radius={AbilityRadius:0.00} ability_projectiles={AbilityProjectileCount} secondary_variant={SecondaryAbilityVariant} {CurrentSecondary?.QaTel()} attacks={attacks} target={(targetLock != null && targetLock.Current != null ? targetLock.Current.name : "None")} state={GameFlow.Instance?.State} {progression.QaTel()} {CombatProjectile.PoolTelemetry}";
     }
 }
