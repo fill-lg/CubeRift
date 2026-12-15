@@ -14,6 +14,33 @@ namespace CubeRift
     {
         public static GameFlow Instance { get; private set; }
         private static bool autoStart;
+        internal static RunSaveData PendingResume { get; private set; }
+
+        public void ContinueRun()
+        {
+            if (State != GameState.Title || PendingResume != null) return;
+            PendingResume = RunSaveSystem.LoadRun();
+            if (PendingResume == null) return;
+            Time.timeScale = 1f;
+            SceneManager.LoadScene(SceneManager.GetActiveScene().buildIndex);
+        }
+
+        private void ResumeCheckpoint(RunSaveData data)
+        {
+            hud.SelectClass(data.Hero);
+            run.RestoreHero(data);
+            RunTime = data.Elapsed;
+            opening = data.Stage != GameState.Playing;
+            if (data.Stage == GameState.Playing) SetState(GameState.Playing);
+            else if (data.Stage == GameState.RiftOpen) CompleteRoomClear();
+            else if (Progression.PendingChoices > 0)
+            {
+                Progression.PrepareDraft();
+                SetState(GameState.Upgrade);
+            }
+            else ContinueAfterUpgrades();
+            Debug.Log($"RUN RESUMED: stage={State} depth={RoomDepth} {warrior.QaTel()}");
+        }
 
         [SerializeField] private Health playerHealth;
         [SerializeField] private Health orcHealth;
@@ -81,6 +108,13 @@ namespace CubeRift
 
         private void Start()
         {
+            if (PendingResume != null)
+            {
+                var checkpoint = PendingResume;
+                PendingResume = null;
+                ResumeCheckpoint(checkpoint);
+                return;
+            }
             if (enemies.Count == 0 && orcHealth != null) ConfigureEncounter(portal, null, new[] { orcHealth });
             if (autoStart)
             {
@@ -158,7 +192,11 @@ namespace CubeRift
         }
 
         public void PrepareTransition() => SetState(GameState.Transitioning);
-        public void BeginGeneratedRoom() => SetState(GameState.Playing);
+        public void BeginGeneratedRoom()
+        {
+            SetState(GameState.Playing);
+            RunSaveSystem.SaveRun(run?.CaptureRunSaveData());
+        }
 
         public void StartGame()
         {
@@ -167,17 +205,7 @@ namespace CubeRift
             Progression.Relics.ResetRun();
             playerHealth.transform.rotation = Quaternion.Euler(0f, 180f, 0f);
 
-            var saved = RunSaveSystem.LoadRun();
-            if (saved != null && run != null)
-            {
-                run.ApplyRunSaveData(saved);
-                Debug.Log($"RUN RESUMED: depth={saved.Depth} location={saved.LocationDepth} room={saved.RoomInLocation} node={saved.CurrentMapNode}");
-            }
-            else
-            {
-                RunSaveSystem.DeleteRun();
-            }
-
+            RunSaveSystem.DeleteRun();
             SetState(GameState.Playing);
             HeroClass heroClass = warrior.Class;
             Debug.Log($"LEVEL START: class={heroClass} secondary={warrior.SecondaryAbilityName} secondary_variant={warrior.SecondaryAbilityVariant} depth={RoomDepth} dimension={DimensionName} location={LocationDepth} room={RoomInLocation}/{RoomsInLocation} enemies={EnemiesRemaining}");
@@ -198,7 +226,6 @@ namespace CubeRift
 
         public void ReturnToTitle()
         {
-            RunSaveSystem.DeleteRun();
             autoStart = false;
             Time.timeScale = 1f;
             SceneManager.LoadScene(SceneManager.GetActiveScene().buildIndex);
@@ -254,7 +281,6 @@ namespace CubeRift
             experience = Mathf.Max(1, Mathf.RoundToInt(experience * xpBonus));
             Progression.AddExperience(experience);
             Progression.RecordKill(experience);
-            RunSaveSystem.SaveRun(run?.CaptureRunSaveData());
             float killHealing = Progression.KillHealing;
             if (killHealing > 0f)
             {
@@ -286,7 +312,6 @@ namespace CubeRift
             int roomBonus = ScaleRoomReward(20 + (RoomDepth - 1) * 5);
             Progression.AddExperience(roomBonus);
             Progression.RecordRoomClear(roomBonus);
-            RunSaveSystem.SaveRun(run?.CaptureRunSaveData());
             Debug.Log($"ROOM REWARD: depth={RoomDepth} xp={roomBonus}");
             if (Progression.PendingChoices > 0)
             {
@@ -403,6 +428,10 @@ namespace CubeRift
         private void SetState(GameState next)
         {
             State = next;
+            if (next == GameState.Upgrade || next == GameState.RelicDraft ||
+                next == GameState.RouteChoice || next == GameState.RiftOpen ||
+                (next == GameState.Map && mapAwaitingSelection && opening))
+                RunSaveSystem.SaveRun(run?.CaptureRunSaveData());
             bool frozen = next == GameState.Title || next == GameState.Paused || next == GameState.Upgrade || next == GameState.RelicDraft || next == GameState.Map || next == GameState.RouteChoice || next == GameState.Victory || next == GameState.Defeat;
             Time.timeScale = frozen ? 0f : 1f;
             Cursor.visible = frozen;

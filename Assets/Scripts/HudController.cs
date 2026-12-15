@@ -57,6 +57,27 @@ namespace CubeRift
         private SettingsPanelController settingsPanel;
         private TMP_FontAsset cyrillicFont;
         private float nextHudRefresh;
+        private Button continueButton;
+
+        private void CreateContinueButton()
+        {
+            if (GameFlow.PendingResume != null || !RunSaveSystem.SaveExists() || RunSaveSystem.LoadRun() == null) return;
+            RectTransform rect = startButton.GetComponent<RectTransform>();
+            float width = (rect.sizeDelta.x - 16f) / 2f;
+            rect.sizeDelta = new Vector2(width, rect.sizeDelta.y);
+            continueButton = CloneButton(startButton, "ContinueButton",
+                rect.anchoredPosition + new Vector2(width + 16f, 0), width);
+            continueButton.onClick.RemoveAllListeners();
+            continueButton.onClick.AddListener(flow.ContinueRun);
+            foreach (Button button in new[] { startButton, continueButton })
+            {
+                var label = button.GetComponentInChildren<TMP_Text>();
+                label.rectTransform.sizeDelta = new Vector2(width - 12f, label.rectTransform.sizeDelta.y);
+                label.enableAutoSizing = true;
+                label.fontSizeMin = 12f;
+                label.fontSizeMax = 24f;
+            }
+        }
 
         private void Awake()
         {
@@ -99,6 +120,7 @@ namespace CubeRift
             }
             else Debug.LogWarning("SETTINGS UI: SettingsPanelController missing from GameUI");
             CreateSecondaryVariantButtons();
+            CreateContinueButton();
             cyrillicFont = Resources.Load<TMP_FontAsset>("Fonts & Materials/LiberationSans SDF - Fallback");
             if (cyrillicFont != null)
                 foreach (TMP_Text text in titleScreen.transform.parent.GetComponentsInChildren<TMP_Text>(true)) text.font = cyrillicFont;
@@ -116,7 +138,8 @@ namespace CubeRift
         private void OnLanguageChanged()
         {
             if (warrior == null || flow == null) return;
-            SelectClass(selectedClass, false);
+            BindStaticLocalization();
+            if (flow.State == GameState.Title) SelectClass(selectedClass, false);
             if (flow.State == GameState.Upgrade) RefreshDraft();
             else if (flow.State == GameState.RouteChoice) RefreshRouteDraft();
             else if (flow.State == GameState.RelicDraft) RefreshRelicDraft();
@@ -205,7 +228,9 @@ namespace CubeRift
         {
             BindText(titleScreen.transform, "TitleCard/Eyebrow", "menu.eyebrow");
             BindText(titleScreen.transform, "TitleCard/Tagline", "menu.tagline");
-            BindText(titleScreen.transform, "TitleCard/StartButton/StartButtonLabel", "menu.start");
+            BindText(titleScreen.transform, "TitleCard/StartButton/StartButtonLabel", continueButton != null ? "menu.new" : "menu.start");
+            if (continueButton != null)
+                continueButton.GetComponentInChildren<TMP_Text>().text = Localization.T("menu.continue");
             BindText(titleScreen.transform, "TitleCard/QuitButton/QuitButtonLabel", "menu.quit");
             BindText(titleScreen.transform, "ClassCard/ClassTitle", "menu.choose_hero");
             BindText(titleScreen.transform, "ClassCard/ClassHint", "menu.class_hint");

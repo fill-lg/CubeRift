@@ -5,7 +5,7 @@ using UnityEngine;
 namespace CubeRift
 {
     /// <summary>
-    /// Run-local boss relics. There is deliberately no persistence: a new
+    /// Run-local boss relics. A new
     /// HeroProgression (scene restart) or ResetRun starts with an empty loadout.
     /// </summary>
     public sealed class BossRelicSystem
@@ -150,6 +150,13 @@ namespace CubeRift
             warrior.ApplyProgression(progression.GetModifiers(warrior.Class), false, 0f);
             Debug.Log($"RELIC RESET: class={relicClass} reason=new_run");
             RunReset?.Invoke();
+        }
+
+        internal void Restore(List<string> ids)
+        {
+            ClearState(warrior.Class);
+            foreach (var id in ids)
+                activeRelics.Add((BossRelicId)Enum.Parse(typeof(BossRelicId), id));
         }
 
         public HeroStatModifiers GetModifiers(HeroClass heroClass)

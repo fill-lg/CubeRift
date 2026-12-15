@@ -15,6 +15,8 @@ namespace CubeRift
         {
             ["menu.eyebrow"] = "A VOXEL ROGUELIKE",
             ["menu.tagline"] = "CLEAR THE ROOMS. CROSS THE RIFT.\nHOW DEEP CAN YOU GO?",
+            ["menu.new"] = "NEW RUN",
+            ["menu.continue"] = "CONTINUE",
             ["menu.start"] = "START",
             ["menu.quit"] = "QUIT",
             ["menu.settings"] = "SETTINGS",
@@ -206,6 +208,8 @@ namespace CubeRift
         {
             ["menu.eyebrow"] = "ВОКСЕЛЬНЫЙ РОГАЛИК",
             ["menu.tagline"] = "ЗАЧИЩАЙ КОМНАТЫ. ПЕРЕХОДИ СКВОЗЬ РАЗЛОМ.\nКАК ГЛУБОКО ТЫ СМОЖЕШЬ ЗАЙТИ?",
+            ["menu.new"] = "НОВАЯ ИГРА",
+            ["menu.continue"] = "ПРОДОЛЖИТЬ",
             ["menu.start"] = "НАЧАТЬ",
             ["menu.quit"] = "ВЫЙТИ",
             ["menu.settings"] = "НАСТРОЙКИ",

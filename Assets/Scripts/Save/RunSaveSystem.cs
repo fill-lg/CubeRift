@@ -13,7 +13,7 @@ namespace CubeRift
     /// </summary>
     public static class RunSaveSystem
     {
-        private const int Version = 1;
+        private const int Version = 2;
         private static string savePath;
         private static bool qaIsolated;
 
@@ -35,13 +35,37 @@ namespace CubeRift
             }
         }
 
+        private static bool Valid(RunSaveData d)
+        {
+            if (d == null || d.Version != Version || d.Depth < 1 || d.LocationDepth < 1 ||
+                d.RoomsInLocation < 4 || d.RoomsInLocation > 8 || d.RoomInLocation < 1 ||
+                d.RoomInLocation > d.RoomsInLocation || d.PlayerLevel < 1 || d.PlayerXP < 0 ||
+                d.PendingChoices < 0 || d.PendingChoices >= d.PlayerLevel ||
+                (d.Stage == GameState.Upgrade) != (d.PendingChoices > 0) ||
+                !(d.PlayerHP > 0 && d.PlayerHP <= d.PlayerMaxHP && d.PlayerMaxHP < float.PositiveInfinity) ||
+                d.SecondaryVariant < 0 || d.SecondaryVariant > 1 ||
+                !Enum.IsDefined(typeof(HeroClass), d.Hero) ||
+                !Enum.IsDefined(typeof(RoomRouteType), d.CurrentRoute) ||
+                (d.Dimension != "OVERWORLD" && d.Dimension != "NETHER" && d.Dimension != "END") ||
+                string.IsNullOrEmpty(d.CurrentMapNode) || d.VisitedMapNodes == null ||
+                d.Upgrades == null || d.ActiveRelics == null || d.ActiveRelics.Count > BossRelicSystem.MaxActiveRelics)
+                return false;
+            foreach (var id in d.Upgrades)
+                if (!Enum.IsDefined(typeof(HeroUpgradeId), id)) return false;
+            foreach (var id in d.ActiveRelics)
+                if (string.IsNullOrEmpty(id) || !Enum.IsDefined(typeof(BossRelicId), id)) return false;
+            return d.Stage == GameState.Playing || d.Stage == GameState.Upgrade ||
+                d.Stage == GameState.RelicDraft || d.Stage == GameState.Map ||
+                d.Stage == GameState.RouteChoice || d.Stage == GameState.RiftOpen;
+        }
+
         public static bool SaveExists()
         {
             EnsurePath();
             return File.Exists(savePath);
         }
 
-        /// <summary>Save the current run state. Called after every reward.</summary>
+        /// <summary>Save the current run state. Called at checkpoints.</summary>
         public static void SaveRun(RunSaveData data)
         {
             if (data == null) return;
@@ -80,7 +104,7 @@ namespace CubeRift
             {
                 string json = File.ReadAllText(savePath, Encoding.UTF8);
                 RunSaveData data = JsonUtility.FromJson<RunSaveData>(json);
-                if (data == null || data.Version != Version)
+                if (!Valid(data))
                     throw new InvalidDataException("Unsupported or incomplete run save JSON");
                 Debug.Log($"RUN LOAD: path={savePath} depth={data.Depth} location={data.LocationDepth} room={data.RoomInLocation} qa_isolated={qaIsolated}");
                 return data;
@@ -98,6 +122,7 @@ namespace CubeRift
                 catch (Exception backupError)
                 {
                     Debug.LogWarning($"RUN SAVE CORRUPT BACKUP FAILED: {backupError.Message}");
+                    return null;
                 }
                 try { File.Delete(savePath); } catch { }
                 return null;

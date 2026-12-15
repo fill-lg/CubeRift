@@ -54,6 +54,7 @@ namespace CubeRift
     {
         private sealed class ClassProgress
         {
+            public readonly List<HeroUpgradeId> Upgrades = new List<HeroUpgradeId>();
             public int Level = 1;
             public int Experience;
             public int PendingChoices;
@@ -168,6 +169,30 @@ namespace CubeRift
             Debug.Log($"META PERKS APPLIED: class={warrior.Class} rank={currentRank} {StatsTel()}");
         }
 
+        internal void SaveProgress(RunSaveData data)
+        {
+            data.Upgrades.AddRange(State.Upgrades);
+            data.MetaXP = RunMetaExperience;
+        }
+
+        internal void RestoreProgress(RunSaveData data)
+        {
+            draft = null;
+            State.Level = data.PlayerLevel;
+            State.Experience = data.PlayerXP;
+            State.PendingChoices = data.PendingChoices;
+            RunMetaExperience = data.MetaXP;
+            State.Upgrades.Clear();
+            State.Modifiers = HeroStatModifiers.Default;
+            foreach (var id in data.Upgrades)
+            {
+                State.Upgrades.Add(id);
+                Apply(ref State.Modifiers, id);
+            }
+            relics.Restore(data.ActiveRelics);
+            warrior.ApplyProgression(GetModifiers(warrior.Class), false, 0f);
+        }
+
         public void PrepareDraft()
         {
             if (State.PendingChoices <= 0) { draft = null; return; }
@@ -202,6 +227,7 @@ namespace CubeRift
         public void GrantUpgrade(HeroUpgradeId id)
         {
             ClassProgress progress = State;
+            progress.Upgrades.Add(id);
             Apply(ref progress.Modifiers, id);
             warrior.ApplyProgression(GetModifiers(warrior.Class), false, id == HeroUpgradeId.Vitality ? 15f : 0f);
             Debug.Log($"UPGRADE APPLIED: class={warrior.Class} upgrade={id} {StatsTel()}");

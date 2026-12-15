@@ -99,6 +99,18 @@ namespace CubeRift
             }
         }
 
+        internal void RestorePosition(string id, List<string> visited)
+        {
+            CurrentNode = GetNode(id) ?? StartNode;
+            foreach (var node in nodes)
+            {
+                node.Visited = visited.Contains(node.Id);
+                node.IsCurrent = node == CurrentNode;
+                node.Unlocked = node.IsCurrent || node.Visited;
+            }
+            UnlockNeighbors(CurrentNode);
+        }
+
         public bool TryMoveTo(string nodeId)
         {
             if (!byId.TryGetValue(nodeId, out LocationMapNode target)) return false;

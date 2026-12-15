@@ -51,6 +51,7 @@ namespace CubeRift
         private bool flankerAssigned;
         private GameObject portalTemplate;
         private int runSeed;
+        private int mapSeed;
         private bool transitioning;
         private Dimension dimension = Dimension.Overworld;
         private int sanctuaryRechargeLocation;
@@ -116,8 +117,16 @@ namespace CubeRift
         {
             runSeed = ReadRunSeed();
             if (HasCommandLineFlag("-bossStart")) RoomInLocation = RoomsInLocation;
+            var checkpoint = GameFlow.PendingResume;
+            if (checkpoint != null) RestoreRoom(checkpoint);
             RoomSeed = SeedForDepth(Depth);
-            InitializeMapGraph();
+            InitializeMapGraph(checkpoint?.MapSeed);
+            if (checkpoint != null)
+            {
+                mapGraph.RestorePosition(checkpoint.CurrentMapNode, checkpoint.VisitedMapNodes);
+                selectedMapNodeId = checkpoint.NextNode;
+                selectedMapRoute = mapGraph.GetNode(checkpoint.CurrentMapNode)?.Type ?? CurrentRoute;
+            }
             CreateTemplates();
 
             if (initialEnemy != null) initialEnemy.gameObject.SetActive(false);
@@ -144,7 +153,7 @@ namespace CubeRift
             ApplyLighting(theme);
             navigation.RemoveData();
             navigation.BuildNavMesh();
-            SpawnEncounter(random);
+            if (checkpoint == null || checkpoint.Stage == GameState.Playing) SpawnEncounter(random);
 
             flow.SetRoomIdentity(Depth, DimensionName, LocationDepth, RoomInLocation, RoomsInLocation);
             flow.ConfigureEncounter(currentPortal, currentExit, enemies);
@@ -215,7 +224,7 @@ namespace CubeRift
                 RoomInLocation = 1;
                 RoomsInLocation = Mathf.Min(8, 3 + LocationDepth);
                 CurrentRoute = RoomRouteType.Battle;
-                InitializeMapGraph();
+                InitializeMapGraph(SeedForDepth(Depth));
                 int nextDimension = UnityEngine.Random.Range(0, 3);
                 if (nextDimension == (int)dimension) nextDimension = (nextDimension + 1) % 3;
                 dimension = (Dimension)nextDimension;
@@ -259,12 +268,13 @@ namespace CubeRift
 
         private int SeedForDepth(int depth) => unchecked(runSeed + depth * 7919 + LocationDepth * 104729);
 
-        private void InitializeMapGraph()
+        private void InitializeMapGraph(int? seed = null)
         {
-            mapGraph = new LocationMapGraph(RoomSeed, LocationDepth, RoomsInLocation);
+            mapSeed = seed ?? RoomSeed;
+            mapGraph = new LocationMapGraph(mapSeed, LocationDepth, RoomsInLocation);
             selectedMapRoute = RoomRouteType.Battle;
             selectedMapNodeId = null;
-            Debug.Log($"MAP GRAPH INIT: location={LocationDepth} rooms={RoomsInLocation} seed={RoomSeed} nodes={mapGraph.NodeCount}");
+            Debug.Log($"MAP GRAPH INIT: location={LocationDepth} rooms={RoomsInLocation} seed={mapSeed} nodes={mapGraph.NodeCount}");
         }
 
         private static int ReadRunSeed()
@@ -845,6 +855,12 @@ namespace CubeRift
 
             var data = new RunSaveData
             {
+                Hero = warrior.Class,
+                Stage = flow.State,
+                Elapsed = flow.RunTime,
+                MapSeed = mapSeed,
+                NextNode = selectedMapNodeId,
+                Sanctuary = SanctuaryAvailable,
                 Depth = Depth,
                 LocationDepth = LocationDepth,
                 RoomInLocation = RoomInLocation,
@@ -861,6 +877,7 @@ namespace CubeRift
                 CurrentMapNode = mapGraph != null && mapGraph.CurrentNode != null ? mapGraph.CurrentNode.Id : null,
             };
 
+            warrior.Progression.SaveProgress(data);
             if (warrior.Progression.Relics != null)
             {
                 foreach (var relic in warrior.Progression.Relics.ActiveRelics)
@@ -878,35 +895,23 @@ namespace CubeRift
             return data;
         }
 
-        /// <summary>Applies a saved run state to the current simulation.</summary>
-        public void ApplyRunSaveData(RunSaveData data)
+        private void RestoreRoom(RunSaveData data)
         {
-            if (data == null) return;
-
+            runSeed = data.RunSeed;
+            dimension = (Dimension)System.Enum.Parse(typeof(Dimension), data.Dimension, true);
             Depth = data.Depth;
             LocationDepth = data.LocationDepth;
             RoomInLocation = data.RoomInLocation;
             RoomsInLocation = data.RoomsInLocation;
-            CurrentRoute = (RoomRouteType)Mathf.Clamp(data.CurrentRoute, 0, 2);
+            CurrentRoute = (RoomRouteType)data.CurrentRoute;
+            SanctuaryAvailable = data.Sanctuary;
+        }
 
-            if (playerHealth != null)
-                playerHealth.RestoreSavedHealth(data.PlayerMaxHP, data.PlayerHP);
-            if (warrior != null)
-                warrior.RestoreSecondaryVariant(data.SecondaryVariant);
-
-            if (mapGraph != null && !string.IsNullOrEmpty(data.CurrentMapNode))
-            {
-                var node = mapGraph.GetNode(data.CurrentMapNode);
-                if (node != null)
-                {
-                    mapGraph.CurrentNode.IsCurrent = false;
-                    mapGraph.CurrentNode = node;
-                    node.IsCurrent = true;
-                    node.Visited = true;
-                }
-            }
-
-            Debug.Log($"RUN SAVE APPLIED: depth={Depth} location={LocationDepth} room={RoomInLocation} node={data.CurrentMapNode} route={CurrentRoute}");
+        internal void RestoreHero(RunSaveData data)
+        {
+            warrior.RestoreSecondaryVariant(data.SecondaryVariant);
+            warrior.Progression.RestoreProgress(data);
+            playerHealth.RestoreSavedHealth(data.PlayerMaxHP, data.PlayerHP);
         }
 
         public string QaTel()
