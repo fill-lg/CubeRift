@@ -8,7 +8,7 @@ using UnityEngine.SceneManagement;
 
 namespace CubeRift
 {
-    public enum GameState { Title, Playing, Paused, Upgrade, RelicDraft, RouteChoice, RiftOpen, Transitioning, Victory, Defeat }
+    public enum GameState { Title, Playing, Paused, Upgrade, RelicDraft, Map, RouteChoice, RiftOpen, Transitioning, Victory, Defeat }
 
     public sealed class GameFlow : MonoBehaviour
     {
@@ -21,6 +21,7 @@ namespace CubeRift
         [SerializeField] private HudController hud;
         [SerializeField] private CinemachineCamera titleCamera;
         [SerializeField] private CinemachineCamera gameplayCamera;
+        [SerializeField] private MapView mapView;
 
         private readonly List<Health> enemies = new List<Health>();
         private WarriorController warrior;
@@ -29,6 +30,7 @@ namespace CubeRift
         private RoomExitController roomExit;
         private GameState stateBeforePause = GameState.Playing;
         private bool opening;
+        private bool mapAwaitingSelection;
 
         public GameState State { get; private set; } = GameState.Title;
         public float RunTime { get; private set; }
@@ -63,6 +65,7 @@ namespace CubeRift
         public RoomRouteOption[] CurrentRouteDraft { get; private set; }
         public RoomRouteType CurrentRoute => run != null ? run.CurrentRoute : RoomRouteType.Battle;
         public bool SanctuaryAvailable => run != null && run.SanctuaryAvailable;
+        public bool MapAwaitingSelection => mapAwaitingSelection;
 
         public event Action<GameState> StateChanged;
         public event Action<Health> EnemyDied;
@@ -96,12 +99,29 @@ namespace CubeRift
             if (keyboard.escapeKey.wasPressedThisFrame)
             {
                 if (hud != null && hud.CloseSettingsOverlay()) { }
+                else if (State == GameState.Map)
+                {
+                    mapAwaitingSelection = false;
+                    mapView?.Hide();
+                    SetState(GameState.Playing);
+                }
                 else if (IsControllable)
                 {
                     stateBeforePause = State;
                     SetState(GameState.Paused);
                 }
                 else if (State == GameState.Paused) Resume();
+            }
+
+            if (keyboard.mKey.wasPressedThisFrame && IsControllable && State != GameState.Map)
+            {
+                if (mapView != null && run != null && run.MapGraph != null)
+                {
+                    mapAwaitingSelection = true;
+                    mapView?.Configure(run.MapGraph, OnMapNodeSelected);
+                    mapView.Show(Localization.T("map.title"), Localization.T("map.hint"));
+                    SetState(GameState.Map);
+                }
             }
 
             if (keyboard.enterKey.wasPressedThisFrame)
@@ -146,6 +166,18 @@ namespace CubeRift
             RunTime = 0f;
             Progression.Relics.ResetRun();
             playerHealth.transform.rotation = Quaternion.Euler(0f, 180f, 0f);
+
+            var saved = RunSaveSystem.LoadRun();
+            if (saved != null && run != null)
+            {
+                run.ApplyRunSaveData(saved);
+                Debug.Log($"RUN RESUMED: depth={saved.Depth} location={saved.LocationDepth} room={saved.RoomInLocation} node={saved.CurrentMapNode}");
+            }
+            else
+            {
+                RunSaveSystem.DeleteRun();
+            }
+
             SetState(GameState.Playing);
             HeroClass heroClass = warrior.Class;
             Debug.Log($"LEVEL START: class={heroClass} secondary={warrior.SecondaryAbilityName} secondary_variant={warrior.SecondaryAbilityVariant} depth={RoomDepth} dimension={DimensionName} location={LocationDepth} room={RoomInLocation}/{RoomsInLocation} enemies={EnemiesRemaining}");
@@ -158,6 +190,7 @@ namespace CubeRift
 
         public void Restart()
         {
+            RunSaveSystem.DeleteRun();
             autoStart = true;
             Time.timeScale = 1f;
             SceneManager.LoadScene(SceneManager.GetActiveScene().buildIndex);
@@ -165,6 +198,7 @@ namespace CubeRift
 
         public void ReturnToTitle()
         {
+            RunSaveSystem.DeleteRun();
             autoStart = false;
             Time.timeScale = 1f;
             SceneManager.LoadScene(SceneManager.GetActiveScene().buildIndex);
@@ -181,7 +215,11 @@ namespace CubeRift
 
         private void OnPlayerDied(Health deadHealth)
         {
-            if (IsControllable) SetState(GameState.Defeat);
+            if (IsControllable)
+            {
+                RunSaveSystem.DeleteRun();
+                SetState(GameState.Defeat);
+            }
         }
 
         private void OnEnemyDied(Health enemy)
@@ -212,8 +250,11 @@ namespace CubeRift
                 if (unit.IsElite) experience *= 2;
             }
             experience = ScaleRoomReward(experience);
+            float xpBonus = warrior != null ? warrior.XPBonusMultiplier : 1f;
+            experience = Mathf.Max(1, Mathf.RoundToInt(experience * xpBonus));
             Progression.AddExperience(experience);
             Progression.RecordKill(experience);
+            RunSaveSystem.SaveRun(run?.CaptureRunSaveData());
             float killHealing = Progression.KillHealing;
             if (killHealing > 0f)
             {
@@ -221,6 +262,9 @@ namespace CubeRift
                 Debug.Log($"RIFT SIPHON: target={enemy.name} heal={killHealing:0} player_hp={playerHealth.Current:0}");
             }
             Debug.Log($"ENEMY REWARD: target={enemy.name} xp={experience} remaining={EnemiesRemaining}");
+            bool isElite = unit != null && unit.IsElite;
+            Vector3 dropPosition = enemy.transform.position;
+            DropSystem.TryDrop(dropPosition, isElite, playerHealth);
             if (EnemiesRemaining == 0 && !opening) StartCoroutine(OpenRift());
         }
 
@@ -242,6 +286,7 @@ namespace CubeRift
             int roomBonus = ScaleRoomReward(20 + (RoomDepth - 1) * 5);
             Progression.AddExperience(roomBonus);
             Progression.RecordRoomClear(roomBonus);
+            RunSaveSystem.SaveRun(run?.CaptureRunSaveData());
             Debug.Log($"ROOM REWARD: depth={RoomDepth} xp={roomBonus}");
             if (Progression.PendingChoices > 0)
             {
@@ -273,6 +318,15 @@ namespace CubeRift
                     return;
                 }
                 CompleteRoomClear();
+                return;
+            }
+            if (mapView != null && run != null && run.MapGraph != null)
+            {
+                mapAwaitingSelection = true;
+                mapView?.Configure(run.MapGraph, OnMapNodeSelected);
+                mapView.Show(Localization.T("map.title"), Localization.T("map.hint"));
+                SetState(GameState.Map);
+                Debug.Log($"MAP OPENED: depth={RoomDepth} location={LocationDepth} room={RoomInLocation}/{RoomsInLocation}");
                 return;
             }
             CurrentRouteDraft = RoomRouteOption.Draft(SanctuaryAvailable);
@@ -307,6 +361,29 @@ namespace CubeRift
             CompleteRoomClear();
         }
 
+        private void OnMapNodeSelected(string nodeId)
+        {
+            mapAwaitingSelection = false;
+            mapView?.Hide();
+            if (string.IsNullOrEmpty(nodeId))
+            {
+                // Cancel: return to route choice fallback.
+                SetState(GameState.Playing);
+                return;
+            }
+            if (run == null || run.MapGraph == null) return;
+            if (!run.MapGraph.TryMoveTo(nodeId)) return;
+
+            LocationMapNode selected = run.MapGraph.GetNode(nodeId);
+            if (selected == null) return;
+
+            // Store the chosen route type so the next room generation knows what to spawn.
+            run.SelectedMapRoute = selected.Type;
+            run.SelectedMapNodeId = nodeId;
+            CurrentRouteDraft = null;
+            CompleteRoomClear();
+        }
+
         private void CompleteRoomClear()
         {
             cameraRig?.ResetView();
@@ -326,7 +403,7 @@ namespace CubeRift
         private void SetState(GameState next)
         {
             State = next;
-            bool frozen = next == GameState.Title || next == GameState.Paused || next == GameState.Upgrade || next == GameState.RelicDraft || next == GameState.RouteChoice || next == GameState.Victory || next == GameState.Defeat;
+            bool frozen = next == GameState.Title || next == GameState.Paused || next == GameState.Upgrade || next == GameState.RelicDraft || next == GameState.Map || next == GameState.RouteChoice || next == GameState.Victory || next == GameState.Defeat;
             Time.timeScale = frozen ? 0f : 1f;
             Cursor.visible = frozen;
             Cursor.lockState = frozen ? CursorLockMode.None : CursorLockMode.Locked;

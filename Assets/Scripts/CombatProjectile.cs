@@ -239,6 +239,7 @@ namespace CubeRift
                     if (target == null || target == owner || !IsOpponent(target) || !damagedTargets.Add(target)) continue;
                     target.TakeDamage(damage);
                     target.GetComponent<VoxelActorAnimator>()?.TriggerHit();
+                    HitStop.Trigger(0.04f);
                     Debug.Log($"PROJECTILE AREA HIT: target={target.name} hp={target.Current} damage={damage:0}");
                 }
             }
@@ -246,6 +247,7 @@ namespace CubeRift
             {
                 directTarget.TakeDamage(damage);
                 directTarget.GetComponent<VoxelActorAnimator>()?.TriggerHit();
+                HitStop.Trigger(0.04f);
                 Debug.Log($"PROJECTILE HIT: target={directTarget.name} hp={directTarget.Current} damage={damage:0}");
             }
             Release();

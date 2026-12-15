@@ -23,6 +23,7 @@ namespace CubeRift
         private CharacterController controller;
         private Health health;
         private HeroProgression progression;
+        private DropBuffTracker dropBuffs;
         private HeroClassStats classStats = HeroClassStats.DefaultFor(HeroClass.Warrior);
         private InputAction moveAction;
         private InputAction attackAction;
@@ -65,11 +66,12 @@ namespace CubeRift
         public string AbilityName => classStats.AbilityName;
         public int AttackCount => attacks;
         public int AbilityUseCount => abilityUses;
-        public float AttackDamage => attackDamage;
+        public float AttackDamage => attackDamage * dropBuffs.DamageBuffMultiplier;
         public float AttackRange => attackRange;
         public float ProjectileSpeed => projectileSpeed;
         public float MaximumHealth => health != null ? health.Maximum : classStats.MaximumHealth;
-        public float MoveSpeed => moveSpeed;
+        public float MoveSpeed => moveSpeed * dropBuffs.SpeedBuffMultiplier;
+        public float XPBonusMultiplier => dropBuffs.XPBonusMultiplier;
         public float AttackDuration => attackDuration;
         public float MeleeRadius => meleeRadius;
         public float SplashRadius => splashRadius;
@@ -118,6 +120,8 @@ namespace CubeRift
             progression = GetComponent<HeroProgression>();
             if (progression == null) progression = gameObject.AddComponent<HeroProgression>();
             progression.Configure(this);
+            dropBuffs = GetComponent<DropBuffTracker>();
+            if (dropBuffs == null) dropBuffs = gameObject.AddComponent<DropBuffTracker>();
             health.Changed += OnHealthChanged;
             secondaryAbilities = new HeroSecondaryAbility[]
             {
@@ -175,13 +179,18 @@ namespace CubeRift
         {
             if (variantIndex < 0 || variantIndex > 1 || GameFlow.Instance == null || GameFlow.Instance.State != GameState.Title)
                 return false;
-            selectedSecondaryVariants[(int)Class] = variantIndex;
+            RestoreSecondaryVariant(variantIndex);
+            return true;
+        }
+
+        internal void RestoreSecondaryVariant(int variantIndex)
+        {
+            selectedSecondaryVariants[(int)Class] = Mathf.Clamp(variantIndex, 0, 1);
             if (secondaryAbilities != null)
                 for (int i = 0; i < secondaryAbilities.Length; i++)
                     if (secondaryAbilities[i] != null && secondaryAbilities[i].AbilityClass == Class)
                         secondaryAbilities[i].ResetForClassChange();
             Debug.Log($"HERO SECONDARY VARIANT: class={Class} variant={variantIndex} name={SecondaryAbilityName}");
-            return true;
         }
 
         public void ConfigureClass(HeroClass nextClass)
@@ -428,6 +437,7 @@ namespace CubeRift
                 if (Vector3.Dot(transform.forward, toTarget.normalized) < 0.1f) continue;
                 target.TakeDamage(attackDamage);
                 target.GetComponent<VoxelActorAnimator>()?.TriggerHit();
+                HitStop.Trigger(0.05f);
                 Debug.Log($"PLAYER HIT: target={target.name} hp={target.Current} damage={attackDamage:0.0}");
             }
         }
@@ -484,6 +494,7 @@ namespace CubeRift
                 if (target == null || target == health || (target.GetComponent<EnemyUnit>() == null && target.GetComponent<DestructibleProp>() == null) || target.IsDead || !damagedTargets.Add(target)) continue;
                 target.TakeDamage(damage);
                 target.GetComponent<VoxelActorAnimator>()?.TriggerHit();
+                HitStop.Trigger(0.05f);
                 Debug.Log($"ABILITY HIT: class={Class} name={AbilityName} target={target.name} hp={target.Current:0.0} damage={damage:0.0}");
             }
         }

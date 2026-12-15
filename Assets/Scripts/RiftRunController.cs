@@ -56,6 +56,9 @@ namespace CubeRift
         private int sanctuaryRechargeLocation;
         private int staticEnvironmentRenderers;
         private int dynamicEnvironmentRenderers;
+        private LocationMapGraph mapGraph;
+        private RoomRouteType selectedMapRoute = RoomRouteType.Battle;
+        private string selectedMapNodeId;
 
         public int Depth { get; private set; } = 1;
         public int LocationDepth { get; private set; } = 1;
@@ -69,6 +72,9 @@ namespace CubeRift
         public RoomRouteType CurrentRoute { get; private set; } = RoomRouteType.Battle;
         public float CurrentRouteReward => RoomRouteOption.RewardMultiplier(CurrentRoute);
         public bool SanctuaryAvailable { get; private set; } = true;
+        public LocationMapGraph MapGraph => mapGraph;
+        public RoomRouteType SelectedMapRoute { get => selectedMapRoute; set => selectedMapRoute = value; }
+        public string SelectedMapNodeId { get => selectedMapNodeId; set => selectedMapNodeId = value; }
 
         public bool SelectRoute(RoomRouteType route)
         {
@@ -111,6 +117,7 @@ namespace CubeRift
             runSeed = ReadRunSeed();
             if (HasCommandLineFlag("-bossStart")) RoomInLocation = RoomsInLocation;
             RoomSeed = SeedForDepth(Depth);
+            InitializeMapGraph();
             CreateTemplates();
 
             if (initialEnemy != null) initialEnemy.gameObject.SetActive(false);
@@ -208,11 +215,20 @@ namespace CubeRift
                 RoomInLocation = 1;
                 RoomsInLocation = Mathf.Min(8, 3 + LocationDepth);
                 CurrentRoute = RoomRouteType.Battle;
+                InitializeMapGraph();
                 int nextDimension = UnityEngine.Random.Range(0, 3);
                 if (nextDimension == (int)dimension) nextDimension = (nextDimension + 1) % 3;
                 dimension = (Dimension)nextDimension;
             }
-            else RoomInLocation++;
+            else
+            {
+                RoomInLocation++;
+                if (!string.IsNullOrEmpty(selectedMapNodeId))
+                {
+                    CurrentRoute = selectedMapRoute;
+                    selectedMapNodeId = null;
+                }
+            }
 
             RoomSeed = SeedForDepth(Depth);
             System.Random random = new System.Random(RoomSeed);
@@ -242,6 +258,14 @@ namespace CubeRift
         }
 
         private int SeedForDepth(int depth) => unchecked(runSeed + depth * 7919 + LocationDepth * 104729);
+
+        private void InitializeMapGraph()
+        {
+            mapGraph = new LocationMapGraph(RoomSeed, LocationDepth, RoomsInLocation);
+            selectedMapRoute = RoomRouteType.Battle;
+            selectedMapNodeId = null;
+            Debug.Log($"MAP GRAPH INIT: location={LocationDepth} rooms={RoomsInLocation} seed={RoomSeed} nodes={mapGraph.NodeCount}");
+        }
 
         private static int ReadRunSeed()
         {
@@ -574,6 +598,7 @@ namespace CubeRift
             BuildTorch(currentRoom, new Vector3(12.1f, 0f, -3f), stoneDark, flame, theme.Rune);
             BuildBiomeDetails(random, theme, stone, stoneDark, crystal);
             BuildRubble(random, stone, stoneDark);
+            if (!IsFinalRoom) BuildSafeIslands(random, stone, crystal);
             destructibleArena = IsFinalRoom ? null : DestructibleArenaSystem.Build(currentRoom, DimensionName, RoomSeed, stone, crystal);
             arenaHazards = IsFinalRoom ? null : ArenaHazardSystem.Build(currentRoom, DimensionName, RoomSeed, playerHealth, rune);
 
@@ -720,6 +745,40 @@ namespace CubeRift
             }
         }
 
+        private void BuildSafeIslands(System.Random random, Material stone, Material crystal)
+        {
+            Vector3[] positions =
+            {
+                new Vector3(-9.5f, 0f, 2f),
+                new Vector3(9.5f, 0f, 2f)
+            };
+            foreach (Vector3 pos in positions)
+            {
+                GameObject island = new GameObject("SafeIsland");
+                island.transform.SetParent(currentRoom, false);
+                island.transform.position = pos + Vector3.up * 0.3f;
+
+                MakeCube("IslandPlatform", island.transform, Vector3.zero,
+                    new Vector3(3f, 0.6f, 3f), stone, true);
+
+                GameObject crystalObj = MakeCube("IslandCrystal", island.transform,
+                    new Vector3(0f, 0.8f, 0f), new Vector3(0.6f, 1.2f, 0.6f), crystal, false);
+                crystalObj.transform.localRotation = Quaternion.Euler(0f, 45f, 12f);
+
+                MakePointLight("IslandLight", island.transform, new Vector3(0f, 1.5f, 0f),
+                    Theme.For(dimension).Rune, 1.5f, 5f);
+
+                BoxCollider trigger = island.AddComponent<BoxCollider>();
+                trigger.isTrigger = true;
+                trigger.size = new Vector3(4f, 2f, 4f);
+                trigger.center = Vector3.up * 1f;
+
+                SafeIsland safe = island.AddComponent<SafeIsland>();
+                safe.Configure(playerHealth);
+                Debug.Log($"SAFE ISLAND: position={pos} heal_per_second=2");
+            }
+        }
+
         private static Light MakePointLight(string name, Transform parent, Vector3 position, Color color, float intensity, float range)
         {
             GameObject lightObject = new GameObject(name);
@@ -779,6 +838,77 @@ namespace CubeRift
             sun.transform.rotation = Quaternion.Euler(theme.SunPitch, theme.SunYaw, 0f);
         }
 
+        /// <summary>Captures the full active-run state for saving.</summary>
+        public RunSaveData CaptureRunSaveData()
+        {
+            if (playerHealth == null || warrior == null || flow == null) return null;
+
+            var data = new RunSaveData
+            {
+                Depth = Depth,
+                LocationDepth = LocationDepth,
+                RoomInLocation = RoomInLocation,
+                RoomsInLocation = RoomsInLocation,
+                RunSeed = runSeed,
+                Dimension = DimensionName,
+                PlayerHP = playerHealth.Current,
+                PlayerMaxHP = playerHealth.Maximum,
+                PlayerLevel = warrior.Progression.CurrentLevel,
+                PlayerXP = warrior.Progression.CurrentExperience,
+                PendingChoices = warrior.Progression.PendingChoices,
+                SecondaryVariant = warrior.SecondaryAbilityVariant,
+                CurrentRoute = (int)CurrentRoute,
+                CurrentMapNode = mapGraph != null && mapGraph.CurrentNode != null ? mapGraph.CurrentNode.Id : null,
+            };
+
+            if (warrior.Progression.Relics != null)
+            {
+                foreach (var relic in warrior.Progression.Relics.ActiveRelics)
+                    data.ActiveRelics.Add(relic.Id.ToString());
+            }
+
+            if (mapGraph != null)
+            {
+                foreach (var node in mapGraph.Nodes)
+                {
+                    if (node.Visited) data.VisitedMapNodes.Add(node.Id);
+                }
+            }
+
+            return data;
+        }
+
+        /// <summary>Applies a saved run state to the current simulation.</summary>
+        public void ApplyRunSaveData(RunSaveData data)
+        {
+            if (data == null) return;
+
+            Depth = data.Depth;
+            LocationDepth = data.LocationDepth;
+            RoomInLocation = data.RoomInLocation;
+            RoomsInLocation = data.RoomsInLocation;
+            CurrentRoute = (RoomRouteType)Mathf.Clamp(data.CurrentRoute, 0, 2);
+
+            if (playerHealth != null)
+                playerHealth.RestoreSavedHealth(data.PlayerMaxHP, data.PlayerHP);
+            if (warrior != null)
+                warrior.RestoreSecondaryVariant(data.SecondaryVariant);
+
+            if (mapGraph != null && !string.IsNullOrEmpty(data.CurrentMapNode))
+            {
+                var node = mapGraph.GetNode(data.CurrentMapNode);
+                if (node != null)
+                {
+                    mapGraph.CurrentNode.IsCurrent = false;
+                    mapGraph.CurrentNode = node;
+                    node.IsCurrent = true;
+                    node.Visited = true;
+                }
+            }
+
+            Debug.Log($"RUN SAVE APPLIED: depth={Depth} location={LocationDepth} room={RoomInLocation} node={data.CurrentMapNode} route={CurrentRoute}");
+        }
+
         public string QaTel()
         {
             string ambientMotion = "ambient_sample=None";
@@ -791,7 +921,7 @@ namespace CubeRift
                     ambientMotion = $"ambient_sample={sample.name} ambient_y={sample.localPosition.y:0.000} ambient_yaw={sample.localEulerAngles.y:0.00}";
                 }
             }
-            return $"depth={Depth} dimension={DimensionName} location={LocationDepth} room={RoomInLocation}/{RoomsInLocation} final={(IsFinalRoom ? 1 : 0)} room_seed={RoomSeed} arena={ArenaTemplateName} route={CurrentRoute} route_reward={CurrentRouteReward:0.00} sanctuary_available={(SanctuaryAvailable ? 1 : 0)} enemies={flow.EnemiesRemaining} portal={(currentPortal != null && currentPortal.IsActive ? 1 : 0)} exit={(currentExit != null && currentExit.IsActive ? 1 : 0)} batch_static={staticEnvironmentRenderers} batch_dynamic={dynamicEnvironmentRenderers} {ambientMotion} {(specialCoordinator != null ? specialCoordinator.QaTel() : "special_owner=None")} {(destructibleArena != null ? destructibleArena.QaTel() : "props=none")} {(arenaHazards != null ? arenaHazards.QaTel() : "hazards=none")} {(cameraRig != null ? cameraRig.QaTel() : "camera=None")}";
+            return $"depth={Depth} dimension={DimensionName} location={LocationDepth} room={RoomInLocation}/{RoomsInLocation} final={(IsFinalRoom ? 1 : 0)} room_seed={RoomSeed} arena={ArenaTemplateName} route={CurrentRoute} route_reward={CurrentRouteReward:0.00} sanctuary_available={(SanctuaryAvailable ? 1 : 0)} enemies={flow.EnemiesRemaining} portal={(currentPortal != null && currentPortal.IsActive ? 1 : 0)} exit={(currentExit != null && currentExit.IsActive ? 1 : 0)} batch_static={staticEnvironmentRenderers} batch_dynamic={dynamicEnvironmentRenderers} {ambientMotion} {(specialCoordinator != null ? specialCoordinator.QaTel() : "special_owner=None")} {(destructibleArena != null ? destructibleArena.QaTel() : "props=none")} {(arenaHazards != null ? arenaHazards.QaTel() : "hazards=none")} {(cameraRig != null ? cameraRig.QaTel() : "camera=None")} {(mapGraph != null ? mapGraph.QaTel() : "map=None")} drop_active={DropSystem.QaTel()}";
         }
 
         private sealed class Theme

@@ -149,6 +149,7 @@ namespace CubeRift
             if (FlatDistance(position, PlayerSpawn) < radius + 2f) return false;
             if (FlatDistance(position, RoomExit) < radius + 2.25f) return false;
             if (FlatDistance(position, BossSpawn) < radius + 3f) return false;
+            if (SafeIsland.IsNearIsland(position, radius)) return false;
             foreach (Placement other in selected)
                 if (FlatDistance(position, other.Position) < radius + other.Radius + 0.75f) return false;
             return true;

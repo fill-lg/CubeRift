@@ -134,6 +134,9 @@ namespace CubeRift
             string playerHealth = player != null ? player.Current.ToString("0.0") : "None";
             Debug.Log($"DESTRUCTIBLE BROKEN: dimension={dimensionName} target={prop.name} " +
                       $"broken={BrokenCount}/{Count} reward=heal_4hp heal_applied={applied:0.0} player_hp={playerHealth}", prop);
+
+            if (player != null && !player.IsDead)
+                DropSystem.TryDropCache(prop.transform.position, player);
         }
     }
 }

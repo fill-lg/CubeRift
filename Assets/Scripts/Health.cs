@@ -63,6 +63,14 @@ namespace CubeRift
                 ShieldRemaining = 0f;
                 Died?.Invoke(this);
             }
+            bool isPlayer = GetComponent<WarriorController>() != null;
+            if (isPlayer)
+            {
+                HitStop.Trigger(0.1f);
+                CameraShake.Shake(0.15f, 0.15f);
+                DamageFlash.Flash(0.3f);
+                Debug.Log($"HIT FEEDBACK: target={name} hit_stop=0.1 camera_shake=0.15 damage_flash=0.3");
+            }
         }
 
         public void ConfigureMaximum(float value, bool restoreHealth = true, float healAmount = 0f)
@@ -82,7 +90,13 @@ namespace CubeRift
 
         public void Restore()
         {
-            Current = maximum;
+            RestoreSavedHealth(maximum, maximum);
+        }
+
+        internal void RestoreSavedHealth(float maxHP, float hp)
+        {
+            maximum = Mathf.Max(1f, maxHP);
+            Current = Mathf.Clamp(hp, 0f, maximum);
             CurrentShield = 0f;
             ShieldRemaining = 0f;
             invulnerable = false;

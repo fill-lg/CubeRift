@@ -197,7 +197,9 @@ namespace CubeRift
             ["relic.glyph.ability"] = "RMB",
             ["dimension.overworld"] = "OVERWORLD",
             ["dimension.nether"] = "NETHER",
-            ["dimension.end"] = "END"
+            ["dimension.end"] = "END",
+            ["map.title"] = "LOCATION MAP",
+            ["map.hint"] = "CLICK A NODE TO TRAVEL  -  ESC TO CLOSE  -  ENTER TO CONFIRM"
         };
 
         private static readonly Dictionary<string, string> Ru = new Dictionary<string, string>(StringComparer.Ordinal)
@@ -386,7 +388,9 @@ namespace CubeRift
             ["relic.glyph.ability"] = "ПКМ",
             ["dimension.overworld"] = "ВЕРХНИЙ МИР",
             ["dimension.nether"] = "НИЖНИЙ МИР",
-            ["dimension.end"] = "КРАЙ"
+            ["dimension.end"] = "КРАЙ",
+            ["map.title"] = "КАРТА ЛОКАЦИИ",
+            ["map.hint"] = "КЛИКНИ ПО УЗЛУ ДЛЯ ПЕРЕХОДА  -  ESC ДЛЯ ЗАКРЫТИЯ  -  ENTER ДЛЯ ПОДТВЕРЖДЕНИЯ"
         };
 
         public static string CurrentLanguage { get; private set; } = English;
