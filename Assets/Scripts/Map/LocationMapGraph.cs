@@ -25,7 +25,6 @@ namespace CubeRift
         {
             random = new System.Random(seed);
             BuildGraph(locationDepth, roomsInLocation);
-            StartNode = nodes[0];
             CurrentNode = StartNode;
             StartNode.Unlocked = true;
             StartNode.IsCurrent = true;
@@ -39,7 +38,7 @@ namespace CubeRift
             int count = Mathf.Clamp(roomsInLocation, 4, 8);
 
             // Start node.
-            AddNode("start", "ENTRANCE", RoomRouteType.Battle, new Vector2(0f, 3f), unlocked: true, isCurrent: true);
+            StartNode = AddNode("start", "ENTRANCE", RoomRouteType.Battle, new Vector2(0f, 3f), unlocked: true, isCurrent: true);
 
             // Intermediate nodes: split into 2-3 branches that reconverge before the boss.
             int intermediateCount = count - 2; // exclude start and boss
@@ -54,7 +53,6 @@ namespace CubeRift
                 int branchLength = Mathf.Min(nodesPerBranch, intermediateCount - nodeIndex + 1);
                 for (int n = 0; n < branchLength && nodeIndex < count - 1; n++, nodeIndex++)
                 {
-                    float roomDepth = nodeIndex + 1;
                     bool isElite = random.NextDouble() < 0.3f;
                     bool isRecovery = random.NextDouble() < 0.2f && !isElite;
                     RoomRouteType type = isElite ? RoomRouteType.Elite :
@@ -72,7 +70,7 @@ namespace CubeRift
             }
 
             // Boss node.
-            AddNode("boss", "RIFT WARDEN", RoomRouteType.Battle, new Vector2(0f, -2.5f), isBoss: true);
+            BossNode = AddNode("boss", "RIFT WARDEN", RoomRouteType.Battle, new Vector2(0f, -2.5f), isBoss: true);
 
             // Ensure every intermediate node has at least one outgoing connection (to boss if nothing else).
             foreach (LocationMapNode node in nodes)
