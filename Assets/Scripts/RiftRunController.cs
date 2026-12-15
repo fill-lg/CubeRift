@@ -86,7 +86,7 @@ namespace CubeRift
                     Debug.Log($"SANCTUARY rejected location={LocationDepth} depth={Depth} reason=charge_spent");
                     return false;
                 }
-                if (flow == null || flow.State != GameState.RouteChoice)
+                if (flow == null || (flow.State != GameState.RouteChoice && !flow.MapAwaitingSelection))
                 {
                     Debug.Log($"SANCTUARY rejected location={LocationDepth} depth={Depth} reason=invalid_state state={(flow != null ? flow.State.ToString() : "no_flow")}");
                     return false;
@@ -125,10 +125,19 @@ namespace CubeRift
             {
                 mapGraph.RestorePosition(checkpoint.CurrentMapNode, checkpoint.VisitedMapNodes);
                 selectedMapNodeId = checkpoint.NextNode;
-                selectedMapRoute = mapGraph.GetNode(checkpoint.CurrentMapNode)?.Type ?? CurrentRoute;
+                selectedMapRoute = CurrentRoute;
             }
             CreateTemplates();
 
+            // Older checkpoints predate the layered map. Reconstruct the
+            // occupied column from the room index, including an open exit.
+            int column = RoomInLocation - 1;
+            if (checkpoint?.Stage == GameState.RiftOpen && !IsFinalRoom) column++;
+            if ((int)mapGraph.CurrentNode.Position.x != column)
+            {
+                string id = column == RoomsInLocation - 1 ? "boss" : $"r{column + 1}_{CurrentRoute}";
+                mapGraph.RestorePosition(id, new List<string>());
+            }
             if (initialEnemy != null) initialEnemy.gameObject.SetActive(false);
             if (initialDemonCaster != null) initialDemonCaster.gameObject.SetActive(false);
             if (initialDemonBrute != null) initialDemonBrute.gameObject.SetActive(false);

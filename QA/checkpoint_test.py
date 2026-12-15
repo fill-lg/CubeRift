@@ -44,7 +44,17 @@ assert room["Depth"] == 2 and room["RunSeed"] == data["RunSeed"]
 before = play("clear", resume + "; riftclear; wait 1.5; tel")
 after = play("upgrade", resume + "; key Digit1; wait 0.4; tel")
 assert draft(before) == draft(after) and "ROUTE DRAFT:" in after
-end = play("exit", resume + "; key Digit2; wait 0.5; riftenter; wait 1; playerdamage 9999; wait 0.8; tel")
+assert "MAP OPENED: choose=True" in after
+travel = play("map", resume + "; key Escape; wait 0.3; key M; wait 0.3; click 0.748 0.72; wait 0.4; tel")
+assert "RUN RESUMED: stage=Map" in travel
+assert travel.count("MAP CHOSEN:") == 1 and "SANCTUARY spent" in travel
+selected = json.loads(save.read_text())
+assert selected["CurrentMapNode"] == "r2_Recovery" and not selected["Sanctuary"]
+assert selected["VisitedMapNodes"] == ["start", "r2_Recovery"]
+end = play("exit", resume + "; key M; wait 0.3; key Digit2; key Escape; wait 0.3; "
+           "riftenter; wait 1; playerdamage 9999; wait 0.8; tel")
+assert "MAP OPENED: choose=False" in end and "MAP CHOSEN:" not in end
+assert "ROUTE ENCOUNTER: route=Recovery enemies=1" in end
 assert "ROOM ENTERED depth=3" in end and not save.exists()
 assert (root / "meta-progression.json").exists()
 print("Checkpoint regression passed")

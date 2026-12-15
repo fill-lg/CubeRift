@@ -1,196 +1,142 @@
 using System;
-using System.Collections.Generic;
+using TMPro;
 using UnityEngine;
 using UnityEngine.UI;
-using TMPro;
 
 namespace CubeRift
 {
-    /// <summary>
-    /// Minimal location map UI. Shows all nodes of the current location graph, connections
-    /// between them, the player's current position, and unlocked/visited states. The player
-    /// selects a node to travel to; confirmation triggers a room transition.
-    /// </summary>
     public sealed class MapView : MonoBehaviour
     {
-        [SerializeField] private GameObject mapPanel;
-        [SerializeField] private GameObject nodePrefab;
-        [SerializeField] private GameObject connectionPrefab;
-        [SerializeField] private TMP_Text mapTitle;
-        [SerializeField] private TMP_Text mapHint;
-        [SerializeField] private Transform nodeContainer;
-        [SerializeField] private Transform connectionContainer;
-
-        private LocationMapGraph graph;
-        private Action<string> onNodeSelected;
-        private readonly Dictionary<string, GameObject> nodeViews = new Dictionary<string, GameObject>();
-        private readonly List<GameObject> connectionViews = new List<GameObject>();
-        private string selectedNodeId;
-
-        public void Configure(LocationMapGraph graph, Action<string> onNodeSelected)
+        private RectTransform panel;
+        private TMP_FontAsset font;
+        private static readonly Color Ink = new Color32(14, 21, 36, 255);
+        private static readonly Color Gold = new Color32(255, 195, 83, 255);
+        private static readonly Color Muted = new Color32(152, 172, 197, 255);
+        private static readonly Color[] Colors =
         {
-            this.graph = graph;
-            this.onNodeSelected = onNodeSelected;
-            selectedNodeId = graph.StartNode.Id;
-            Rebuild();
-        }
-
-        public void Show(string title, string hint)
-        {
-            if (mapPanel != null) mapPanel.SetActive(true);
-            if (mapTitle != null) mapTitle.text = title;
-            if (mapHint != null) mapHint.text = hint;
-            Rebuild();
-        }
+            new Color32(103, 205, 255, 255), new Color32(255, 123, 102, 255),
+            new Color32(101, 229, 179, 255)
+        };
 
         public void Hide()
         {
-            if (mapPanel != null) mapPanel.SetActive(false);
+            if (panel == null) return;
+            panel.gameObject.SetActive(false);
+            Destroy(panel.gameObject);
+            panel = null;
         }
 
-        public bool IsVisible => mapPanel != null && mapPanel.activeSelf;
-
-        public string QaTel() =>
-            $"map_visible={(IsVisible ? 1 : 0)} map_selected={selectedNodeId ?? "None"} map_nodes={(graph != null ? graph.NodeCount : 0)}";
-
-        private void Update()
+        private RectTransform Box(string name, Vector2 pos, float w, float h, Color color)
         {
-            if (!IsVisible || graph == null) return;
-            if (Input.GetKeyDown(KeyCode.Escape))
-            {
-                Hide();
-                onNodeSelected?.Invoke(null);
-                return;
-            }
-            if (Input.GetKeyDown(KeyCode.Return) || Input.GetKeyDown(KeyCode.Space))
-            {
-                onNodeSelected?.Invoke(selectedNodeId);
-            }
+            var image = new GameObject(name, typeof(RectTransform), typeof(Image)).GetComponent<Image>();
+            var rect = image.rectTransform;
+            rect.SetParent(panel, false);
+            rect.anchoredPosition = pos;
+            rect.sizeDelta = new Vector2(w, h);
+            image.color = color;
+            return rect;
         }
 
-        private void Rebuild()
+        private void Label(string value, Vector2 pos, float width, float size, Color color)
         {
-            ClearViews();
-            if (graph == null || nodeContainer == null) return;
+            var t = new GameObject("Label", typeof(RectTransform)).AddComponent<TextMeshProUGUI>();
+            t.rectTransform.SetParent(panel, false);
+            t.rectTransform.anchoredPosition = pos;
+            t.rectTransform.sizeDelta = new Vector2(width, size * 1.6f);
+            if (font != null) t.font = font;
+            t.raycastTarget = false;
+            t.alignment = TextAlignmentOptions.Center;
+            t.fontStyle = FontStyles.Bold;
+            t.enableAutoSizing = true;
+            t.fontSizeMin = 13;
+            t.fontSizeMax = size;
+            t.textWrappingMode = TextWrappingModes.NoWrap;
+            t.color = color;
+            t.text = value;
+        }
 
-            // Draw connections first (behind nodes).
-            foreach (LocationMapNode node in graph.Nodes)
-            {
-                foreach (string targetId in node.Connections)
+        private static void ActionButton(RectTransform rect, Action action)
+        {
+            var button = rect.gameObject.AddComponent<Button>();
+            button.targetGraphic = rect.GetComponent<Image>();
+            button.onClick.AddListener(() => action());
+        }
+
+        public void Show(Transform root, LocationMapGraph graph, GameFlow flow, bool choose, Action close)
+        {
+            Hide();
+            bool ru = Localization.CurrentLanguage == Localization.Russian;
+            font = Resources.Load<TMP_FontAsset>("Fonts & Materials/LiberationSans SDF - Fallback");
+            if (font == null) font = root.GetComponentInChildren<TMP_Text>(true)?.font;
+            var bg = new GameObject("LocationMap", typeof(RectTransform), typeof(Image)).GetComponent<Image>();
+            panel = bg.rectTransform;
+            panel.SetParent(root, false);
+            panel.anchorMin = Vector2.zero;
+            panel.anchorMax = Vector2.one;
+            panel.offsetMin = panel.offsetMax = Vector2.zero;
+            bg.color = new Color32(6, 12, 24, 242);
+            var area = Box("Chart", Vector2.zero, 1540, 900, Ink);
+            float scale = Mathf.Min(1f, panel.rect.width / 1580f, panel.rect.height / 940f);
+            panel = area;
+            panel.localScale = Vector3.one * scale;
+            Box("Rule", new Vector2(0, 447), 1540, 6, Gold);
+            Label($"{flow.DimensionName}   /   {flow.RoomInLocation:00}  ·  {flow.RoomsInLocation:00}", new Vector2(0,371), 800, 28, Gold);
+            Label(Localization.T(choose ? "route.title" : "map.title"), new Vector2(0,305), 1180, 52, Color.white);
+            var back = Box("CloseMap", new Vector2(650,370), 140, 62, new Color32(42,57,79,255));
+            ActionButton(back, close);
+            Label("ESC", back.anchoredPosition, 120, 25, Color.white);
+
+            Vector2 Point(LocationMapNode n) => new Vector2(Mathf.Lerp(-615,615,n.Position.x/(flow.RoomsInLocation-1)), 52+n.Position.y*130);
+            foreach (var n in graph.Nodes)
+                foreach (string id in n.Connections)
                 {
-                    if (graph.GetNode(targetId) == null) continue;
-                    DrawConnection(node, graph.GetNode(targetId));
+                    var dest = graph.GetNode(id);
+                    Vector2 a = Point(n), b = Point(dest);
+                    bool path = n.Visited && dest.Visited;
+                    bool available = choose && n.IsCurrent && (dest.Type != RoomRouteType.Recovery || flow.SanctuaryAvailable);
+                    var line = Box("Link", (a+b)/2, (b-a).magnitude, path || available ? 6 : 2,
+                        path ? Gold : available ? Colors[(int)dest.Type] : new Color32(51,68,89,255));
+                    line.localRotation = Quaternion.Euler(0,0,Mathf.Atan2(b.y-a.y,b.x-a.x)*Mathf.Rad2Deg);
+                    line.GetComponent<Image>().raycastTarget = false;
                 }
-            }
-
-            // Draw nodes.
-            foreach (LocationMapNode node in graph.Nodes)
+            foreach (var n in graph.Nodes)
             {
-                GameObject nodeView = CreateNodeView(node);
-                nodeViews[node.Id] = nodeView;
-            }
-
-            UpdateSelection();
-        }
-
-        private void ClearViews()
-        {
-            foreach (GameObject view in connectionViews)
-                if (view != null) Destroy(view);
-            connectionViews.Clear();
-            foreach (GameObject view in nodeViews.Values)
-                if (view != null) Destroy(view);
-            nodeViews.Clear();
-        }
-
-        private void DrawConnection(LocationMapNode from, LocationMapNode to)
-        {
-            if (connectionPrefab == null || connectionContainer == null) return;
-            GameObject line = Instantiate(connectionPrefab, connectionContainer);
-            var rect = line.GetComponent<RectTransform>();
-            if (rect == null) return;
-
-            Vector2 fromPos = from.Position;
-            Vector2 toPos = to.Position;
-            Vector2 direction = (toPos - fromPos).normalized;
-            float distance = Vector2.Distance(fromPos, toPos);
-            rect.anchoredPosition = (fromPos + toPos) * 0.5f;
-            rect.sizeDelta = new Vector2(distance, 3f);
-            rect.localRotation = Quaternion.Euler(0f, 0f, Mathf.Atan2(direction.y, direction.x) * Mathf.Rad2Deg);
-
-            var image = line.GetComponent<Image>();
-            if (image != null)
-                image.color = to.Unlocked ? new Color(0.35f, 0.85f, 1f, 0.6f) : new Color(0.2f, 0.2f, 0.25f, 0.4f);
-            connectionViews.Add(line);
-        }
-
-        private GameObject CreateNodeView(LocationMapNode node)
-        {
-            if (nodePrefab == null || nodeContainer == null) return null;
-            GameObject view = Instantiate(nodePrefab, nodeContainer);
-            var rect = view.GetComponent<RectTransform>();
-            if (rect == null) return view;
-            rect.anchoredPosition = node.Position;
-
-            var button = view.GetComponent<Button>();
-            if (button != null)
-            {
-                string nodeId = node.Id;
-                button.onClick.AddListener(() => SelectNode(nodeId));
-            }
-
-            var text = view.GetComponentInChildren<TMP_Text>();
-            if (text != null)
-                text.text = node.Title;
-
-            var image = view.GetComponent<Image>();
-            if (image != null)
-            {
-                if (node.IsCurrent)
-                    image.color = new Color(1f, 0.8f, 0.3f, 1f);
-                else if (node.Visited)
-                    image.color = new Color(0.5f, 0.5f, 0.5f, 1f);
-                else if (node.Unlocked)
-                    image.color = new Color(0.35f, 0.85f, 1f, 1f);
-                else
-                    image.color = new Color(0.2f, 0.2f, 0.25f, 1f);
-            }
-
-            return view;
-        }
-
-        private void SelectNode(string nodeId)
-        {
-            if (graph == null) return;
-            var node = graph.GetNode(nodeId);
-            if (node == null || !node.Unlocked || node.Id == selectedNodeId) return;
-            selectedNodeId = nodeId;
-            UpdateSelection();
-        }
-
-        private void UpdateSelection()
-        {
-            if (graph == null) return;
-            foreach (var kv in nodeViews)
-            {
-                var node = graph.GetNode(kv.Key);
-                bool isSelected = kv.Key == selectedNodeId;
-                bool isCurrent = node != null && node.IsCurrent;
-                var image = kv.Value.GetComponent<Image>();
-                if (image != null)
+                int i = (int)n.Type;
+                var pos = Point(n);
+                bool spent = i == 2 && !flow.SanctuaryAvailable && !n.Visited;
+                bool active = choose && graph.CurrentNode.CanTravelTo(n) && !spent && !n.IsBoss;
+                Color tone = n.IsCurrent || n.Visited ? Gold : spent ? Muted : n.IsBoss ? Colors[1] : Colors[i];
+                float side = n.IsCurrent || n.IsBoss ? 76 : 62;
+                var diamond = Box(n.Id, pos, side, side, tone);
+                diamond.localRotation = Quaternion.Euler(0,0,45);
+                if (active) ActionButton(diamond, () => flow.ChooseRoute(i));
+                bool filled = active || n.IsCurrent || n.Visited;
+                if (!filled)
                 {
-                    if (isSelected)
-                        image.color = Color.yellow;
-                    else if (isCurrent)
-                        image.color = new Color(1f, 0.8f, 0.3f, 1f);
-                    else if (node != null && node.Visited)
-                        image.color = new Color(0.5f, 0.5f, 0.5f, 1f);
-                    else if (node != null && node.Unlocked)
-                        image.color = new Color(0.35f, 0.85f, 1f, 1f);
-                    else
-                        image.color = new Color(0.2f, 0.2f, 0.25f, 1f);
+                    var core = Box("Core",pos,side-6,side-6,Ink);
+                    core.localRotation = diamond.localRotation;
+                    core.GetComponent<Image>().raycastTarget = false;
                 }
+                Label(n.IsBoss ? (ru ? "БОСС" : "BOSS") : n == graph.StartNode ? "S" : spent ? "×" : (i+1).ToString(),
+                    pos, n.IsBoss ? 70 : 42, n.IsBoss ? 19 : 28, filled ? Ink : tone);
             }
+            for (int i=0; i<3; i++)
+            {
+                int choice = i;
+                var type = (RoomRouteType)i;
+                bool locked = i==2 && !flow.SanctuaryAvailable;
+                Color tone = locked ? Muted : Colors[i];
+                float x = (i-1)*476;
+                var card = Box("Route"+i,new Vector2(x,-240),450,156,new Color32(28,41,61,255));
+                if (choose && !locked) ActionButton(card, () => flow.ChooseRoute(choice));
+                Box("Stripe", new Vector2(x,-165),450,6,tone).GetComponent<Image>().raycastTarget = false;
+                Label($"{i+1}   {Localization.T(RoomRouteOption.TitleKey(type))}",new Vector2(x,-214),410,30,tone);
+                Label(locked ? (ru ? "ЗАРЯД ИСПОЛЬЗОВАН" : "CHARGE SPENT") : Localization.T(RoomRouteOption.RewardKey(type)),
+                    new Vector2(x,-269),410,22,Color.white);
+            }
+            Label(choose ? (ru ? "1 / 2 / 3  —  ВЫБРАТЬ ПУТЬ     ·     ESC  —  КАРТОЧКИ" : "1 / 2 / 3  TO CHOOSE     ·     ESC  FOR ROUTE CARDS")
+                : (ru ? "ОБЗОР     ·     M / ESC  —  ЗАКРЫТЬ" : "OVERVIEW     ·     M / ESC  TO CLOSE"), new Vector2(0,-384),1400,26,Muted);
+            panel = bg.rectTransform;
         }
     }
 }

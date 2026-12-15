@@ -58,6 +58,8 @@ namespace CubeRift
         private GameState stateBeforePause = GameState.Playing;
         private bool opening;
         private bool mapAwaitingSelection;
+        private GameState beforeMap;
+        private int mapFrame;
 
         public GameState State { get; private set; } = GameState.Title;
         public float RunTime { get; private set; }
@@ -108,6 +110,7 @@ namespace CubeRift
 
         private void Start()
         {
+            if (mapView == null && hud != null) mapView = hud.gameObject.AddComponent<MapView>();
             if (PendingResume != null)
             {
                 var checkpoint = PendingResume;
@@ -130,15 +133,22 @@ namespace CubeRift
             Keyboard keyboard = Keyboard.current;
             if (keyboard == null) return;
 
+            if (State == GameState.Map)
+            {
+                if (Time.frameCount == mapFrame) return;
+                if (keyboard.escapeKey.wasPressedThisFrame || keyboard.mKey.wasPressedThisFrame)
+                    CloseMap();
+                else if (mapAwaitingSelection)
+                {
+                    if (keyboard.digit1Key.wasPressedThisFrame) ChooseRoute(0);
+                    else if (keyboard.digit2Key.wasPressedThisFrame) ChooseRoute(1);
+                    else if (keyboard.digit3Key.wasPressedThisFrame) ChooseRoute(2);
+                }
+                return;
+            }
             if (keyboard.escapeKey.wasPressedThisFrame)
             {
                 if (hud != null && hud.CloseSettingsOverlay()) { }
-                else if (State == GameState.Map)
-                {
-                    mapAwaitingSelection = false;
-                    mapView?.Hide();
-                    SetState(GameState.Playing);
-                }
                 else if (IsControllable)
                 {
                     stateBeforePause = State;
@@ -147,15 +157,10 @@ namespace CubeRift
                 else if (State == GameState.Paused) Resume();
             }
 
-            if (keyboard.mKey.wasPressedThisFrame && IsControllable && State != GameState.Map)
+            if (keyboard.mKey.wasPressedThisFrame && (IsControllable || State == GameState.RouteChoice))
             {
-                if (mapView != null && run != null && run.MapGraph != null)
-                {
-                    mapAwaitingSelection = true;
-                    mapView?.Configure(run.MapGraph, OnMapNodeSelected);
-                    mapView.Show(Localization.T("map.title"), Localization.T("map.hint"));
-                    SetState(GameState.Map);
-                }
+                OpenMap(State == GameState.RouteChoice);
+                return;
             }
 
             if (keyboard.enterKey.wasPressedThisFrame)
@@ -345,18 +350,29 @@ namespace CubeRift
                 CompleteRoomClear();
                 return;
             }
-            if (mapView != null && run != null && run.MapGraph != null)
-            {
-                mapAwaitingSelection = true;
-                mapView?.Configure(run.MapGraph, OnMapNodeSelected);
-                mapView.Show(Localization.T("map.title"), Localization.T("map.hint"));
-                SetState(GameState.Map);
-                Debug.Log($"MAP OPENED: depth={RoomDepth} location={LocationDepth} room={RoomInLocation}/{RoomsInLocation}");
-                return;
-            }
             CurrentRouteDraft = RoomRouteOption.Draft(SanctuaryAvailable);
-            SetState(GameState.RouteChoice);
+            if (!OpenMap(true)) SetState(GameState.RouteChoice);
             Debug.Log($"ROUTE DRAFT: current={CurrentRoute} next_depth={RoomDepth + 1} options=Battle|Elite|Recovery sanctuary_available={(SanctuaryAvailable ? 1 : 0)}");
+        }
+
+        private bool OpenMap(bool choose)
+        {
+            if (mapView == null || run == null || run.MapGraph == null) return false;
+            beforeMap = choose ? GameState.RouteChoice : State;
+            mapAwaitingSelection = choose;
+            mapFrame = Time.frameCount;
+            SetState(GameState.Map);
+            mapView.Show(hud.MapRoot, run.MapGraph, this, choose, CloseMap);
+            Debug.Log($"MAP OPENED: choose={choose} {run.MapGraph.QaTel()}");
+            return true;
+        }
+
+        private void CloseMap()
+        {
+            if (State != GameState.Map) return;
+            mapAwaitingSelection = false;
+            mapView.Hide();
+            SetState(beforeMap);
         }
 
         public void ChooseRelic(int index)
@@ -367,7 +383,7 @@ namespace CubeRift
 
         public void ChooseRoute(int index)
         {
-            if (State != GameState.RouteChoice || CurrentRouteDraft == null || index < 0 || index >= CurrentRouteDraft.Length || run == null) return;
+            if ((State != GameState.RouteChoice && !mapAwaitingSelection) || CurrentRouteDraft == null || index < 0 || index >= CurrentRouteDraft.Length || run == null) return;
             RoomRouteOption selected = CurrentRouteDraft[index];
             if (selected == null) return;
             if (selected.Type == RoomRouteType.Recovery && !selected.IsAvailable)
@@ -375,36 +391,25 @@ namespace CubeRift
                 Debug.Log($"SANCTUARY rejected location={LocationDepth} depth={RoomDepth} reason=card_unavailable");
                 return;
             }
+            var graph = run.MapGraph;
+            var target = graph?.Next(selected.Type);
+            if (graph != null && !graph.CurrentNode.CanTravelTo(target)) return;
             if (!run.SelectRoute(selected.Type)) return;
+            if (target != null)
+            {
+                graph.TryMoveTo(target.Id);
+                run.SelectedMapRoute = selected.Type;
+                run.SelectedMapNodeId = target.Id;
+                Debug.Log($"MAP CHOSEN: {graph.QaTel()} route={selected.Type}");
+            }
+            mapAwaitingSelection = false;
+            mapView?.Hide();
             if (selected.Type == RoomRouteType.Recovery)
             {
                 float healing = playerHealth.Maximum * 0.3f;
                 playerHealth.Heal(healing);
                 Debug.Log($"ROUTE RECOVERY: heal={healing:0.0} player_hp={playerHealth.Current:0.0}/{playerHealth.Maximum:0}");
             }
-            CurrentRouteDraft = null;
-            CompleteRoomClear();
-        }
-
-        private void OnMapNodeSelected(string nodeId)
-        {
-            mapAwaitingSelection = false;
-            mapView?.Hide();
-            if (string.IsNullOrEmpty(nodeId))
-            {
-                // Cancel: return to route choice fallback.
-                SetState(GameState.Playing);
-                return;
-            }
-            if (run == null || run.MapGraph == null) return;
-            if (!run.MapGraph.TryMoveTo(nodeId)) return;
-
-            LocationMapNode selected = run.MapGraph.GetNode(nodeId);
-            if (selected == null) return;
-
-            // Store the chosen route type so the next room generation knows what to spawn.
-            run.SelectedMapRoute = selected.Type;
-            run.SelectedMapNodeId = nodeId;
             CurrentRouteDraft = null;
             CompleteRoomClear();
         }

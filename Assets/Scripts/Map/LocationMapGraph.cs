@@ -31,54 +31,40 @@ namespace CubeRift
             UnlockNeighbors(StartNode);
         }
 
+        // Each column consumes exactly one room. The last choice modifies the
+        // boss encounter instead of adding a room before it.
         private void BuildGraph(int locationDepth, int roomsInLocation)
         {
-            // Clamp to a playable range: at least 4 rooms (start + 2 intermediate + boss),
-            // at most 8 (matching the existing room cap).
             int count = Mathf.Clamp(roomsInLocation, 4, 8);
-
-            // Start node.
-            StartNode = AddNode("start", "ENTRANCE", RoomRouteType.Battle, new Vector2(0f, 3f), unlocked: true, isCurrent: true);
-
-            // Intermediate nodes: split into 2-3 branches that reconverge before the boss.
-            int intermediateCount = count - 2; // exclude start and boss
-            int branchCount = random.Next(2, 4); // 2 or 3 branches
-            int nodesPerBranch = Mathf.CeilToInt((float)intermediateCount / branchCount);
-
-            int nodeIndex = 1;
-            for (int b = 0; b < branchCount; b++)
+            StartNode = AddNode("start", "ENTRANCE", RoomRouteType.Battle, Vector2.zero);
+            var previous = new List<LocationMapNode> { StartNode };
+            for (int room = 2; room < count; room++)
             {
-                Vector2 branchOffset = new Vector2((b - (branchCount - 1f) / 2f) * 2.2f, 1f);
-                LocationMapNode previous = StartNode;
-                int branchLength = Mathf.Min(nodesPerBranch, intermediateCount - nodeIndex + 1);
-                for (int n = 0; n < branchLength && nodeIndex < count - 1; n++, nodeIndex++)
+                var column = new List<LocationMapNode>();
+                int offset = random.Next(3);
+                for (int i = 0; i < 3; i++)
                 {
-                    bool isElite = random.NextDouble() < 0.3f;
-                    bool isRecovery = random.NextDouble() < 0.2f && !isElite;
-                    RoomRouteType type = isElite ? RoomRouteType.Elite :
-                        isRecovery ? RoomRouteType.Recovery : RoomRouteType.Battle;
-                    string title = type == RoomRouteType.Elite ? "ELITE COMBAT" :
-                        type == RoomRouteType.Recovery ? "SANCTUARY" : "RIFT PATH";
-                    Vector2 pos = branchOffset + new Vector2(n * 1.6f, random.Next(-1, 2) * 0.8f);
-                    var node = AddNode($"node_{nodeIndex}", title, type, pos);
-                    previous.Connections.Add(node.Id);
-                    previous = node;
+                    var type = (RoomRouteType)i;
+                    var node = AddNode($"r{room}_{type}", RoomRouteOption.TitleKey(type),
+                        type, new Vector2(room - 1, (offset + i) % 3 - 1));
+                    foreach (var parent in previous) parent.Connections.Add(node.Id);
+                    column.Add(node);
                 }
-                // Last node of branch connects to boss.
-                if (previous != StartNode)
-                    previous.Connections.Add("boss");
+                previous = column;
             }
+            BossNode = AddNode("boss", "RIFT WARDEN", RoomRouteType.Battle,
+                new Vector2(count - 1, 0), isBoss: true);
+            foreach (var parent in previous) parent.Connections.Add(BossNode.Id);
+        }
 
-            // Boss node.
-            BossNode = AddNode("boss", "RIFT WARDEN", RoomRouteType.Battle, new Vector2(0f, -2.5f), isBoss: true);
-
-            // Ensure every intermediate node has at least one outgoing connection (to boss if nothing else).
-            foreach (LocationMapNode node in nodes)
+        public LocationMapNode Next(RoomRouteType type)
+        {
+            foreach (var id in CurrentNode.Connections)
             {
-                if (node.Id == "start" || node.Id == "boss") continue;
-                if (node.Connections.Count == 0)
-                    node.Connections.Add("boss");
+                var node = GetNode(id);
+                if (node.IsBoss || node.Type == type) return node;
             }
+            return null;
         }
 
         private LocationMapNode AddNode(string id, string title, RoomRouteType type, Vector2 position,

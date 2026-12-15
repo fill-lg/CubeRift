@@ -57,6 +57,7 @@ namespace CubeRift
         private SettingsPanelController settingsPanel;
         private TMP_FontAsset cyrillicFont;
         private float nextHudRefresh;
+        internal Transform MapRoot => titleScreen.transform.parent;
         private Button continueButton;
 
         private void CreateContinueButton()
