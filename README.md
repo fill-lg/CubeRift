@@ -34,11 +34,11 @@
 
 | Версия | Как играть |
 | --- | --- |
+| **Windows x64 v0.15.0** | [Скачать ZIP](https://github.com/fill-lg/CubeRift/releases/download/v0.15.0/CubeRift-Windows-v0.15.0.zip), распаковать целиком и запустить `Play CubeRift.cmd` или `Builds/Windows/CubeRift.exe`. |
 | **Рабочая 0.15.0 для Mac** | На Mac с Apple Silicon скачайте и распакуйте [CubeRift-Checkpoint-macOS.zip](https://github.com/fill-lg/CubeRift/releases/download/v0.15.0/CubeRift-Checkpoint-macOS.zip) и откройте `CubeRift-Checkpoint.app`. Сборка подписана локально и не проходила нотариализацию Apple. |
 | **Исходники** | [Открыть имеющийся проект в Unity](#unity) и нажать **Play**. Набор возможностей зависит от выбранного коммита. |
-| **Windows v0.8.0** | [Скачать ZIP](https://github.com/fill-lg/CubeRift/releases/download/v0.8.0/CubeRift-Windows-v0.8.0.zip), распаковать целиком и запустить `Play CubeRift.cmd` или `Builds/Windows/CubeRift.exe`. |
 
-Версия 0.15.0 доступна [для тестирования на macOS](https://github.com/fill-lg/CubeRift/releases/tag/v0.15.0). Ссылка для Windows ведёт на более ранний выпуск.
+[Тестовый выпуск 0.15.0](https://github.com/fill-lg/CubeRift/releases/tag/v0.15.0) доступен для Windows и macOS. Запуск на Windows ещё предстоит проверить.
 
 **Первый забег** начинается с выбора героя. Попробуйте воина (`1`) и рывок со щитом (`4`). Нажмите **Начать**, выберите цель клавишей `Q`, сблизьтесь с ней через `E` и атакуйте левой кнопкой мыши. Если вас окружили, нажмите правую кнопку для круговой атаки.
 
