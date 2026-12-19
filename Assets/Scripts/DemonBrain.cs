@@ -21,6 +21,11 @@ namespace CubeRift
         private readonly RaycastHit[] lineOfSightHits = new RaycastHit[64];
         private BrainState state = BrainState.Idle;
         private Vector3 indicatorBaseScale;
+        private const float BruteReach = 3.05f, BruteFacing = .05f, SlamRadius = 3.8f;
+        private MeleeWarning warning;
+
+        internal void ConfigureWarning(Material material) =>
+            warning = MeleeWarning.Attach(attackIndicator, material);
         private float attackDamage = 18f;
         private float windupDuration = 1f;
         private float timer;
@@ -145,7 +150,17 @@ namespace CubeRift
             timer = windupDuration;
             agent.isStopped = true;
             attackIndicator.SetActive(true);
+            UpdateWarning(0f);
             animator.TriggerWindup(windupDuration);
+        }
+
+        private void UpdateWarning(float progress)
+        {
+            if (warning != null)
+                warning.Draw(transform.position, transform.rotation, EliteBrute ? SlamRadius : BruteReach,
+                    EliteBrute ? -1f : BruteFacing, progress);
+            else
+                attackIndicator.transform.localScale = indicatorBaseScale * (.72f + progress * .4f);
         }
 
         private void UpdateWindup(Vector3 toPlayer, float distance, float dt)
@@ -154,8 +169,7 @@ namespace CubeRift
             animator.SetMove(0f);
             timer -= dt;
             float charge = 1f - Mathf.Clamp01(timer / windupDuration);
-            attackIndicator.transform.localScale = indicatorBaseScale *
-                (0.72f + charge * 0.4f + Mathf.Sin(timer * 24f) * 0.025f);
+            UpdateWarning(charge);
             if (timer > 0f) return;
 
             attackIndicator.SetActive(false);
@@ -201,21 +215,21 @@ namespace CubeRift
             if (EliteBrute)
             {
                 float slamDamage = attackDamage * 1.2f;
-                HeroAbilityEffect.Spawn(transform.position + Vector3.up * 0.06f, 3.8f,
+                HeroAbilityEffect.Spawn(transform.position + Vector3.up * 0.06f, SlamRadius,
                     unit.EliteMaterial, new Color(1f, 0.3f, 0.08f), 0.65f);
-                bool hit = distance <= 3.8f;
+                bool hit = distance <= SlamRadius;
                 if (hit)
                 {
-                    playerHealth.TakeDamage(slamDamage);
+                    playerHealth.TakeMeleeDamage(slamDamage);
                     Debug.Log($"ELITE DEMON SLAM: player hp={playerHealth.Current:0} damage={slamDamage:0.0} radius=3.8");
                 }
                 else Debug.Log($"ELITE DEMON SLAM: missed distance={distance:0.0} damage={slamDamage:0.0} radius=3.8");
                 return;
             }
 
-            if (distance <= 3.05f && Vector3.Dot(transform.forward, toPlayer.normalized) > 0.05f)
+            if (distance <= BruteReach && Vector3.Dot(transform.forward, toPlayer.normalized) > BruteFacing)
             {
-                playerHealth.TakeDamage(attackDamage);
+                playerHealth.TakeMeleeDamage(attackDamage);
                 Debug.Log($"DEMON BRUTE HIT: player hp={playerHealth.Current} damage={attackDamage:0}");
             }
         }

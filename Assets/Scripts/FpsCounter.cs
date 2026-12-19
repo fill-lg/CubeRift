@@ -27,9 +27,9 @@ namespace CubeRift
             overlay = new GameObject("FpsCounter", typeof(RectTransform), typeof(Image));
             overlay.transform.SetParent(canvas.transform, false);
             RectTransform panel = overlay.GetComponent<RectTransform>();
-            panel.anchorMin = panel.anchorMax = panel.pivot = new Vector2(1f, 1f);
-            panel.anchoredPosition = new Vector2(-30f, -30f);
-            panel.sizeDelta = new Vector2(174f, 62f);
+            panel.anchorMin = panel.anchorMax = panel.pivot = Vector2.right;
+            panel.anchoredPosition = new Vector2(-28f, 28f);
+            panel.sizeDelta = new Vector2(132f, 44f);
             Image background = overlay.GetComponent<Image>();
             background.color = new Color(0.035f, 0.065f, 0.12f, 0.88f);
             background.raycastTarget = false;
@@ -42,30 +42,49 @@ namespace CubeRift
             textRect.offsetMin = new Vector2(12f, 6f);
             textRect.offsetMax = new Vector2(-12f, -6f);
             label = textObject.GetComponent<TextMeshProUGUI>();
-            label.text = "FPS\nF9  HIDE";
-            label.fontSize = 18f;
-            label.alignment = TextAlignmentOptions.TopRight;
+            label.text = "FPS";
+            label.fontSize = 22f;
+            label.fontStyle = FontStyles.Bold;
+            label.alignment = TextAlignmentOptions.Center;
             label.color = new Color(0.35f, 0.88f, 0.91f);
             label.raycastTarget = false;
             overlay.SetActive(false);
         }
 
+        private void OnEnable()
+        {
+            GameSettings.Changed += Sync;
+            Sync();
+        }
+
+        private void OnDisable()
+        {
+            GameSettings.Changed -= Sync;
+            if (overlay != null) overlay.SetActive(false);
+        }
+
+        private void Sync()
+        {
+            if (overlay == null) return;
+            Visible = GameSettings.Current.ShowFps;
+            if (overlay.activeSelf == Visible) return;
+            overlay.SetActive(Visible);
+            sampleTime = 0f;
+            sampleFrames = 0;
+        }
+
         private void Update()
         {
             Keyboard keyboard = Keyboard.current;
-            if (keyboard != null && keyboard.f9Key.wasPressedThisFrame)
-            {
-                Visible = !Visible;
-                overlay.SetActive(Visible);
-                sampleTime = 0f;
-                sampleFrames = 0;
-            }
+            if (keyboard != null && keyboard.f9Key.wasPressedThisFrame &&
+                (!TryGetComponent<HudController>(out var hud) || !hud.ReadingKey))
+                GameSettings.SetShowFps(!Visible);
             if (!Visible) return;
 
             sampleTime += Time.unscaledDeltaTime;
             sampleFrames++;
             if (sampleTime < 0.25f) return;
-            label.text = $"{sampleFrames / sampleTime:0} FPS\nF9  HIDE";
+            label.text = $"{sampleFrames / sampleTime:0} FPS";
             sampleTime = 0f;
             sampleFrames = 0;
         }

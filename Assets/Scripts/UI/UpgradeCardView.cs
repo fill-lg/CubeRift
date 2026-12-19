@@ -90,7 +90,9 @@ namespace CubeRift
                 icon.sprite = sprite;
                 icon.enabled = sprite != null;
             }
-            if (accentLine != null) accentLine.color = Accent(heroClass);
+            bool rare = option.Id == HeroUpgradeId.KeenEye;
+            if (titleText != null) titleText.color = rare ? Hex("FFCB61") : Color.white;
+            if (accentLine != null) accentLine.color = rare ? Hex("FFCB61") : Accent(heroClass);
         }
 
         private static Color Accent(HeroClass heroClass)

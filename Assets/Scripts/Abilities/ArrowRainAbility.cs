@@ -1,6 +1,7 @@
 using System.Collections;
 using System.Collections.Generic;
 using UnityEngine;
+using UnityEngine.AI;
 
 namespace CubeRift
 {
@@ -12,14 +13,17 @@ namespace CubeRift
     {
         private const float AreaRadius = 2.75f;
         private const float GroundHeight = 0.14f;
-        private const float WindupDuration = 0.65f;
-        private const float VolleyDuration = 0.42f;
+        private const float WindupDuration = .48f;
+        private const float LeadSeconds = .34f;
+        private const float MaximumLead = 1.5f;
+        private const float VolleyDuration = .36f;
         private const float ImpactHoldDuration = 0.12f;
         private const int ArrowCount = 12;
 
         private readonly List<ArrowVisual> arrows = new List<ArrowVisual>(ArrowCount);
         private GameObject effectRoot;
         private Transform telegraph;
+        private AbilitySigil sigil;
 
         public override HeroClass AbilityClass => HeroClass.Archer;
         public override string AbilityName => "ARROW RAIN";
@@ -93,6 +97,24 @@ namespace CubeRift
                 if (toTarget.sqrMagnitude <= targetRange * targetRange)
                 {
                     Vector3 targetPoint = target.transform.position;
+                    // Predict once when placing the marker. Never drag the damage
+                    // area after the telegraph appears or aim through a wall.
+                    if (toTarget.sqrMagnitude > AreaRadius * AreaRadius &&
+                        target.TryGetComponent<NavMeshAgent>(out var agent) &&
+                        agent.isActiveAndEnabled && agent.isOnNavMesh && !agent.isStopped)
+                    {
+                        Vector3 travel = agent.velocity;
+                        travel.y = 0f;
+                        Vector3 lead = Vector3.ClampMagnitude(travel * LeadSeconds, MaximumLead);
+                        if (lead.sqrMagnitude > .0001f &&
+                            (toTarget+lead).sqrMagnitude <= targetRange*targetRange)
+                        {
+                            Vector3 predicted = targetPoint + lead;
+                            targetPoint = agent.Raycast(predicted, out var hit) ? hit.position : predicted;
+                            if (RunSaveSystem.IsQaIsolated)
+                                Debug.Log($"ARROW RAIN LEAD: target={target.name} metres={Vector3.Distance(target.transform.position,targetPoint):0.00}");
+                        }
+                    }
                     targetPoint.y = GroundHeight;
                     return targetPoint;
                 }
@@ -108,6 +130,13 @@ namespace CubeRift
 
         private void BuildTelegraph()
         {
+            sigil = AbilitySigil.Create(effectRoot.transform);
+            if (sigil != null)
+            {
+                sigil.Show(HeroClass.Archer, AreaRadius);
+                return;
+            }
+            // Keep the original marker on hardware without the decal shader.
             telegraph = new GameObject("ArrowRain_Telegraph").transform;
             telegraph.SetParent(effectRoot.transform, false);
 
@@ -147,6 +176,7 @@ namespace CubeRift
 
         private void AnimateTelegraph(float elapsed, bool impact)
         {
+            sigil?.Draw(elapsed / (WindupDuration + VolleyDuration));
             if (telegraph == null) return;
             float pulse = 1f + Mathf.Sin(elapsed * 15f) * 0.025f;
             if (impact) pulse += 0.08f;
@@ -224,6 +254,7 @@ namespace CubeRift
         {
             arrows.Clear();
             telegraph = null;
+            sigil = null;
             if (effectRoot == null) return;
             effectRoot.SetActive(false);
             Destroy(effectRoot);

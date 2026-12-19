@@ -13,9 +13,11 @@ namespace CubeRift
         [SerializeField, Range(0.01f, 0.5f)] private float verticalSensitivity = 0.08f;
         private InputAction lookAction;
         private float sensitivityMultiplier = 1f;
+        private bool invertY;
 
         public void ApplySettings(GameSettingsSnapshot settings)
         {
+            invertY = settings != null && settings.InvertY;
             sensitivityMultiplier = settings == null ? 1f : Mathf.Clamp(settings.CameraSensitivity,
                 GameSettings.MinCameraSensitivity, GameSettings.MaxCameraSensitivity);
         }
@@ -28,8 +30,20 @@ namespace CubeRift
             orbital.VerticalAxis.Recentering.Enabled = false;
         }
 
-        private void OnEnable() => lookAction.Enable();
-        private void OnDisable() => lookAction.Disable();
+        private void SyncSettings() => ApplySettings(GameSettings.Current);
+
+        private void OnEnable()
+        {
+            GameSettings.Changed += SyncSettings;
+            SyncSettings();
+            lookAction.Enable();
+        }
+
+        private void OnDisable()
+        {
+            GameSettings.Changed -= SyncSettings;
+            lookAction.Disable();
+        }
         private void OnDestroy() => lookAction.Dispose();
 
         private void Update()
@@ -52,7 +66,7 @@ namespace CubeRift
             Vector2 delta = lookAction.ReadValue<Vector2>();
             orbital.HorizontalAxis.Value += delta.x * horizontalSensitivity * sensitivityMultiplier;
             orbital.VerticalAxis.Value = Mathf.Clamp(
-                orbital.VerticalAxis.Value - delta.y * verticalSensitivity * sensitivityMultiplier, -10f, 45f);
+                orbital.VerticalAxis.Value + (invertY ? delta.y : -delta.y) * verticalSensitivity * sensitivityMultiplier, -10f, 45f);
         }
 
         public void ResetView()
@@ -72,7 +86,7 @@ namespace CubeRift
             float displacement = deoccluder != null && gameplayCamera != null
                 ? deoccluder.GetCameraDisplacementDistance(gameplayCamera)
                 : 0f;
-            return $"camera_pitch={orbital.VerticalAxis.Value:0.00} camera_dist={distance:0.00} camera_displaced={displacement:0.00} sensitivity={sensitivityMultiplier:0.00} target_fps={Application.targetFrameRate} vsync={QualitySettings.vSyncCount}";
+            return $"camera_pitch={orbital.VerticalAxis.Value:0.00} camera_dist={distance:0.00} camera_displaced={displacement:0.00} sensitivity={sensitivityMultiplier:0.00} invert_y={(invertY ? 1 : 0)} target_fps={Application.targetFrameRate} vsync={QualitySettings.vSyncCount}";
         }
     }
 }

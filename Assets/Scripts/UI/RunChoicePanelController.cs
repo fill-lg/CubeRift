@@ -11,16 +11,16 @@ namespace CubeRift
         public string Title;
         public string Description;
         public string Reward;
-        public string Glyph;
+        public Sprite Illustration;
         public Color Accent;
         public bool Available;
 
-        public RunChoiceCardData(string title, string description, string reward, string glyph, Color accent, bool available = true)
+        public RunChoiceCardData(string title, string description, string reward, Sprite illustration, Color accent, bool available = true)
         {
             Title = title;
             Description = description;
             Reward = reward;
-            Glyph = glyph;
+            Illustration = illustration;
             Accent = accent;
             Available = available;
         }
@@ -35,7 +35,7 @@ namespace CubeRift
         private TMP_Text hintText;
         private UnityEngine.UI.Button[] buttons;
         private UpgradeCardView[] cards;
-        private TMP_Text[] glyphs;
+        private Image[] trims;
         private TMP_Text[] rewards;
 
         public event Action<int> Selected;
@@ -53,7 +53,7 @@ namespace CubeRift
             hintText = card.Find("UpgradeHint").GetComponent<TMP_Text>();
             buttons = new UnityEngine.UI.Button[3];
             cards = new UpgradeCardView[3];
-            glyphs = new TMP_Text[3];
+            trims = new Image[3];
             rewards = new TMP_Text[3];
             for (int i = 0; i < buttons.Length; i++)
             {
@@ -62,10 +62,34 @@ namespace CubeRift
                 buttons[i].onClick.RemoveAllListeners();
                 buttons[i].onClick.AddListener(() => Selected?.Invoke(index));
                 cards[i] = buttons[i].GetComponent<UpgradeCardView>();
-                glyphs[i] = MakeOverlayText("ChoiceGlyph", buttons[i].transform, titleText.font, 30f,
-                    new Vector2(0.5f, 1f), new Vector2(0f, -51f), new Vector2(140f, 82f), FontStyles.Bold);
+                Transform root = buttons[i].transform;
+                var art = root.Find("Icon").GetComponent<Image>();
+                art.preserveAspect = false;
+                art.raycastTarget = false;
+                art.rectTransform.sizeDelta = new Vector2(448f, 152f);
+                art.rectTransform.anchoredPosition = new Vector2(0f, -1f);
+                trims[i] = root.Find("AccentLine").GetComponent<Image>();
+                trims[i].rectTransform.sizeDelta = new Vector2(448f, 4f);
+                trims[i].rectTransform.anchoredPosition = new Vector2(0f, -153f);
+                var slot = root.Find("Slot").GetComponent<TMP_Text>();
+                var badge = Band("SlotBack", root, new Vector2(0f, 1f), new Vector2(12f, -12f), new Vector2(40f, 40f));
+                slot.rectTransform.anchoredPosition = badge.anchoredPosition;
+                slot.rectTransform.sizeDelta = badge.sizeDelta;
+                slot.alignment = TextAlignmentOptions.Center;
+                slot.fontSize = 24f;
+                slot.transform.SetAsLastSibling();
+                var description = root.Find("Description").GetComponent<TMP_Text>();
+                description.rectTransform.anchoredPosition = new Vector2(0f, -218f);
+                description.rectTransform.sizeDelta = new Vector2(408f, 82f);
+                description.fontSizeMin = 16f;
+                description.fontSizeMax = 21f;
+                Band("RewardBack", root, new Vector2(.5f, 0), new Vector2(0, 1f), new Vector2(448f, 43f));
                 rewards[i] = MakeOverlayText("ChoiceReward", buttons[i].transform, titleText.font, 16f,
-                    new Vector2(0.5f, 0f), new Vector2(0f, 4f), new Vector2(408f, 24f), FontStyles.Bold);
+                    new Vector2(0.5f, 0f), new Vector2(0f, 1f), new Vector2(425f, 43f), FontStyles.Bold);
+                rewards[i].enableAutoSizing = true;
+                rewards[i].fontSizeMin = 13f;
+                rewards[i].fontSizeMax = 18f;
+                rewards[i].textWrappingMode = TextWrappingModes.NoWrap;
             }
             panel.SetActive(false);
         }
@@ -79,14 +103,13 @@ namespace CubeRift
             for (int i = 0; i < buttons.Length; i++)
             {
                 RunChoiceCardData option = options[i];
-                cards[i].Render(new HeroUpgradeOption(HeroUpgradeId.Power, option.Title, option.Description), i + 1, null, HeroClass.Warrior);
+                cards[i].Render(new HeroUpgradeOption(HeroUpgradeId.Power, option.Title, option.Description), i + 1, option.Illustration, HeroClass.Warrior);
                 buttons[i].interactable = option.Available;
                 CanvasGroup group = buttons[i].GetComponent<CanvasGroup>();
                 if (group == null) group = buttons[i].gameObject.AddComponent<CanvasGroup>();
-                group.alpha = option.Available ? 1f : 0.58f;
-                glyphs[i].text = option.Glyph;
-                Color contentColor = option.Available ? option.Accent : new Color(0.55f, 0.61f, 0.68f);
-                glyphs[i].color = contentColor;
+                group.alpha = option.Available ? 1f : .72f;
+                Color contentColor = option.Available ? option.Accent : new Color(.82f, .86f, .92f);
+                trims[i].color = contentColor;
                 rewards[i].text = option.Reward;
                 rewards[i].color = contentColor;
             }
@@ -97,6 +120,19 @@ namespace CubeRift
         public void Hide()
         {
             if (panel != null) panel.SetActive(false);
+        }
+
+        private static RectTransform Band(string name, Transform root, Vector2 anchor, Vector2 position, Vector2 size)
+        {
+            var band = new GameObject(name, typeof(RectTransform), typeof(Image)).GetComponent<Image>();
+            band.transform.SetParent(root, false);
+            band.color = new Color32(7, 17, 34, 221);
+            band.raycastTarget = false;
+            var rect = band.rectTransform;
+            rect.anchorMin = rect.anchorMax = rect.pivot = anchor;
+            rect.anchoredPosition = position;
+            rect.sizeDelta = size;
+            return rect;
         }
 
         private static TMP_Text MakeOverlayText(string objectName, Transform parent, TMP_FontAsset font, float size,

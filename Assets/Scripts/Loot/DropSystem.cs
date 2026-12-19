@@ -60,7 +60,7 @@ namespace CubeRift
             GameObject go = new GameObject($"Loot_{type}");
             go.transform.position = position + Vector3.up * 0.6f;
 
-            // Simple voxel visual: one colored cube.
+            go.transform.localScale = Vector3.one * 0.45f;
             var meshFilter = go.AddComponent<MeshFilter>();
             meshFilter.sharedMesh = VoxelGeometry.Cube;
             var renderer = go.AddComponent<MeshRenderer>();

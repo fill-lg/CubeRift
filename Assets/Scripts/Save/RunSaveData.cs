@@ -16,6 +16,14 @@ namespace CubeRift
         public GameState Stage;
         public float Elapsed;
         public int MetaXP;
+        public bool HasRecord, IncompleteHistory;
+        public int Kills, Bosses, Strikes, ClearedRisks, RiskDepth;
+        public float BestCritical;
+        public List<string> FoundRelics = new List<string>();
+        public int Gold;
+        public int Potions;
+        public int LastChestDepth, LastForgeDepth, LastAltarDepth;
+        public int LastTrialDepth, LastCacheDepth, LastCampDepth;
         public bool Sanctuary;
         public int MapSeed;
         public string NextNode;

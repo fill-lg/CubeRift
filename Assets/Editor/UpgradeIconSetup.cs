@@ -74,6 +74,7 @@ public static class UpgradeIconSetup
         {
             for (int upgradeIndex = 0; upgradeIndex < upgrades.Length; upgradeIndex++)
             {
+                if (upgrades[upgradeIndex] == HeroUpgradeId.KeenEye) continue; // Shares the Fury icon.
                 string fileName = IconFileName(upgrades[upgradeIndex], classes[classIndex]);
                 string assetPath = IconFolder + "/" + fileName;
                 if (!File.Exists(assetPath))

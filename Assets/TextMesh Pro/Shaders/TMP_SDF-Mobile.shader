@@ -81,7 +81,9 @@ SubShader {
 
 	Pass {
 		CGPROGRAM
-		#pragma enable_d3d11_debug_symbols
+		#if defined(SHADER_API_D3D11)
+		#pragma enable_debug_symbols
+		#endif
 		#pragma vertex VertShader
 		#pragma fragment PixShader
 		#pragma shader_feature __ OUTLINE_ON

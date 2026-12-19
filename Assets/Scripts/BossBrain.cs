@@ -8,10 +8,11 @@ namespace CubeRift
     public sealed class BossBrain : MonoBehaviour
     {
         private enum BrainState { Pursuit, Telegraph, Attack, Recover, Dead }
-        private enum AttackKind { Cleave, Slam, AimedShot, Fan, Ring }
+        private enum AttackKind { Cleave, Slam, AimedShot, Fan, Ring, Eruption }
 
         private const float RepathInterval = 0.14f;
         private const float MeleeRange = 3.35f;
+        private const float CleaveFacing = .55f;
         private const float SlamRadius = 3.9f;
         private const float AttackStateDuration = 0.12f;
         private const float MinimumTelegraph = 0.55f;
@@ -30,6 +31,9 @@ namespace CubeRift
         private AttackKind currentAttack;
         private Vector3 indicatorBaseScale = Vector3.one;
         private Vector3 slamPosition;
+        private MeleeWarning meleeWarning;
+        private bool UseMeleeWarning => meleeWarning != null &&
+            (currentAttack == AttackKind.Cleave || currentAttack == AttackKind.Slam);
         private float attackDamage = 24f;
         private float baseMoveSpeed = 3.4f;
         private float timer;
@@ -38,6 +42,20 @@ namespace CubeRift
         private int phase = 1;
         private int attackSequence;
         private int encounterDepth = 1;
+
+        private InfernalEruption eruption;
+        internal bool IsColossus => eruption != null;
+        internal void ConfigureEruption(InfernalEruption vents) => eruption = vents;
+
+        internal void ConfigureWarning(Material material)
+        {
+            if (material == null) return;
+            // Keep the original marker available for projectiles and the ring.
+            var plane = new GameObject("BossMeleeWarning", typeof(MeshFilter), typeof(MeshRenderer));
+            plane.transform.SetParent(transform, false);
+            meleeWarning = MeleeWarning.Attach(plane, material);
+            meleeWarning?.Hide();
+        }
 
         public int Phase => phase;
         public event Action<int> PhaseChanged;
@@ -137,6 +155,7 @@ namespace CubeRift
                 return;
             }
             if (dt <= 0f) return;
+            eruption?.Update(dt);
 
             Vector3 toPlayer = playerHealth.transform.position - transform.position;
             toPlayer.y = 0f;
@@ -178,7 +197,11 @@ namespace CubeRift
             int pattern = attackSequence;
             AttackKind nextAttack;
 
-            if (phase >= 3 && pattern % 4 == 3 && distance <= 16f)
+            if (IsColossus && pattern % 2 == 0)
+            {
+                nextAttack = AttackKind.Eruption;
+            }
+            else if (phase >= 3 && pattern % 4 == 3 && distance <= 16f)
             {
                 nextAttack = AttackKind.Ring;
             }
@@ -215,14 +238,17 @@ namespace CubeRift
             StopAgent();
             animator?.SetMove(0f);
             animator?.TriggerWindup(telegraphDuration);
-            ShowIndicator();
-
             if (attack == AttackKind.Slam)
             {
                 slamPosition = transform.position + Vector3.up * 0.06f;
-                HeroAbilityEffect.Spawn(slamPosition, SlamRadius, EffectMaterial,
-                    new Color(1f, 0.24f, 0.06f), telegraphDuration + 0.35f);
+                if (meleeWarning == null)
+                    HeroAbilityEffect.Spawn(slamPosition, SlamRadius, EffectMaterial,
+                        new Color(1f, 0.24f, 0.06f), telegraphDuration + 0.35f);
             }
+            if (attack == AttackKind.Eruption)
+                eruption.Mark(playerHealth.transform.position, transform.position, phase);
+            else if (UseMeleeWarning) UpdateIndicator();
+            else ShowIndicator();
 
             string attackName = AttackName(attack);
             Debug.Log($"BOSS ATTACK: phase={phase} attack={attackName} stage=telegraph duration={telegraphDuration:0.00}");
@@ -235,7 +261,8 @@ namespace CubeRift
             FacePlayer(toPlayer, dt, 420f);
             animator?.SetMove(0f);
             timer -= dt;
-            UpdateIndicator();
+            if (currentAttack == AttackKind.Eruption) eruption.Warn(timer/telegraphDuration);
+            else UpdateIndicator();
             if (timer <= 0f) EnterAttack();
         }
 
@@ -279,6 +306,10 @@ namespace CubeRift
         {
             switch (currentAttack)
             {
+                case AttackKind.Eruption:
+                    if (eruption.Erupt(playerHealth.transform.position)) DamagePlayer(attackDamage,"Eruption");
+                    else Debug.Log("COLOSSUS eruption avoided");
+                    break;
                 case AttackKind.Cleave:
                     ExecuteCleave();
                     break;
@@ -303,7 +334,7 @@ namespace CubeRift
             toPlayer.y = 0f;
             Vector3 direction = FlatDirection(toPlayer, transform.forward);
             float distance = toPlayer.magnitude;
-            bool inArc = Vector3.Dot(FlatDirection(transform.forward, Vector3.forward), direction) >= 0.55f;
+            bool inArc = Vector3.Dot(FlatDirection(transform.forward, Vector3.forward), direction) >= CleaveFacing;
             if (distance <= MeleeRange && inArc)
                 DamagePlayer(attackDamage, "Cleave");
             else
@@ -312,6 +343,9 @@ namespace CubeRift
 
         private void ExecuteSlam()
         {
+            if (meleeWarning != null)
+                HeroAbilityEffect.Spawn(slamPosition, SlamRadius, EffectMaterial,
+                    new Color(1f, .24f, .06f), .38f);
             Vector3 toPlayer = playerHealth.transform.position - slamPosition;
             toPlayer.y = 0f;
             float damage = attackDamage * 1.15f;
@@ -391,7 +425,7 @@ namespace CubeRift
         private void DamagePlayer(float damage, string attack)
         {
             if (playerHealth == null || playerHealth.IsDead) return;
-            playerHealth.TakeDamage(damage);
+            playerHealth.TakeEnemyDamage(damage);
             Debug.Log($"BOSS HIT: attack={attack} damage={damage:0.0} player_hp={playerHealth.Current:0}");
         }
 
@@ -400,6 +434,9 @@ namespace CubeRift
             float duration;
             switch (attack)
             {
+                case AttackKind.Eruption:
+                    duration = phase == 1 ? 1.55f : phase == 2 ? 1.35f : 1.2f;
+                    break;
                 case AttackKind.Cleave:
                     duration = phase == 3 ? 0.60f : phase == 2 ? 0.72f : 0.80f;
                     break;
@@ -421,6 +458,7 @@ namespace CubeRift
 
         private float GetRecoveryDuration(AttackKind attack)
         {
+            if (attack == AttackKind.Eruption) return 1.15f;
             float phaseScale = phase == 3 ? 0.62f : phase == 2 ? 0.82f : 1f;
             float baseRecovery = attack == AttackKind.Slam || attack == AttackKind.Ring ? 1.15f : 0.95f;
             return Mathf.Max(0.55f, baseRecovery * phaseScale);
@@ -430,6 +468,7 @@ namespace CubeRift
         {
             switch (attack)
             {
+                case AttackKind.Eruption: return "Eruption";
                 case AttackKind.Cleave: return "Cleave";
                 case AttackKind.Slam: return "Slam";
                 case AttackKind.Fan: return "Fan";
@@ -485,14 +524,23 @@ namespace CubeRift
 
         private void UpdateIndicator()
         {
-            if (attackIndicator == null || telegraphDuration <= 0f) return;
+            if (telegraphDuration <= 0f) return;
             float charge = 1f - Mathf.Clamp01(timer / telegraphDuration);
+            if (UseMeleeWarning)
+            {
+                bool slam = currentAttack == AttackKind.Slam;
+                meleeWarning.Draw(slam ? slamPosition : transform.position, transform.rotation,
+                    slam ? SlamRadius : MeleeRange, slam ? -1f : CleaveFacing, charge);
+                return;
+            }
+            if (attackIndicator == null) return;
             attackIndicator.transform.localScale = indicatorBaseScale *
-                (0.75f + charge * 0.45f + Mathf.Sin(charge * 24f) * 0.025f);
+                (0.75f + charge * 0.45f);
         }
 
         private void HideIndicator()
         {
+            meleeWarning?.Hide();
             if (attackIndicator == null) return;
             attackIndicator.SetActive(false);
             attackIndicator.transform.localScale = indicatorBaseScale;
@@ -529,6 +577,7 @@ namespace CubeRift
         {
             if (state == BrainState.Dead) return;
             state = BrainState.Dead;
+            eruption?.Clear();
             HideIndicator();
             StopAgent();
 

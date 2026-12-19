@@ -7,7 +7,52 @@ namespace CubeRift
     public static class VoxelGeometry
     {
         private static Mesh beveledCube;
-        private static readonly Dictionary<Vector3Int, Mesh> scaledCubes = new Dictionary<Vector3Int, Mesh>();
+        private static Mesh groundQuad;
+        private static Dictionary<Vector3Int, Mesh> scaledCubes = new Dictionary<Vector3Int, Mesh>();
+
+        private static Dictionary<Vector3Int, Mesh> previousRoom = new Dictionary<Vector3Int, Mesh>();
+
+        // Only procedural scenery and breakable props use UV-scaled meshes. Transfer
+        // repeated sizes to the next room, then release unique old scenery on the GPU too.
+        internal static void BeginRoom()
+        {
+            (previousRoom, scaledCubes) = (scaledCubes, previousRoom);
+        }
+
+        internal static void FinishRoomBuild() => ReleaseMeshes(previousRoom);
+
+        internal static void ReleaseRooms()
+        {
+            ReleaseMeshes(previousRoom);
+            ReleaseMeshes(scaledCubes);
+            if (groundQuad != null) UnityEngine.Object.Destroy(groundQuad);
+        }
+
+        // The edges lie one unit from the origin. A local scale of R produces
+        // a decal with the very same radius as the combat query.
+        internal static Mesh GroundQuad
+        {
+            get
+            {
+                if (groundQuad != null) return groundQuad;
+                groundQuad = new Mesh
+                {
+                    name = "GroundQuad",
+                    vertices = new [] { new Vector3(-1,0,-1), new Vector3(-1,0,1),
+                        new Vector3(1,0,1), new Vector3(1,0,-1) },
+                    triangles = new [] { 0,1,2, 0,2,3 }
+                };
+                groundQuad.UploadMeshData(true);
+                return groundQuad;
+            }
+        }
+
+        private static void ReleaseMeshes(Dictionary<Vector3Int, Mesh> meshes)
+        {
+            foreach (var mesh in meshes.Values)
+                if (mesh != null) UnityEngine.Object.Destroy(mesh);
+            meshes.Clear();
+        }
 
         public static Mesh Cube
         {
@@ -25,6 +70,13 @@ namespace CubeRift
                 Mathf.RoundToInt(Mathf.Abs(scale.y) * 50f),
                 Mathf.RoundToInt(Mathf.Abs(scale.z) * 50f));
             if (scaledCubes.TryGetValue(key, out Mesh cached) && cached != null) return cached;
+
+            if (previousRoom.TryGetValue(key, out cached) && cached != null)
+            {
+                previousRoom.Remove(key);
+                scaledCubes[key] = cached;
+                return cached;
+            }
 
             Mesh source = Cube;
             Vector3[] vertices = source.vertices;
@@ -49,6 +101,24 @@ namespace CubeRift
             mesh.RecalculateTangents();
             scaledCubes[key] = mesh;
             return mesh;
+        }
+
+        // The original chest and helmet parts are authored in metres but are
+        // parented to scaled body cubes. Neutralise just the cube size, keeping
+        // the animated bone, global actor scale and all collision shapes intact.
+        internal static Transform FitAttachments(Transform cube)
+        {
+            if (cube == null || cube.childCount == 0) return null;
+            var pivot = cube.Find("Attachments");
+            if (pivot != null) return pivot;
+            Vector3 scale = cube.localScale;
+            if (Mathf.Min(scale.x,scale.y,scale.z) <= 0f) return null;
+            int count = cube.childCount;
+            pivot = new GameObject("Attachments").transform;
+            pivot.SetParent(cube,false);
+            pivot.localScale = new Vector3(1f/scale.x,1f/scale.y,1f/scale.z);
+            for (int i=count-1; i>=0; --i) cube.GetChild(i).SetParent(pivot,false);
+            return pivot;
         }
 
         public static void EnhanceActors(Transform root)

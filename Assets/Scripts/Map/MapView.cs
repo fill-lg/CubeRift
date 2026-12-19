@@ -135,7 +135,7 @@ namespace CubeRift
                     new Vector2(x,-269),410,22,Color.white);
             }
             Label(choose ? (ru ? "1 / 2 / 3  —  ВЫБРАТЬ ПУТЬ     ·     ESC  —  КАРТОЧКИ" : "1 / 2 / 3  TO CHOOSE     ·     ESC  FOR ROUTE CARDS")
-                : (ru ? "ОБЗОР     ·     M / ESC  —  ЗАКРЫТЬ" : "OVERVIEW     ·     M / ESC  TO CLOSE"), new Vector2(0,-384),1400,26,Muted);
+                : (ru ?  $"ОБЗОР     ·     {PlayControls.Name(PlayKey.Map)} / ESC  —  ЗАКРЫТЬ" : $"OVERVIEW     ·     {PlayControls.Name(PlayKey.Map)} / ESC  TO CLOSE"), new Vector2(0,-384),1400,26,Muted);
             panel = bg.rectTransform;
         }
     }

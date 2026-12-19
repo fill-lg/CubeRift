@@ -53,9 +53,9 @@ namespace CubeRift
                 Vector3 targetPosition = currentTarget.transform.position;
                 CreateArc(previousPoint, targetPoint, hitIndex);
 
-                currentTarget.TakeDamage(damage);
+                float applied = currentTarget.TakeHeroDamage(damage);
                 currentTarget.GetComponent<VoxelActorAnimator>()?.TriggerHit();
-                Debug.Log($"SECONDARY HIT: class={AbilityClass} name={AbilityName} target={currentTarget.name} hp={currentTarget.Current:0.0} damage={damage:0.0}");
+                Debug.Log($"SECONDARY HIT: class={AbilityClass} name={AbilityName} target={currentTarget.name} hp={currentTarget.Current:0.0} damage={applied:0.0}");
 
                 if (hitIndex == MaxTargets - 1) break;
                 yield return HopWait;

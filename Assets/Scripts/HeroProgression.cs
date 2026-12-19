@@ -4,7 +4,7 @@ using UnityEngine;
 
 namespace CubeRift
 {
-    public enum HeroUpgradeId { Power, Vitality, Swiftness, Haste, RiftFury, RiftAlacrity, RiftSiphon, AbilityMastery, ClassSpecial }
+    public enum HeroUpgradeId { Power, Vitality, Swiftness, Haste, RiftFury, RiftAlacrity, RiftSiphon, AbilityMastery, ClassSpecial, KeenEye }
 
     public struct HeroStatModifiers
     {
@@ -55,6 +55,7 @@ namespace CubeRift
         private sealed class ClassProgress
         {
             public readonly List<HeroUpgradeId> Upgrades = new List<HeroUpgradeId>();
+            public int KeenEyeRanks;
             public int Level = 1;
             public int Experience;
             public int PendingChoices;
@@ -65,6 +66,101 @@ namespace CubeRift
         private WarriorController warrior;
         private HeroUpgradeOption[] draft;
         private BossRelicSystem relics;
+
+        public int CriticalPercent => 12 + 5 * State.KeenEyeRanks;
+        public const int MaxGold = 99999, BagSize = 3, PotionPrice = 15, VitalityPrice = 55;
+        public const int AltarCost = 35, AltarReward = 15;
+        public int LastAltarDepth { get; private set; }
+
+        internal string Offer(int depth, Health hp)
+        {
+            if (depth <= LastAltarDepth) return "sealed";
+            if (Gold > MaxGold - AltarReward) return "rich";
+            if (!hp.TrySpendHealth(AltarCost)) return "weak";
+            LastAltarDepth = depth;
+            AwardGold(AltarReward);
+            return "offered";
+        }
+
+        public const int ForgePrice = 55;
+        public int LastForgeDepth { get; private set; }
+        internal string Forge(int depth)
+        {
+            if (depth <= LastForgeDepth) return "spent";
+            if (Gold < ForgePrice) return "poor";
+            Gold -= ForgePrice;
+            LastForgeDepth = depth;
+            GrantUpgrade(HeroUpgradeId.Power);
+            return "forged";
+        }
+
+        public const int CacheReward = 20, ChestReward = 25;
+        public int LastTrialDepth { get; private set; }
+        public int LastCacheDepth { get; private set; }
+        public int LastCampDepth { get; private set; }
+
+        internal void UnlockCache(int depth) => LastTrialDepth = Mathf.Max(LastTrialDepth, depth);
+
+        internal int ClaimCache(int depth)
+        {
+            if (LastTrialDepth != depth || LastCacheDepth >= depth) return 0;
+            LastCacheDepth = depth;
+            int previous = Gold;
+            AwardGold(CacheReward);
+            return Gold - previous;
+        }
+
+        internal bool Rest(int depth, Health hp, bool brew)
+        {
+            if (LastCampDepth >= depth || hp.IsDead) return false;
+            if (brew)
+            {
+                if (Potions >= BagSize) return false;
+                Potions++;
+            }
+            else
+            {
+                if (hp.Current >= hp.Maximum) return false;
+                hp.Heal(hp.Maximum * .30f);
+            }
+            LastCampDepth = depth;
+            return true;
+        }
+
+        public int LastChestDepth { get; private set; }
+        public int Gold { get; private set; }
+        public int Potions { get; private set; }
+
+        internal void AwardGold(int amount) => Gold = Mathf.Min(MaxGold, Gold + amount);
+
+        internal int ClaimChest(int depth)
+        {
+            if (depth <= LastChestDepth) return 0;
+            LastChestDepth = depth;
+            int before = Gold;
+            AwardGold(ChestReward);
+            return Gold - before;
+        }
+
+        internal string Trade(bool potion)
+        {
+            if (potion && Potions >= BagSize) return "full";
+            int cost = potion ? PotionPrice : VitalityPrice;
+            if (Gold < cost) return "poor";
+            Gold -= cost;
+            if (potion) Potions++;
+            else GrantUpgrade(HeroUpgradeId.Vitality);
+            return potion ? "bought" : "vitality";
+        }
+
+        internal string Drink(Health hp)
+        {
+            if (Potions == 0) return "empty";
+            if (hp.Current >= hp.Maximum || hp.IsDead) return "healthy";
+            Potions--;
+            hp.Heal(30f);
+            return "healed";
+        }
 
         public int CurrentLevel => State.Level;
         public int CurrentExperience => State.Experience;
@@ -173,6 +269,14 @@ namespace CubeRift
         {
             data.Upgrades.AddRange(State.Upgrades);
             data.MetaXP = RunMetaExperience;
+            data.LastChestDepth = LastChestDepth;
+            data.LastForgeDepth = LastForgeDepth;
+            data.LastAltarDepth = LastAltarDepth;
+            data.LastTrialDepth = LastTrialDepth;
+            data.LastCacheDepth = LastCacheDepth;
+            data.LastCampDepth = LastCampDepth;
+            data.Gold = Gold;
+            data.Potions = Potions;
         }
 
         internal void RestoreProgress(RunSaveData data)
@@ -182,7 +286,16 @@ namespace CubeRift
             State.Experience = data.PlayerXP;
             State.PendingChoices = data.PendingChoices;
             RunMetaExperience = data.MetaXP;
+            LastChestDepth = data.LastChestDepth;
+            LastForgeDepth = data.LastForgeDepth;
+            LastAltarDepth = data.LastAltarDepth;
+            LastTrialDepth = data.LastTrialDepth;
+            LastCacheDepth = data.LastCacheDepth;
+            LastCampDepth = data.LastCampDepth;
+            Gold = data.Gold;
+            Potions = data.Potions;
             State.Upgrades.Clear();
+            State.KeenEyeRanks = 0;
             State.Modifiers = HeroStatModifiers.Default;
             foreach (var id in data.Upgrades)
             {
@@ -209,6 +322,12 @@ namespace CubeRift
                 draft[i] = pool[index];
                 pool.RemoveAt(index);
             }
+            // Keep the class slot and the original draw stable on checkpoint reload.
+            int seed = unchecked(GameFlow.Instance.CombatSeed ^ (State.Level * 73856093) ^
+                (State.PendingChoices * 19349663) ^ ((int)warrior.Class * 83492791));
+            var rare = new System.Random(seed);
+            if (State.KeenEyeRanks < 4 && rare.Next(8) == 0)
+                draft[rare.Next(1, 3)] = new HeroUpgradeOption(HeroUpgradeId.KeenEye, "KEEN EYE", "+5% critical chance");
             Debug.Log($"UPGRADE DRAFT: class={warrior.Class} level={State.Level} options={draft[0].Title}|{draft[1].Title}|{draft[2].Title}");
         }
 
@@ -237,6 +356,9 @@ namespace CubeRift
         {
             switch (id)
             {
+                case HeroUpgradeId.KeenEye:
+                    State.KeenEyeRanks = Mathf.Min(4, State.KeenEyeRanks + 1);
+                    break;
                 case HeroUpgradeId.Power:
                     modifiers.DamageMultiplier *= 1.18f;
                     break;
@@ -315,7 +437,7 @@ namespace CubeRift
         private static int ExperienceForLevel(int level) => Mathf.Max(5, Mathf.RoundToInt(60f * Mathf.Pow(1.3f, level - 1) / 5f) * 5);
 
         private string StatsTel() =>
-            $"damage={warrior.AttackDamage:0.0} max_hp={warrior.MaximumHealth:0} move={warrior.MoveSpeed:0.00} recovery={warrior.AttackDuration:0.00} melee={warrior.MeleeRadius:0.00} range={warrior.AttackRange:0.00} projectile={warrior.ProjectileSpeed:0.00} splash={warrior.SplashRadius:0.00} ability_cd={warrior.AbilityCooldownDuration:0.00} ability_damage={warrior.AbilityDamage:0.0} ability_radius={warrior.AbilityRadius:0.00} ability_projectiles={warrior.AbilityProjectileCount} kill_heal={KillHealing:0}";
+            $"damage={warrior.AttackDamage:0.0} max_hp={warrior.MaximumHealth:0} move={warrior.MoveSpeed:0.00} recovery={warrior.AttackDuration:0.00} melee={warrior.MeleeRadius:0.00} range={warrior.AttackRange:0.00} projectile={warrior.ProjectileSpeed:0.00} splash={warrior.SplashRadius:0.00} ability_cd={warrior.AbilityCooldownDuration:0.00} ability_damage={warrior.AbilityDamage:0.0} ability_radius={warrior.AbilityRadius:0.00} ability_projectiles={warrior.AbilityProjectileCount} kill_heal={KillHealing:0} crit_pct={CriticalPercent} gold={Gold} potions={Potions}";
 
         public string QaTel()
         {

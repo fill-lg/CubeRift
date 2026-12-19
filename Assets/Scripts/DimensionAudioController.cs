@@ -59,8 +59,80 @@ namespace CubeRift
 
         private AudioSource[] musicSources;
         private AudioSource[] ambientSources;
-        private AudioSource sfxSource;
-        private AudioSource uiSource;
+        private Voices combatVoices;
+        private Voices bossVoices;
+        private Voices uiVoices;
+        private float nextImpact, nextAccent;
+        private AudioClip accent;
+        private int accentCount;
+
+        private static AudioClip BuildAccent()
+        {
+            const int rate = 24000;
+            var samples = new float[rate * 14 / 100];
+            for (int i = 0; i < samples.Length; ++i)
+            {
+                float t = (float)i / rate;
+                float phase = 2f * Mathf.PI * t;
+                float envelope = Mathf.Min(1f, t * 800f) * Mathf.Exp(-42f * t);
+                samples[i] = envelope * (.53f * Mathf.Sin(phase * 880f)
+                    + .24f * Mathf.Sin(phase * 1340f) + .21f * Mathf.Sin(phase * 220f));
+            }
+            var clip = AudioClip.Create("Critical accent", samples.Length, 1, rate, false);
+            clip.SetData(samples, 0);
+            return clip;
+        }
+
+        private void OnHeroHit(Health target, float lost, float absorbed, bool critical, bool boss)
+        {
+            if ((!critical && !target.Finisher) || lost <= 0f || userSfxVolume <= 0f) return;
+            if (Time.unscaledTime < nextAccent) return;
+            nextAccent = Time.unscaledTime + .11f;
+            PlayCombat(accent, .47f);
+            accentCount++;
+        }
+        private float nextDeath;
+        private int mergedSounds;
+
+        // A source plays one clip. Use an idle channel first, then replace the oldest.
+        // Separate groups keep telegraphs and UI audible during simultaneous impacts.
+        private sealed class Voices
+        {
+            private readonly AudioSource[] channels;
+            private readonly float[] started;
+
+            public Voices(DimensionAudioController owner, int count, int priority)
+            {
+                channels = new AudioSource[count];
+                started = new float[count];
+                for (int i = 0; i < count; ++i)
+                {
+                    channels[i] = owner.CreateSource(false);
+                    channels[i].priority = priority;
+                }
+            }
+
+            public void Play(AudioClip clip, float volume)
+            {
+                int slot = 0;
+                for (int i = 0; i < channels.Length; ++i)
+                {
+                    if (!channels[i].isPlaying) { slot = i; break; }
+                    if (started[i] < started[slot]) slot = i;
+                }
+                var source = channels[slot];
+                started[slot] = Time.unscaledTime;
+                source.Stop();
+                source.clip = clip;
+                source.volume = Mathf.Clamp01(volume);
+                source.Play();
+            }
+
+            public void Stop()
+            {
+                foreach (var channel in channels) channel.Stop();
+            }
+        }
         private GameFlow flow;
         private Dimension currentDimension;
         private GameState lastState;
@@ -88,23 +160,103 @@ namespace CubeRift
         private float MixedAmbientVolume => ambientVolume * userMusicVolume / Mathf.Max(0.0001f, musicVolume);
         private float MixedUiVolume => uiVolume * userSfxVolume / Mathf.Max(0.0001f, sfxVolume);
 
+        private AudioSource pulse;
+        private AudioClip rhythm;
+        private AudioClip syncedTrack;
+        private int lastSample;
+        private float tension;
+
+        // A four-beat percussion stem at 120 BPM. Pitch follows the original score.
+        private static AudioClip BuildRhythm()
+        {
+            const int rate = 22050;
+            var samples = new float[rate * 2];
+            var random = new System.Random(214);
+            for (int step = 0; step < 8; step++)
+            {
+                bool bass = step == 0 || step == 4 || step == 7;
+                float gain = step == 0 ? 1f : step == 4 ? .8f : step == 7 ? .38f : .26f;
+                for (int i = 0; i < rate / 5; i++)
+                {
+                    float t = (float)i / rate;
+                    float tone = bass
+                        ? Mathf.Sin(2f * Mathf.PI * (54f*t + 1.65f*(1f-Mathf.Exp(-35f*t)))) * Mathf.Exp(-23f*t)
+                        : ((float)random.NextDouble()*2f-1f) * Mathf.Exp(-96f*t);
+                    samples[step * rate / 4 + i] = gain * tone * Mathf.Min(1f, t*500f) * Mathf.Clamp01((.2f-t)*100f);
+                }
+            }
+            var clip = AudioClip.Create("Rift pulse", samples.Length, 1, rate, false);
+            clip.SetData(samples, 0);
+            return clip;
+        }
+
+        private void MixRhythm(float dt)
+        {
+            AudioSource score = musicSources[activeMusic];
+            bool fighting = flow != null && flow.State == GameState.Playing && flow.EnemiesRemaining > 0;
+            float target = 0f;
+            if (fighting)
+            {
+                target = bossMusicActive && observedBoss != null
+                    ? .4f + .3f * (observedBoss.Phase - 1)
+                    : Mathf.Min(.52f, .12f * flow.EnemiesRemaining);
+                if (flow.PlayerHealth.Current <= flow.PlayerHealth.Maximum * .3f)
+                    target = Mathf.Min(1f, target + .18f);
+            }
+            tension = Mathf.MoveTowards(tension, target, dt * (target > tension ? .85f : 2f));
+            if (score.clip == null || !score.isPlaying || tension <= 0f || userMusicVolume <= 0f)
+            {
+                pulse.volume = 0f;
+                if (pulse.isPlaying) pulse.Stop();
+                syncedTrack = null;
+                return;
+            }
+            int sample = score.timeSamples;
+            // Dimension WAV files have trimmed tails. Re-lock on each wrap.
+            if (syncedTrack != score.clip || sample < lastSample || !pulse.isPlaying)
+            {
+                syncedTrack = score.clip;
+                pulse.pitch = score.clip == bossMusic ? 1f : score.clip == endMusic ? .5f :
+                    score.clip == netherMusic ? 80f/120f : 100f/120f;
+                pulse.timeSamples = Mathf.RoundToInt((float)sample / score.clip.frequency *
+                    rhythm.frequency * pulse.pitch) % rhythm.samples;
+                if (!pulse.isPlaying) pulse.Play();
+            }
+            lastSample = sample;
+            pulse.volume = Mathf.Min(score.volume, userMusicVolume) * .32f * tension;
+        }
+
+        private void OnDestroy()
+        {
+            if (rhythm != null) Destroy(rhythm);
+            if (accent != null) Destroy(accent);
+        }
+
         private void Awake()
         {
-            musicSources = new[] { CreateSource("Music", true), CreateSource("Music", true) };
-            ambientSources = new[] { CreateSource("Ambient", true), CreateSource("Ambient", true) };
-            sfxSource = CreateSource("Combat SFX", false);
-            uiSource = CreateSource("UI SFX", false);
-            sfxSource.volume = 1f;
-            uiSource.volume = 1f;
+            musicSources = new[] { CreateSource(true), CreateSource(true) };
+            ambientSources = new[] { CreateSource(true), CreateSource(true) };
+            pulse = CreateSource(true);
+            rhythm = BuildRhythm();
+            accent = BuildAccent();
+            pulse.clip = rhythm;
+            combatVoices = new Voices(this, 6, 128);
+            bossVoices = new Voices(this, 2, 80);
+            uiVoices = new Voices(this, 2, 96);
         }
+
+        private void SyncSettings() => ApplySettings(GameSettings.Current);
 
         private void OnEnable()
         {
+            GameSettings.Changed += SyncSettings;
+            SyncSettings();
             WarriorController.AttackPerformed += OnAttack;
             WarriorController.AbilityPerformed += OnAbility;
             WarriorController.DodgePerformed += OnDodge;
             HeroSecondaryAbility.Performed += OnSecondaryAbility;
             CombatProjectile.ImpactOccurred += OnProjectileImpact;
+            Health.HeroHit += OnHeroHit;
             nextPollTime = 0f;
             BindFlow();
             if (!dimensionInitialized) SetDimension(Dimension.Overworld);
@@ -114,11 +266,13 @@ namespace CubeRift
 
         private void OnDisable()
         {
+            GameSettings.Changed -= SyncSettings;
             WarriorController.AttackPerformed -= OnAttack;
             WarriorController.AbilityPerformed -= OnAbility;
             WarriorController.DodgePerformed -= OnDodge;
             HeroSecondaryAbility.Performed -= OnSecondaryAbility;
             CombatProjectile.ImpactOccurred -= OnProjectileImpact;
+            Health.HeroHit -= OnHeroHit;
             UnbindFlow();
             UnbindBoss();
             StopSources();
@@ -132,6 +286,7 @@ namespace CubeRift
             FadePair(musicSources, activeMusic, MusicTargetVolume, musicStep);
             FadePair(ambientSources, activeAmbient, AmbientTargetVolume, ambientStep);
 
+            MixRhythm(dt);
             if (Time.unscaledTime < nextPollTime) return;
             nextPollTime = Time.unscaledTime + Mathf.Max(0.05f, pollInterval);
             BindFlow();
@@ -139,10 +294,9 @@ namespace CubeRift
             UpdateBossPresence();
         }
 
-        private AudioSource CreateSource(string role, bool loop)
+        private AudioSource CreateSource(bool loop)
         {
             AudioSource source = gameObject.AddComponent<AudioSource>();
-            source.name = role;
             source.playOnAwake = false;
             source.loop = loop;
             source.spatialBlend = 0f;
@@ -245,7 +399,7 @@ namespace CubeRift
 
         private void OnBossPhase(int phase)
         {
-            PlayCombat(bossPhase, 0.95f);
+            PlayCombat(bossPhase, 0.95f, true);
             bossSfxCount++;
             Debug.Log($"AUDIO BOSS PHASE: phase={phase}", this);
         }
@@ -253,8 +407,8 @@ namespace CubeRift
         private void OnBossAttack(string attack)
         {
             string id = attack != null ? attack.ToLowerInvariant() : string.Empty;
-            bool slam = id.Contains("slam") || id.Contains("melee") || id.Contains("smash");
-            PlayCombat(slam ? bossSlam : bossVolley, 0.9f);
+            bool slam = id.Contains("slam") || id.Contains("melee") || id.Contains("smash") || id.Contains("eruption");
+            PlayCombat(slam ? bossSlam : bossVolley, 0.9f, true);
             bossSfxCount++;
         }
 
@@ -265,6 +419,7 @@ namespace CubeRift
             bool hadState = hasState;
             lastState = next;
             hasState = true;
+            if (next == GameState.Playing) UpdateBossPresence();
 
             switch (next)
             {
@@ -320,6 +475,8 @@ namespace CubeRift
 
         private void OnProjectileImpact(Vector3 point, bool hitTarget)
         {
+            if (Time.unscaledTime < nextImpact) { mergedSounds++; return; }
+            nextImpact = Time.unscaledTime + 0.045f;
             float distanceScale = 1f;
             Camera mainCamera = Camera.main;
             if (mainCamera != null)
@@ -334,24 +491,29 @@ namespace CubeRift
         {
             if (enemy.GetComponent<BossBrain>() != null)
             {
-                PlayCombat(bossDeath, 0.95f);
+                PlayCombat(bossDeath, 0.95f, true);
                 bossSfxCount++;
                 UpdateBossPresence();
             }
-            else PlayCombat(enemyDeath, 0.72f);
+            else
+            {
+                if (Time.unscaledTime < nextDeath) { mergedSounds++; return; }
+                nextDeath = Time.unscaledTime + 0.075f;
+                PlayCombat(enemyDeath, 0.72f);
+            }
         }
 
-        private void PlayCombat(AudioClip clip, float scale)
+        private void PlayCombat(AudioClip clip, float scale, bool boss = false)
         {
-            if (clip == null || sfxSource == null) return;
-            sfxSource.PlayOneShot(clip, Mathf.Clamp01(userSfxVolume * scale));
+            if (clip == null || userSfxVolume <= 0f) return;
+            (boss ? bossVoices : combatVoices).Play(clip, userSfxVolume * scale);
             combatSfxCount++;
         }
 
         private void PlayUi(AudioClip clip, float scale)
         {
-            if (clip == null || uiSource == null) return;
-            uiSource.PlayOneShot(clip, Mathf.Clamp01(MixedUiVolume * scale));
+            if (clip == null || MixedUiVolume <= 0f) return;
+            uiVoices.Play(clip, MixedUiVolume * scale);
             uiSfxCount++;
         }
 
@@ -418,9 +580,9 @@ namespace CubeRift
                    $"music={ClipName(music.clip)} music_playing={music.isPlaying} music_volume={music.volume:0.00} " +
                    $"music_fade_from={ClipName(previousMusic.clip)} ambient={ClipName(ambient.clip)} " +
                    $"ambient_playing={ambient.isPlaying} ambient_volume={ambient.volume:0.00} " +
-                   $"ambient_fade_from={ClipName(previousAmbient.clip)} combat_sfx={combatSfxCount} ui_sfx={uiSfxCount} " +
+                   $"ambient_fade_from={ClipName(previousAmbient.clip)} combat_sfx={combatSfxCount} accents={accentCount} ui_sfx={uiSfxCount} merged_sfx={mergedSounds} " +
                    $"boss_music={bossMusicActive} boss_sfx={bossSfxCount} secondary_sfx={secondarySfxCount} " +
-                   $"settings_music={userMusicVolume:0.00} settings_sfx={userSfxVolume:0.00} mixed_ui={MixedUiVolume:0.00}";
+                   $"pulse={pulse.volume:0.000} tension={tension:0.00} tempo={pulse.pitch*120f:0} settings_music={userMusicVolume:0.00} settings_sfx={userSfxVolume:0.00} mixed_ui={MixedUiVolume:0.00}";
         }
 
         private void StopSources()
@@ -429,8 +591,11 @@ namespace CubeRift
                 for (int i = 0; i < musicSources.Length; i++) musicSources[i].Stop();
             if (ambientSources != null)
                 for (int i = 0; i < ambientSources.Length; i++) ambientSources[i].Stop();
-            if (sfxSource != null) sfxSource.Stop();
-            if (uiSource != null) uiSource.Stop();
+            pulse?.Stop();
+            combatVoices?.Stop();
+            bossVoices?.Stop();
+            uiVoices?.Stop();
+            nextImpact = nextAccent = nextDeath = 0f;
         }
     }
 }

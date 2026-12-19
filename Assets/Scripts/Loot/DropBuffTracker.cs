@@ -10,7 +10,6 @@ namespace CubeRift
     /// </summary>
     public sealed class DropBuffTracker : MonoBehaviour
     {
-        private WarriorController warrior;
         private float damageBuffUntil;
         private float speedBuffUntil;
         private float xpBonusUntil;
@@ -71,13 +70,17 @@ namespace CubeRift
             Debug.Log($"DROP BUFF: xp_multiplier={multiplier:0.00} duration={duration:0.0}s until={xpBonusUntil:0.00}");
         }
 
-        private void Awake()
+        public float ConsumeXPBonus()
         {
-            warrior = GetComponent<WarriorController>();
+            float result = XPBonusMultiplier;
+            xpBonusMultiplier = 1f;
+            xpBonusUntil = 0f;
+            return result;
         }
 
-        private void OnDestroy()
+        public void ClearRoom()
         {
+            damageBuffUntil = speedBuffUntil = xpBonusUntil = 0f;
             damageBuffMultiplier = 1f;
             speedBuffMultiplier = 1f;
             xpBonusMultiplier = 1f;

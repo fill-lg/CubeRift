@@ -55,6 +55,8 @@ namespace CubeRift
         private bool transitioning;
         private Dimension dimension = Dimension.Overworld;
         private int sanctuaryRechargeLocation;
+        private readonly HashSet<Mesh> roomBatches = new HashSet<Mesh>();
+        private UnityEngine.AI.NavMeshData runtimeNavigation;
         private int staticEnvironmentRenderers;
         private int dynamicEnvironmentRenderers;
         private LocationMapGraph mapGraph;
@@ -157,11 +159,13 @@ namespace CubeRift
 
             System.Random random = new System.Random(RoomSeed);
             Theme theme = Theme.For(dimension);
+            VoxelGeometry.BeginRoom();
             BuildEnvironment(random, theme);
             BuildExitOrPortal();
+            VoxelGeometry.FinishRoomBuild();
             ApplyLighting(theme);
             navigation.RemoveData();
-            navigation.BuildNavMesh();
+            BuildNavigation();
             if (checkpoint == null || checkpoint.Stage == GameState.Playing) SpawnEncounter(random);
 
             flow.SetRoomIdentity(Depth, DimensionName, LocationDepth, RoomInLocation, RoomsInLocation);
@@ -208,6 +212,10 @@ namespace CubeRift
             flow.PrepareTransition();
             targetLock.ClearTarget();
 
+            riskSeal = null;
+            market = null;
+            RoomEvent = null;
+            Chief = null;
             if (currentRoom != null) currentRoom.gameObject.SetActive(false);
             if (currentDistant != null) currentDistant.gameObject.SetActive(false);
             if (currentPortal != null) currentPortal.gameObject.SetActive(false);
@@ -224,6 +232,9 @@ namespace CubeRift
             if (currentPortal != null) Destroy(currentPortal.gameObject);
             if (currentExit != null) Destroy(currentExit.gameObject);
             enemies.Clear();
+            DropItem.ClearRoom();
+            HeroAbilityEffect.ClearRoom();
+            ReleaseRoomBatches();
             ClearRuntimeMaterials();
 
             Depth++;
@@ -252,12 +263,14 @@ namespace CubeRift
             System.Random random = new System.Random(RoomSeed);
             Theme theme = Theme.For(dimension);
             System.Diagnostics.Stopwatch generationWatch = System.Diagnostics.Stopwatch.StartNew();
+            VoxelGeometry.BeginRoom();
             BuildEnvironment(random, theme);
             long environmentMs = generationWatch.ElapsedMilliseconds;
             BuildExitOrPortal();
+            VoxelGeometry.FinishRoomBuild();
             ApplyLighting(theme);
             long exitAndLightingMs = generationWatch.ElapsedMilliseconds - environmentMs;
-            navigation.BuildNavMesh();
+            BuildNavigation();
             long navigationMs = generationWatch.ElapsedMilliseconds - environmentMs - exitAndLightingMs;
             SpawnEncounter(random);
             long spawnMs = generationWatch.ElapsedMilliseconds - environmentMs - exitAndLightingMs - navigationMs;
@@ -267,7 +280,7 @@ namespace CubeRift
             flow.ConfigureEncounter(currentPortal, currentExit, enemies);
             targetLock.RefreshEnemies();
             warrior.ResetForNextRoom();
-            playerHealth.Heal(portalTravel ? 30f : 15f);
+            playerHealth.Heal(portalTravel ? 30f : RoomRouteOption.EntryHealing);
             cameraRig.ResetView();
             playerController.enabled = true;
             transitioning = false;
@@ -373,7 +386,7 @@ namespace CubeRift
             return EnemyArchetypeStats.DefaultFor(kind);
         }
 
-        private Health SpawnEnemy(Vector3 position, int index, int encounterCount, System.Random random, EnemyArchetype? forcedKind = null)
+        private Health SpawnEnemy(Vector3 position, int index, int encounterCount, System.Random random, EnemyArchetype? forcedKind = null, bool chieftain = false)
         {
             EnemyArchetype kind = forcedKind ?? ChooseArchetype(random, index, encounterCount);
             EnemyArchetypeStats stats = StatsFor(kind);
@@ -396,10 +409,24 @@ namespace CubeRift
 
             EnemyUnit unit = clone.GetComponent<EnemyUnit>();
             unit.Configure(kind, stats.DisplayName);
+            if (kind == EnemyArchetype.OrcGuard || kind == EnemyArchetype.OrcBrute ||
+                kind == EnemyArchetype.DemonCaster || kind == EnemyArchetype.DemonBrute)
+            {
+                VoxelGeometry.FitAttachments(clone.transform.Find("VisualRoot/Head"));
+                VoxelGeometry.FitAttachments(clone.transform.Find("VisualRoot/Torso"));
+            }
             Health health = clone.GetComponent<Health>();
             health.ConfigureMaximum(Mathf.Round(stats.MaximumHealth * healthMultiplier));
             if (kind == EnemyArchetype.DemonCaster || kind == EnemyArchetype.DemonBrute)
-                clone.GetComponent<DemonBrain>().ConfigureDifficulty(damage, speed, windup);
+            {
+                var brain = clone.GetComponent<DemonBrain>();
+                brain.ConfigureDifficulty(damage, speed, windup);
+                if (kind == EnemyArchetype.DemonBrute)
+                {
+                    CreateSwingWarning();
+                    brain.ConfigureWarning(swingMaterial);
+                }
+            }
             else if (kind == EnemyArchetype.ShieldSupport)
                 clone.GetComponent<ShieldSupportBrain>().Configure(playerHealth, clone.GetComponent<VoxelActorAnimator>(),
                     clone.transform.Find("VisualRoot"), clone.transform.Find("AttackWarning").gameObject,
@@ -408,11 +435,28 @@ namespace CubeRift
                 clone.GetComponent<FlankerBrain>().Configure(playerHealth, clone.GetComponent<VoxelActorAnimator>(),
                     clone.transform.Find("VisualRoot"), clone.transform.Find("AttackWarning").gameObject,
                     Variant(runeSource, new Color(1f, 0.25f, 0.16f), 1.6f), damage, speed, windup, specialCoordinator);
-            else clone.GetComponent<OrcBrain>().ConfigureDifficulty(damage, speed, windup);
+            else
+            {
+                var brain = clone.GetComponent<OrcBrain>();
+                brain.ConfigureDifficulty(damage, speed, windup);
+                CreateSwingWarning();
+                brain.ConfigureWarning(swingMaterial);
+            }
             float eliteChance = Mathf.Min(0.35f, 0.04f + Depth * 0.025f);
-            bool guaranteedElite = IsFinalRoom && Depth >= 3 && index == 0;
-            bool elite = CurrentRoute == RoomRouteType.Elite || guaranteedElite || (Depth >= 2 && random.NextDouble() < eliteChance);
+            // Sanctuary promises one weakened opponent, even at high depth.
+            bool elite = CurrentRoute == RoomRouteType.Elite ||
+                (CurrentRoute == RoomRouteType.Battle && Depth >= 2 && random.NextDouble() < eliteChance);
             if (elite) unit.PromoteToElite();
+            if (chieftain)
+            {
+                clone.name = "AshChieftain";
+                clone.transform.localScale *= 1.14f;
+                unit.IsChieftain = true;
+                health.ConfigureMaximum(Mathf.Round(health.Maximum * 1.32f));
+                Chief = clone.AddComponent<AshChieftain>();
+                Chief.Build(Variant(stoneSource, new Color(.15f,.08f,.18f)),
+                    Variant(runeSource,new Color(1f,.14f,.045f),.95f),unit.EliteMaterial);
+            }
             clone.SetActive(true);
             Debug.Log($"ENEMY SPAWN: kind={kind} name={clone.name} elite={(elite ? 1 : 0)} hp={health.Maximum:0} damage={(elite ? damage * 1.25f : damage):0.0}");
             return health;
@@ -421,10 +465,11 @@ namespace CubeRift
         private Health SpawnBoss()
         {
             GameObject clone = Instantiate(demonBruteTemplate, currentRoom);
-            clone.name = "RiftWarden";
+            bool colossus = dimension == Dimension.Nether;
+            clone.name = colossus ? "InfernalColossus" : "RiftWarden";
             clone.transform.position = new Vector3(0f, 0.08f, -3.5f);
             clone.transform.rotation = Quaternion.identity;
-            clone.transform.localScale *= 1.32f;
+            clone.transform.localScale *= colossus ? 1.54f : 1.32f;
 
             DemonBrain ordinaryBrain = clone.GetComponent<DemonBrain>();
             if (ordinaryBrain != null)
@@ -434,11 +479,10 @@ namespace CubeRift
             }
 
             EnemyUnit unit = clone.GetComponent<EnemyUnit>();
-            unit.Configure(EnemyArchetype.DemonBrute, "RIFT WARDEN");
+            unit.Configure(EnemyArchetype.DemonBrute, colossus ? "INFERNAL COLOSSUS" : "RIFT WARDEN");
+            unit.IsColossus = colossus;
             Health health = clone.GetComponent<Health>();
-            float maximum = (620f + (Depth - 1) * 35f + (LocationDepth - 1) * 140f) *
-                (CurrentRoute == RoomRouteType.Elite ? 1.25f : CurrentRoute == RoomRouteType.Recovery ? 0.85f : 1f);
-            health.ConfigureMaximum(Mathf.Round(maximum));
+            health.ConfigureMaximum(RoomRouteOption.BossHealth(CurrentRoute, Depth, LocationDepth));
 
             Transform visualRoot = clone.transform.Find("VisualRoot");
             Transform warning = clone.transform.Find("AttackWarning");
@@ -449,6 +493,13 @@ namespace CubeRift
             Material projectile = Variant(runeSource, Theme.For(dimension).Rune, 1.8f);
             boss.Configure(playerHealth, actorAnimator, visualRoot, warning != null ? warning.gameObject : null,
                 projectile, damage, speed, Depth);
+            CreateSwingWarning();
+            boss.ConfigureWarning(swingMaterial);
+            if (colossus)
+                boss.ConfigureEruption(new InfernalEruption(currentRoom,
+                    Variant(runeSource,new Color(1f,.22f,.01f),1.25f),
+                    Variant(crystalSource,new Color(1f,.68f,.13f),.8f),
+                    Variant(stoneSource,new Color(.18f,.075f,.10f))));
             BossVisualBuilder.Build(visualRoot, DimensionName);
             clone.SetActive(true);
             Debug.Log($"BOSS SPAWN: name={clone.name} dimension={DimensionName} location={LocationDepth} depth={Depth} hp={health.Maximum:0} damage={damage:0.0} speed={speed:0.00}");
@@ -470,6 +521,52 @@ namespace CubeRift
             currentPortal = clone.GetComponent<PortalController>();
             currentPortal.Configure(playerHealth.transform, this);
             currentExit = null;
+        }
+
+        private RiftMarket market;
+        internal AshChieftain Chief { get; private set; }
+        internal RiftEvent RoomEvent { get; private set; }
+
+        internal void ShowMarket()
+        {
+            if (market != null || currentRoom == null) return;
+            var root = new GameObject("RiftMarket");
+            root.transform.SetParent(currentRoom,false);
+            market = root.AddComponent<RiftMarket>();
+            var ink = Variant(stoneSource, new Color(.09f,.12f,.20f));
+            var gold = Variant(runeSource, new Color(1f,.58f,.12f),.65f);
+            var mint = Variant(crystalSource, new Color(.32f,1f,.88f),1.2f);
+            bool camp = RoomInLocation == RoomsInLocation - 1;
+            if (RoomInLocation == 2 || camp)
+            {
+                RoomEvent = root.AddComponent<RiftEvent>();
+                RoomEvent.Build(flow, camp, ink, gold, camp
+                    ? Variant(runeSource, new Color(1f,.22f,.035f),1.2f) : mint);
+            }
+            market.Build(flow, playerHealth.transform, ink,
+                Variant(stoneSource, new Color(.12f,.48f,.5f)), gold, mint,
+                RoomInLocation == 1 ? Variant(runeSource,new Color(.95f,.14f,.34f),.8f) : null);
+        }
+
+        private GameObject riskSeal;
+        internal void ShowRisk(bool enabled)
+        {
+            if (enabled && riskSeal == null && currentExit != null)
+            {
+                var seal = RiftMarket.Joint(currentExit.transform,"UnstableSeal",new Vector3(0,2.4f,.55f));
+                riskSeal = seal.gameObject;
+                var violet = Variant(crystalSource,new Color(.83f,.22f,1f),1.2f);
+                var core = Variant(runeSource,new Color(1f,.72f,.94f),.8f);
+                seal.localRotation = Quaternion.Euler(0,0,45);
+                foreach (var side in new[]{-1,1})
+                {
+                    RiftMarket.Part(seal,"Seal",Vector3.right*.52f*side,new Vector3(.105f,1.14f,.12f),violet);
+                    RiftMarket.Part(seal,"Seal",Vector3.up*.52f*side,new Vector3(.96f,.105f,.12f),violet);
+                    RiftMarket.Part(seal,"Shard",new Vector3(.87f*side,-.87f*side,0),Vector3.one*.2f,violet);
+                }
+                RiftMarket.Part(seal,"Core",Vector3.zero,Vector3.one*.48f,core);
+            }
+            if (riskSeal != null) riskSeal.SetActive(enabled);
         }
 
         private void BuildRoomExit()
@@ -525,9 +622,14 @@ namespace CubeRift
                 int other = random.Next(i, points.Count);
                 (points[i], points[other]) = (points[other], points[i]);
             }
-            int count = CurrentRoute == RoomRouteType.Recovery ? 1 : Mathf.Min(8,
-                2 + (RoomInLocation - 1) / 2 + (LocationDepth - 1) / 2 + (CurrentRoute == RoomRouteType.Elite ? 2 : 0));
-            for (int i = 0; i < count; i++) enemies.Add(SpawnEnemy(points[i], i, count, random));
+            int count = RoomRouteOption.SquadSize(CurrentRoute, RoomInLocation, LocationDepth);
+            for (int i = 0; i < count; i++)
+            {
+                bool leader = CurrentRoute == RoomRouteType.Elite && i == count - 1;
+                enemies.Add(leader
+                    ? SpawnEnemy(new Vector3(0,.08f,-1.6f), i, count, random, EnemyArchetype.OrcBrute, true)
+                    : SpawnEnemy(points[i], i, count, random));
+            }
             Debug.Log($"ROUTE ENCOUNTER: route={CurrentRoute} enemies={count} reward_multiplier={CurrentRouteReward:0.00}");
         }
 
@@ -537,7 +639,11 @@ namespace CubeRift
             Material stoneDark = Variant(stoneDarkSource, theme.StoneDark);
             Material floorA = Variant(floorASource, theme.FloorA);
             Material floorB = Variant(floorBSource, theme.FloorB);
-            Material rune = Variant(runeSource, theme.Rune, 0.5f);
+            Material floorEdge = Variant(floorASource, Color.Lerp(theme.FloorA,theme.StoneDark,.35f));
+            Material floorCenter = Variant(floorBSource, Color.Lerp(theme.FloorA,theme.FloorB,.48f));
+            Material rune = Variant(runeSource, theme.Rune, 0.32f);
+            Material inlay = Variant(stoneSource, Color.Lerp(theme.FloorB, theme.Rune, .38f), .045f);
+            ArenaSparks.SetTheme(rune, Color.Lerp(theme.Crystal, Color.white, 0.33f));
             Material crystal = Variant(crystalSource, theme.Crystal, 1.25f);
             Material flame = Variant(runeSource, theme.Rune, 1.35f);
 
@@ -552,14 +658,16 @@ namespace CubeRift
                     ? (Mathf.Abs(x) == runeOffset && Mathf.Abs(z) <= 3) || (Mathf.Abs(z) == runeOffset && Mathf.Abs(x) <= 3)
                     : Mathf.Abs(x + z) == runeOffset || Mathf.Abs(x - z) == runeOffset;
                 Vector3 position = new Vector3(x * 2f, 0.015f + ((x + z) % 2 == 0 ? 0.005f : 0f), z * 2f);
-                MakeCube($"Tile_{x}_{z}", currentRoom, position, new Vector3(1.92f, 0.035f, 1.92f),
-                    (x + z) % 3 == 0 || isRune ? floorB : floorA, false);
+                int ring = Mathf.Max(Mathf.Abs(x),Mathf.Abs(z));
+                Material tile = ring >= 5 ? floorEdge : isRune ? floorB :
+                    ring <= 2 || (x + z) % 3 == 0 ? floorCenter : floorA;
+                MakeCube($"Tile_{x}_{z}", currentRoom, position, new Vector3(1.956f, .035f, 1.956f), tile, false);
                 if (isRune)
                 {
                     MakeCube($"TileInlayX_{x}_{z}", currentRoom, position + new Vector3(0f, 0.042f, 0f),
-                        new Vector3(1.16f, 0.018f, 0.075f), rune, false);
+                        new Vector3(0.66f, 0.018f, 0.055f), inlay, false);
                     MakeCube($"TileInlayZ_{x}_{z}", currentRoom, position + new Vector3(0f, 0.044f, 0f),
-                        new Vector3(0.075f, 0.018f, 1.16f), rune, false);
+                        new Vector3(0.055f, 0.018f, 0.66f), inlay, false);
                 }
             }
 
@@ -568,7 +676,7 @@ namespace CubeRift
                 float angle = i * Mathf.PI * 2f / 24f;
                 GameObject mark = MakeCube($"ArenaRune_{i}", currentRoom,
                     new Vector3(Mathf.Cos(angle) * 4.25f, 0.065f, Mathf.Sin(angle) * 4.25f),
-                    new Vector3(0.11f, 0.045f, 0.62f), rune, false);
+                    new Vector3(0.075f, 0.025f, 0.48f), inlay, false);
                 mark.transform.localRotation = Quaternion.Euler(0f, -angle * Mathf.Rad2Deg, 0f);
             }
 
@@ -581,7 +689,7 @@ namespace CubeRift
             for (int i = -6; i <= 6; i++)
             {
                 if (Mathf.Abs(i) < 2) continue;
-                MakeCube($"NorthCap_{i}", currentRoom, new Vector3(i * 2f, 3.35f + (i % 2 == 0 ? 0.2f : 0f), -12.95f),
+                MakeCube($"NorthCap_{i}", currentRoom, new Vector3(i * 2f, 3.31f + (i % 2 == 0 ? .08f : 0f), -12.95f),
                     new Vector3(1.75f, 0.45f, 1.15f), i % 2 == 0 ? stoneDark : stone, false);
             }
             for (int side = -1; side <= 1; side += 2)
@@ -607,8 +715,9 @@ namespace CubeRift
             {
                 float x = -11f + i * 2f;
                 if (Mathf.Abs(x) < 2.5f) continue;
-                MakeCube($"BrokenWall_{i}", currentRoom, new Vector3(x, 3.75f + (i % 3) * 0.25f, -12.35f),
-                    new Vector3(1.3f, 0.55f + (i % 2) * 0.65f, 0.6f), stone, false);
+                float height = .54f + (i%3)*.33f;
+                MakeCube($"BrokenWall_{i}", currentRoom, new Vector3(x,3.14f+height*.5f,-12.49f),
+                    new Vector3(1.3f,height,.63f), stone, false);
             }
 
             BuildTorch(currentRoom, new Vector3(-4.5f, 0f, -12.1f), stoneDark, flame, theme.Rune);
@@ -627,6 +736,16 @@ namespace CubeRift
             dynamicEnvironmentRenderers = 0;
             BatchStaticEnvironment(currentRoom);
             BatchStaticEnvironment(currentDistant);
+
+            // The entire perimeter is already one combined mesh. Room cleanup
+            // releases both native buffers along with the ordinary static batches.
+            var sceneryShader = Resources.Load<Shader>("RiftScenery");
+            if (sceneryShader != null && sceneryShader.isSupported)
+            {
+                var scenery = new Material(sceneryShader);
+                runtimeMaterials.Add(scenery);
+                roomBatches.Add(new RiftScenery(RoomSeed).Build(currentDistant,DimensionName,scenery));
+            }
         }
 
         private void BatchStaticEnvironment(Transform root)
@@ -640,6 +759,7 @@ namespace CubeRift
                 if (renderer.GetComponentInParent<AmbientVoxel>() != null ||
                     renderer.GetComponentInParent<DestructibleArenaSystem>() != null ||
                     renderer.GetComponentInParent<DestructibleProp>() != null ||
+                    renderer.GetComponentInParent<SafeIsland>() != null ||
                     renderer.GetComponentInParent<ArenaHazardSystem>() != null)
                 {
                     dynamicEnvironmentRenderers++;
@@ -648,7 +768,22 @@ namespace CubeRift
                 batchObjects.Add(renderer.gameObject);
                 staticEnvironmentRenderers++;
             }
+            // Static batching creates native meshes separate from the source meshes.
+            // Track only filters whose meshes Unity actually replaced during this call.
+            var filters = new MeshFilter[batchObjects.Count];
+            var inputs = new HashSet<Mesh>();
+            for (int i = 0; i < filters.Length; ++i)
+            {
+                filters[i] = batchObjects[i].GetComponent<MeshFilter>();
+                if (filters[i] != null) inputs.Add(filters[i].sharedMesh);
+            }
             StaticBatchingUtility.Combine(batchObjects.ToArray(), root.gameObject);
+            foreach (var filter in filters)
+            {
+                if (filter == null) continue;
+                var mesh = filter.sharedMesh;
+                if (mesh != null && !inputs.Contains(mesh)) roomBatches.Add(mesh);
+            }
             UnityEngine.Profiling.Profiler.EndSample();
         }
 
@@ -661,7 +796,9 @@ namespace CubeRift
                 MakeCube($"NorthButtressFoot_{x}", parent, new Vector3(x, 0.18f, -12.08f), new Vector3(0.92f, 0.36f, 1.08f), stone, false);
                 MakeCube($"NorthButtressCap_{x}", parent, new Vector3(x, 2.95f, -12.08f), new Vector3(0.86f, 0.22f, 1.02f), stone, false);
             }
-            MakeCube("NorthWallBand", parent, new Vector3(0f, 2.72f, -12.43f), new Vector3(26f, 0.16f, 0.18f), dark, false);
+            for (int wing=-1; wing<=1; wing+=2)
+                MakeCube("NorthWallBand", parent, new Vector3(7.7f*wing,2.72f,-12.43f),
+                    new Vector3(10.6f,.16f,.18f),dark,false);
             for (int side = -1; side <= 1; side += 2)
             {
                 for (int z = -9; z <= 9; z += 6)
@@ -844,9 +981,73 @@ namespace CubeRift
             runtimeMaterials.Clear();
         }
 
+        private void ReleaseRoomBatches()
+        {
+            foreach (var mesh in roomBatches)
+                if (mesh != null) Destroy(mesh);
+            roomBatches.Clear();
+        }
+
+        private void BuildNavigation()
+        {
+            // RemoveData detaches the surface without releasing its generated data.
+            // Never take ownership of the initial scene asset.
+            var previous = navigation.navMeshData;
+            navigation.BuildNavMesh();
+            if (navigation.navMeshData == previous) return;
+            if (runtimeNavigation != null) Destroy(runtimeNavigation);
+            runtimeNavigation = navigation.navMeshData;
+        }
+
+        private Material swingMaterial;
+
+        private void CreateSwingWarning()
+        {
+            if (swingMaterial != null) return;
+            var shader = Resources.Load<Shader>("MeleeWarning");
+            if (shader == null || !shader.isSupported) return;
+            swingMaterial = new Material(shader);
+        }
+
+        private Material sky;
+        private void OnDestroy()
+        {
+            ClearRuntimeMaterials();
+            ReleaseRoomBatches();
+            VoxelGeometry.ReleaseRooms();
+            if (runtimeNavigation != null) Destroy(runtimeNavigation);
+            if (sky != null) Destroy(sky);
+            AbilitySigil.ReleaseMaterial();
+            if (swingMaterial != null) Destroy(swingMaterial);
+        }
+
         private void ApplyLighting(Theme theme)
         {
-            RenderSettings.ambientLight = theme.Ambient;
+            RenderSettings.ambientMode = UnityEngine.Rendering.AmbientMode.Trilight;
+            RenderSettings.ambientSkyColor = Color.Lerp(theme.Ambient, Color.white, 0.17f);
+            RenderSettings.ambientEquatorColor = theme.Ambient * 0.92f;
+            RenderSettings.ambientGroundColor = Color.Lerp(theme.StoneDark, theme.Ambient, 0.48f);
+            if (sky == null)
+            {
+                var shader = Resources.Load<Shader>("RiftHorizon");
+                if (shader != null && shader.isSupported)
+                {
+                    sky = new Material(shader);
+                    RenderSettings.skybox = sky;
+                }
+            }
+            if (sky != null)
+            {
+                bool day = dimension == Dimension.Overworld;
+                bool lava = dimension == Dimension.Nether;
+                sky.SetColor("_Sky", day ? new Color(.065f,.47f,.78f) :
+                    lava ? new Color(.18f,.065f,.15f) : new Color(.10f,.075f,.265f));
+                sky.SetColor("_Haze", day ? new Color(.54f,.795f,.91f) :
+                    lava ? new Color(.92f,.355f,.185f) : new Color(.565f,.33f,.79f));
+                sky.SetColor("_Deep", day ? new Color(.18f,.38f,.54f) : theme.Fog);
+                sky.SetColor("_Rim", day ? theme.Sun : theme.Rune);
+                sky.SetFloat("_Biome", (int)dimension);
+            }
             RenderSettings.fog = true;
             RenderSettings.fogColor = theme.Fog;
             RenderSettings.fogMode = FogMode.ExponentialSquared;
@@ -886,6 +1087,7 @@ namespace CubeRift
                 CurrentMapNode = mapGraph != null && mapGraph.CurrentNode != null ? mapGraph.CurrentNode.Id : null,
             };
 
+            flow.Record.SaveTo(data, warrior.AttackCount);
             warrior.Progression.SaveProgress(data);
             if (warrior.Progression.Relics != null)
             {
@@ -947,24 +1149,24 @@ namespace CubeRift
             {
                 if (dimension == Dimension.Nether) return new Theme
                 {
-                    Stone = Rgb("673B42"), StoneDark = Rgb("281B29"), FloorA = Rgb("61342F"), FloorB = Rgb("874435"),
-                    Rune = Rgb("FF9A3D"), Crystal = Rgb("FF5538"), Ambient = Rgb("8F5755"), Sun = Rgb("FFB078"), SunIntensity = 1f,
-                    Fog = Rgb("351D28"), FogDensity = 0.007f, SunPitch = 38f, SunYaw = -28f,
+                    Stone = Rgb("673B42"), StoneDark = Rgb("281B29"), FloorA = Rgb("603944"), FloorB = Rgb("814740"),
+                    Rune = Rgb("FF9A3D"), Crystal = Rgb("FF5538"), Ambient = Rgb("A5768D"), Sun = Rgb("FFB078"), SunIntensity = 1f,
+                    Fog = Rgb("351D28"), FogDensity = 0.013f, SunPitch = 38f, SunYaw = -28f,
                     Foliage = Rgb("5B3237"), Stem = Rgb("221820")
                 };
                 if (dimension == Dimension.End) return new Theme
                 {
-                    Stone = Rgb("62557E"), StoneDark = Rgb("27223D"), FloorA = Rgb("AAA58B"), FloorB = Rgb("D0CAA3"),
-                    Rune = Rgb("D484E8"), Crystal = Rgb("A768F0"), Ambient = Rgb("82769F"), Sun = Rgb("DDD2FF"), SunIntensity = 1.05f,
-                    Fog = Rgb("211B36"), FogDensity = 0.005f, SunPitch = 54f, SunYaw = 24f,
+                    Stone = Rgb("62557E"), StoneDark = Rgb("27223D"), FloorA = Rgb("70688A"), FloorB = Rgb("8F83A9"),
+                    Rune = Rgb("D484E8"), Crystal = Rgb("A768F0"), Ambient = Rgb("928DBD"), Sun = Rgb("DDD2FF"), SunIntensity = 1.05f,
+                    Fog = Rgb("211B36"), FogDensity = 0.011f, SunPitch = 54f, SunYaw = 24f,
                     Foliage = Rgb("8C78B9"), Stem = Rgb("27223D")
                 };
                 return new Theme
                 {
-                    Stone = Rgb("4B6170"), StoneDark = Rgb("29394E"), FloorA = Rgb("486C4B"), FloorB = Rgb("64864E"),
-                    Rune = Rgb("E9A93B"), Crystal = Rgb("27B8C6"), Ambient = Rgb("7596A8"), Sun = Rgb("FFF1D2"), SunIntensity = 1.1f,
-                    Fog = Rgb("89A8B2"), FogDensity = 0.0035f, SunPitch = 48f, SunYaw = -32f,
-                    Foliage = Rgb("3F773E"), Stem = Rgb("3A412B")
+                    Stone = Rgb("537089"), StoneDark = Rgb("243953"), FloorA = Rgb("407975"), FloorB = Rgb("518B7D"),
+                    Rune = Rgb("E5A14C"), Crystal = Rgb("21BACB"), Ambient = Rgb("8CB7D6"), Sun = Rgb("FFE2AB"), SunIntensity = 1.47f,
+                    Fog = Rgb("72B6D7"), FogDensity = .0128f, SunPitch = 43f, SunYaw = -27f,
+                    Foliage = Rgb("4BA75E"), Stem = Rgb("63462F")
                 };
             }
 

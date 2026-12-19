@@ -20,6 +20,12 @@ namespace CubeRift
         private Health playerHealth;
         private float lifeTimer;
         private bool pickedUp;
+        private Material ownedMaterial;
+
+        public static void ClearRoom()
+        {
+            foreach (var item in FindObjectsByType<DropItem>()) item.Despawn();
+        }
         private float baseLightIntensity;
 
         public static void RegisterDrop() => activeCount++;
@@ -31,6 +37,8 @@ namespace CubeRift
             type = dropType;
             playerHealth = player;
             lifeTimer = lifeTime;
+            crystalVisual = transform;
+            ownedMaterial = GetComponent<MeshRenderer>().sharedMaterial;
             ApplyVisual();
             RegisterDrop();
         }
@@ -51,7 +59,7 @@ namespace CubeRift
                 var renderer = crystalVisual.GetComponent<MeshRenderer>();
                 if (renderer != null && renderer.sharedMaterial != null)
                 {
-                    Material mat = new Material(renderer.sharedMaterial);
+                    Material mat = renderer.sharedMaterial;
                     mat.SetColor("_BaseColor", color);
                     mat.EnableKeyword("_EMISSION");
                     mat.SetColor("_EmissionColor", color * 1.2f);
@@ -68,7 +76,7 @@ namespace CubeRift
 
         private void Update()
         {
-            if (pickedUp) return;
+            if (pickedUp || Time.timeScale <= 0f) return;
             lifeTimer -= Time.deltaTime;
             if (lifeTimer <= 0f)
             {
@@ -161,11 +169,14 @@ namespace CubeRift
         {
             if (!gameObject.activeSelf) return;
             gameObject.SetActive(false);
-            ReleaseDrop();
             Destroy(gameObject);
         }
 
-        private void OnDestroy() => ReleaseDrop();
+        private void OnDestroy()
+        {
+            if (ownedMaterial != null) Destroy(ownedMaterial);
+            ReleaseDrop();
+        }
 
         private void OnDrawGizmosSelected()
         {

@@ -1,0 +1,30 @@
+wait 1
+key Enter
+wait 0.3
+playerdamage 40
+key Escape
+wait 0.35
+riftprobe status
+key Escape
+wait 1.15
+riftprobe status
+riftprobe island
+wait 1.2
+riftprobe status
+riftprobe SmallHeal
+riftprobe DamageBounty
+riftprobe Swiftness
+riftprobe XPBonus
+wait 0.2
+riftprobe status
+riftclear
+wait 1.6
+key Digit1
+wait 0.3
+shot cards
+key Digit1
+wait 0.4
+riftprobe status
+wait 10.4
+riftprobe status
+quit

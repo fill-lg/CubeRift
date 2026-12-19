@@ -115,11 +115,11 @@ namespace CubeRift
                 if (target == null || target == OwnerHealth ||
                     (target.GetComponent<EnemyUnit>() == null && target.GetComponent<DestructibleProp>() == null) ||
                     target.IsDead || !damagedTargets.Add(target)) continue;
-                target.TakeDamage(damage);
+                float applied = target.TakeHeroDamage(damage);
                 target.GetComponent<VoxelActorAnimator>()?.TriggerHit();
                 HitStop.Trigger(0.05f);
                 hits++;
-                Debug.Log($"SECONDARY HIT: class={AbilityClass} name={AbilityName} target={target.name} hp={target.Current:0.0} damage={damage:0.0}");
+                Debug.Log($"SECONDARY HIT: class={AbilityClass} name={AbilityName} target={target.name} hp={target.Current:0.0} damage={applied:0.0}");
             }
             return hits;
         }

@@ -25,7 +25,9 @@ namespace CubeRift
         public const int CollisionLayer = 8;
 
         public EnemyArchetype Archetype => archetype;
-        public string DisplayName => displayName;
+        internal bool IsChieftain { get; set; }
+        internal bool IsColossus { get; set; }
+        public string DisplayName => IsColossus ? Localization.T("boss.colossus") : IsChieftain ? Localization.T("enemy.ash_chieftain") : displayName;
         public bool IsElite { get; private set; }
         public Material EliteMaterial { get; private set; }
 

@@ -36,11 +36,13 @@ namespace CubeRift
         public void Configure(Health player)
         {
             playerHealth = player;
+            crystalMarker = transform.Find("IslandCrystal");
+            islandLight = GetComponentInChildren<Light>();
             IslandPositions.Add(transform.position);
             if (islandLight != null) baseLightIntensity = islandLight.intensity;
         }
 
-        private void OnDestroy()
+        private void OnDisable()
         {
             IslandPositions.Remove(transform.position);
         }
@@ -56,6 +58,13 @@ namespace CubeRift
             if (islandLight != null)
                 islandLight.intensity = baseLightIntensity * (1f + Mathf.Sin(t * 4f) * 0.15f);
 
+            Vector3 offset = playerHealth.transform.position - transform.position;
+            offset.y = 0f;
+            if (offset.sqrMagnitude > healRadius * healRadius)
+            {
+                healTimer = 0f;
+                return;
+            }
             healTimer += Time.deltaTime;
             if (healTimer >= 1f)
             {

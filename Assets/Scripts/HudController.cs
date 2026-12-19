@@ -6,7 +6,7 @@ using UnityEngine.UI;
 
 namespace CubeRift
 {
-    public sealed class HudController : MonoBehaviour
+    public sealed partial class HudController : MonoBehaviour
     {
         private static HeroClass selectedClass = HeroClass.Warrior;
 
@@ -54,8 +54,11 @@ namespace CubeRift
         private UnityEngine.UI.Button secondaryAlternateButton;
         private RunChoicePanelController routeChoicePanel;
         private RunChoicePanelController relicChoicePanel;
+        private ChoiceIllustrations illustrations;
+        private ChoiceIllustrations Illustrations => illustrations ??= new ChoiceIllustrations();
         private SettingsPanelController settingsPanel;
         private TMP_FontAsset cyrillicFont;
+        private CombatNumbers combatNumbers;
         private float nextHudRefresh;
         internal Transform MapRoot => titleScreen.transform.parent;
         private Button continueButton;
@@ -125,6 +128,14 @@ namespace CubeRift
             cyrillicFont = Resources.Load<TMP_FontAsset>("Fonts & Materials/LiberationSans SDF - Fallback");
             if (cyrillicFont != null)
                 foreach (TMP_Text text in titleScreen.transform.parent.GetComponentsInChildren<TMP_Text>(true)) text.font = cyrillicFont;
+            BuildStatus();
+            BuildTitle();
+            dodgeNotice = Caption(hudScreen.transform, "DodgeNotice");
+            Style(dodgeNotice, 0, 0, 450, 42, 27, Mint, TextAlignmentOptions.Center);
+            dodgeNotice.rectTransform.anchorMin = dodgeNotice.rectTransform.anchorMax = new Vector2(.5f,.77f);
+            dodgeNotice.rectTransform.pivot = Vector2.one * .5f;
+            dodgeNotice.enabled = false;
+            combatNumbers = CombatNumbers.Create(hudScreen.transform, heroLabel.font);
             BindStaticLocalization();
             SelectClass(selectedClass, false);
         }
@@ -148,10 +159,25 @@ namespace CubeRift
             RefreshHud();
         }
 
+        internal bool HasMenuSelection
+        {
+            get
+            {
+                if (EventSystem.current == null) return false;
+                var selected = EventSystem.current.currentSelectedGameObject;
+                return selected != null && selected.activeInHierarchy && selected.TryGetComponent<Button>(out _);
+            }
+        }
+
+        internal bool ReadingKey => settingsPanel != null && settingsPanel.ReadingKey;
+        private int settingsClosedFrame = -1;
+        public bool SettingsOwnInput => (settingsPanel != null && settingsPanel.IsVisible)
+            || settingsClosedFrame == Time.frameCount;
+
         public bool CloseSettingsOverlay()
         {
             if (settingsPanel == null || !settingsPanel.IsVisible) return false;
-            settingsPanel.Hide();
+            settingsPanel.Back();
             return true;
         }
 
@@ -201,13 +227,22 @@ namespace CubeRift
 
         private void ShowSettings()
         {
-            settingsPanel.Show();
+            Button primary = flow.State == GameState.Paused ? resumeButton :
+                continueButton != null ? continueButton : startButton;
+            settingsPanel.Show(primary);
+            if (flow.State == GameState.Paused) hudScreen.SetActive(false);
             titleScreen.SetActive(false);
             pauseScreen.SetActive(false);
         }
 
         private void OnSettingsClosed()
         {
+            settingsClosedFrame = Time.frameCount;
+            if (flow.State == GameState.Paused)
+            {
+                hudScreen.SetActive(true);
+                RefreshHud();
+            }
             titleScreen.SetActive(flow.State == GameState.Title);
             pauseScreen.SetActive(flow.State == GameState.Paused);
         }
@@ -261,8 +296,9 @@ namespace CubeRift
         private void Update()
         {
             if (flow == null) return;
-            if (settingsPanel != null && settingsPanel.IsVisible) return;
+            if (SettingsOwnInput) return;
             Keyboard keyboard = Keyboard.current;
+            if (flow.State == GameState.Title) UpdatePreview();
             if (flow.State == GameState.Title && keyboard != null)
             {
                 if (keyboard.digit1Key.wasPressedThisFrame) SelectClass(HeroClass.Warrior);
@@ -289,31 +325,398 @@ namespace CubeRift
                 if (keyboard.digit2Key.wasPressedThisFrame) flow.ChooseRelic(1);
                 if (keyboard.digit3Key.wasPressedThisFrame) flow.ChooseRelic(2);
             }
-            if (flow.State == GameState.Title || Time.unscaledTime < nextHudRefresh) return;
+            if (flow.State == GameState.Title) return;
+            if (hudScreen.activeInHierarchy) UpdateBars();
+            if (Time.unscaledTime < nextHudRefresh) return;
             nextHudRefresh = Time.unscaledTime + 0.1f;
             RefreshHud();
         }
 
+        private Image healthEcho;
+        private TMP_Text points, dodgeNotice, rankLabel, potions;
+        private Image dodgeFill;
+        private RectTransform gateArrow;
+        private Camera hudCamera;
+        private TMP_Text[] skillStates;
+        private TMP_Text[] skillKeys;
+        private Image[] keyPlates;
+        private Sprite barSprite;
+        private Texture2D barTexture;
+        private float echoDelay;
+        private static readonly Color Ink = new Color32(13, 23, 38, 237);
+        private static readonly Color Track = new Color32(51, 65, 87, 255);
+        private static readonly Color Mint = new Color32(98, 231, 210, 255);
+        private static readonly Color Gold = new Color32(255, 202, 105, 255);
+
+        private static void Place(RectTransform rect, float x, float y, float w, float h)
+        {
+            rect.anchorMin = rect.anchorMax = rect.pivot = Vector2.up;
+            rect.anchoredPosition = new Vector2(x, -y);
+            rect.sizeDelta = new Vector2(w, h);
+        }
+
+        private static Image Panel(Transform parent, string name, float x, float y, float w, float h, Color color)
+        {
+            var image = new GameObject(name, typeof(RectTransform), typeof(Image)).GetComponent<Image>();
+            image.transform.SetParent(parent, false);
+            image.color = color;
+            image.raycastTarget = false;
+            Place(image.rectTransform,x,y,w,h);
+            return image;
+        }
+
+        private static void Style(TMP_Text t, float x, float y, float w, float h, float size, Color tint,
+            TextAlignmentOptions alignment = TextAlignmentOptions.MidlineLeft)
+        {
+            Place(t.rectTransform,x,y,w,h);
+            t.margin = Vector4.zero;
+            t.color = tint;
+            t.fontStyle = FontStyles.Bold;
+            t.alignment = alignment;
+            t.textWrappingMode = TextWrappingModes.NoWrap;
+            t.enableAutoSizing = true;
+            t.fontSizeMax = size;
+            t.fontSizeMin = 14;
+            t.raycastTarget = false;
+        }
+
+        private TMP_Text Caption(Transform parent, string name)
+        {
+            var t = new GameObject(name,typeof(RectTransform)).AddComponent<TextMeshProUGUI>();
+            t.transform.SetParent(parent,false);
+            t.font = heroLabel.font;
+            return t;
+        }
+
+        private void Bar(Image fill, float x, float y, float width, float height, Color tint)
+        {
+            var back = fill.transform.parent.GetComponent<Image>();
+            Place(back.rectTransform,x,y,width,height);
+            back.color = Track;
+            back.sprite = null;
+            // A plain square guarantees that a full bar extends to both edges of its track.
+            fill.sprite = barSprite;
+            fill.type = Image.Type.Filled;
+            fill.fillMethod = Image.FillMethod.Horizontal;
+            fill.fillOrigin = 0;
+            fill.color = tint;
+        }
+
+        private TMP_Text wallet, tradeTitle;
+        private GameObject shop;
+        private float noticeUntil;
+
+        internal void ShowTrade(string result)
+        {
+            bool ru = Localization.CurrentLanguage == Localization.Russian;
+            tradeTitle.text = result switch
+            {
+                "risk" => ru ? $"РАЗЛОМ  +{flow.RiskPayout} ЗОЛОТА" : $"RIFT  +{flow.RiskPayout} GOLD",
+                "confirm" => ru ? "ПРОКЛЯТЫЙ АЛТАРЬ" : "CURSED ALTAR",
+                "declined" => ru ? "СДЕЛКА ОТМЕНЕНА" : "OFFER DECLINED",
+                "rich" => ru ? "КОШЕЛЁК ПОЛОН" : "PURSE FULL",
+                "weak" => ru ? "НЕ ХВАТАЕТ HP" : "NOT ENOUGH HP",
+                "offered" => ru ? "АЛТАРЬ  +15 ЗОЛОТА" : "ALTAR  +15 GOLD",
+                "forged" => ru ? "УРОН  +18%" : "DAMAGE  +18%",
+                "spent" => ru ? "КУЗНИЦА ОСТЫЛА" : "FORGE COOLED",
+                "poor" => ru ? "НЕ ХВАТАЕТ ЗОЛОТА" : "NOT ENOUGH GOLD",
+                "full" => ru ? "СУМКА ПОЛНА" : "BAG FULL",
+                "empty" => ru ? "НЕТ ЗЕЛИЙ" : "NO POTIONS",
+                "healthy" => ru ? "ЗДОРОВЬЕ ПОЛНОЕ" : "FULL HEALTH",
+                "healed" => ru ? "ЗЕЛЬЕ ВЫПИТО" : "POTION USED",
+                "bought" => ru ? "ЗЕЛЬЕ В СУМКЕ" : "POTION STORED",
+                _ => ru ? "ЗДОРОВЬЕ  +15" : "MAX HP  +15"
+            };
+            noticeUntil = Time.time + 1.25f;
+            RefreshHud();
+        }
+
+        private TMP_Text offers;
+
+        private Image eventCard, eventLine;
+        private TMP_Text eventTitle, eventAction, eventStatus;
+        private Image[] eventPips;
+
+        private void BuildEventCard()
+        {
+            eventCard = Panel(hudScreen.transform,"RoomEvent",0,28,508,99,Ink);
+            var rect = eventCard.rectTransform;
+            rect.anchorMin = rect.anchorMax = rect.pivot = new Vector2(.5f,1f);
+            rect.anchoredPosition = new Vector2(0,-28);
+            eventTitle = Caption(rect,"Title");
+            Style(eventTitle,22,10,280,31,23,Mint);
+            eventStatus = Caption(rect,"Value");
+            Style(eventStatus,318,10,168,31,23,Gold,TextAlignmentOptions.MidlineRight);
+            eventAction = Caption(rect,"Action");
+            Style(eventAction,22,44,464,36,21,Color.white);
+            eventLine = Panel(rect,"Time",0,93,508,6,Mint);
+            eventLine.sprite = barSprite;
+            eventLine.type = Image.Type.Filled;
+            eventLine.fillMethod = Image.FillMethod.Horizontal;
+            eventLine.fillOrigin = 0;
+            eventPips = new Image[3];
+            for (int i=0; i<3; ++i)
+            {
+                var pip = eventPips[i] = Panel(rect,"Rune",247+i*32,16,15,15,Track);
+                pip.rectTransform.localRotation = Quaternion.Euler(0,0,-45);
+            }
+            eventCard.gameObject.SetActive(false);
+        }
+
+        private void RefreshEvent(bool ru)
+        {
+            var chief = flow.Chief;
+            if (flow.State == GameState.Playing && chief != null && !chief.Life.IsDead)
+            {
+                eventCard.gameObject.SetActive(true);
+                foreach (var pip in eventPips) pip.gameObject.SetActive(false);
+                var hp = chief.Life;
+                eventTitle.text = Localization.T("enemy.ash_chieftain");
+                eventStatus.text = $"{Mathf.CeilToInt(hp.Current)} / {Mathf.CeilToInt(hp.Maximum)}";
+                eventLine.fillAmount = hp.Current / hp.Maximum;
+                eventLine.color = new Color32(255,123,74,255);
+                eventAction.text = chief.Attacking
+                    ? (ru ? "Разлом! Уходите с полосы" : "Fault line! Sidestep the wave")
+                    : (ru ? $"За победу   +{AshChieftain.Bounty} золота" : $"Bounty   +{AshChieftain.Bounty} gold");
+                return;
+            }
+            RiftEvent e = flow.RoomEvent;
+            bool show = flow.State == GameState.RiftOpen && e != null && e.Visible;
+            eventCard.gameObject.SetActive(show);
+            if (!show) return;
+            bool running = e.State == RiftEvent.Stage.Running;
+            Color tint = running && e.Remaining < 3f ? new Color32(255,136,101,255) : Mint;
+            eventLine.color = tint;
+            eventLine.fillAmount = running ? e.Remaining/RiftEvent.Seconds : 1f;
+            for (int i=0; i<eventPips.Length; i++)
+            {
+                eventPips[i].gameObject.SetActive(running);
+                eventPips[i].color = i < e.Count ? Gold : Track;
+            }
+            switch (e.State)
+            {
+                case RiftEvent.Stage.Ready:
+                case RiftEvent.Stage.Expired:
+                    bool expired = e.State == RiftEvent.Stage.Expired;
+                    eventTitle.text = expired ? (ru ? "ВРЕМЯ ВЫШЛО" : "TIME IS UP") : (ru ? "БЕГ ЗА РУНАМИ" : "RUNE RUSH");
+                    eventStatus.text = ru ? $"+{HeroProgression.CacheReward} ЗОЛОТА" : $"+{HeroProgression.CacheReward} GOLD";
+                    eventAction.text = ru ? $"[{PlayControls.Name(PlayKey.Runes)}] Собрать 3 руны за {RiftEvent.Seconds} сек." :
+                        $"[{PlayControls.Name(PlayKey.Runes)}] Collect 3 runes in {RiftEvent.Seconds} seconds";
+                    break;
+                case RiftEvent.Stage.Running:
+                    eventTitle.text = ru ? $"РУНЫ    {e.Count} / 3" : $"RUNES    {e.Count} / 3";
+                    eventStatus.text = ru ? $"{e.Remaining:0.0} СЕК." : $"{e.Remaining:0.0} SEC";
+                    eventAction.text = ru ? "Пробегите сквозь бирюзовые руны" : "Run through the turquoise runes";
+                    break;
+                case RiftEvent.Stage.Unlocked:
+                    eventTitle.text = ru ? "ТАЙНИК ОТКРЫТ" : "CACHE UNLOCKED";
+                    eventStatus.text = "3 / 3";
+                    eventAction.text = ru ? "Заберите золото перед воротами" : "Collect the gold in front of the gate";
+                    break;
+                case RiftEvent.Stage.Claimed:
+                    eventTitle.text = ru ? "ТАЙНИК" : "CACHE";
+                    eventStatus.text = ru ? $"+{e.Award} ЗОЛОТА" : $"+{e.Award} GOLD";
+                    eventAction.text = ru ? "Руны погасли. Путь свободен" : "The runes fade. The way is clear";
+                    break;
+                case RiftEvent.Stage.Camp:
+                    eventTitle.text = ru ? "ЛАГЕРЬ" : "CAMP";
+                    eventStatus.text = ru ? "ОДИН ВЫБОР" : "CHOOSE ONE";
+                    eventAction.text = !e.NearCamp ? (ru ? "Подойдите к костру у ворот" : "Approach the fire by the gate") :
+                        e.Notice > 0 ? (e.Brewed ? (ru ? "Сумка полна" : "Bag full") : (ru ? "Здоровье полное" : "Full health")) :
+                        (ru ? $"[{PlayControls.Name(PlayKey.Heal)}] Лечение 30%    [{PlayControls.Name(PlayKey.Brew)}] Зелье +1" : $"[{PlayControls.Name(PlayKey.Heal)}] Heal 30%    [{PlayControls.Name(PlayKey.Brew)}] Brew 1 potion");
+                    break;
+                case RiftEvent.Stage.Rested:
+                    eventTitle.text = ru ? "ОТДЫХ ЗАВЕРШЁН" : "REST COMPLETE";
+                    eventStatus.text = e.Brewed ? (ru ? "+1 ЗЕЛЬЕ" : "+1 POTION") : (ru ? "ЛЕЧЕНИЕ" : "HEALED");
+                    eventAction.text = ru ? "Впереди бой с боссом" : "Boss fight ahead";
+                    break;
+            }
+        }
+
+        private void BuildStatus()
+        {
+            var plate = heroLabel.transform.parent.GetComponent<Image>();
+            plate.color = Ink;
+            var root = plate.rectTransform;
+            Place(root,28,28,404,245);
+            accentLine = Panel(root,"Crest",0,0,5,245,Gold);
+            CreatePortraits(root);
+            barTexture = new Texture2D(2,2,TextureFormat.RGBA32,false);
+            barTexture.SetPixels(new [] {Color.white,Color.white,Color.white,Color.white});
+            barTexture.Apply(false,true);
+            barSprite = Sprite.Create(barTexture,new Rect(0,0,2,2),Vector2.one*.5f,100,0,SpriteMeshType.FullRect);
+            Style(heroLabel,106,9,164,32,21,Color.white);
+            rankLabel = Label(root,"Rank",309,65,75,27,16,Mist,TextAlignmentOptions.MidlineRight);
+            points = Caption(root,"HitPoints");
+            Style(points,266,10,118,32,20,Mint,TextAlignmentOptions.MidlineRight);
+            Bar(playerHealthFill,106,46,278,15,Mint);
+            healthEcho = Instantiate(playerHealthFill,playerHealthFill.transform.parent);
+            healthEcho.name = "DamageEcho";
+            healthEcho.color = new Color32(255,146,101,255);
+            healthEcho.transform.SetAsFirstSibling();
+            for (int i=1;i<10;i++)
+                Panel(playerHealthFill.transform.parent,"Notch",27.8f*i,0,1.65f,15,Ink);
+            var bag = Panel(root,"Pouch",0,250,404,40,Ink);
+            wallet = Caption(bag.transform,"Wallet");
+            Glyph(bag.transform,35,20,3.8f,Gold,"..###..",".#+###.","#++####","#+##+##","###+###",".####..","..###..");
+            Style(wallet,60,3,138,34,19,Gold);
+            Panel(bag.transform,"Divide",194,9,2,22,Track);
+            Glyph(bag.transform,224,20,3.8f,Coral,"..+++..","...#...","..+.#..",".+...#.",".+####.",".#####.","..###..");
+            potions = Label(bag.transform,"Potions",248,3,146,34,18,Color.white);
+            var vendor = Panel(root,"Vendor",0,295,404,128,Ink);
+            shop = vendor.gameObject;
+            tradeTitle = Caption(vendor.transform,"Merchant");
+            Style(tradeTitle,16,6,372,31,20,Mint,TextAlignmentOptions.Center);
+            offers = Caption(vendor.transform,"Offers");
+            Style(offers,20,40,364,78,20,Color.white);
+            Style(experienceText,106,65,106,27,16,Gold);
+            Bar(experienceFill,215,76,88,5,Gold);
+            Panel(root,"Divider",20,98,364,2,Track);
+
+            TMP_Text[] skills = {dodgeText,abilityText,secondaryAbilityText};
+            skillStates = new TMP_Text[3];
+            skillKeys = new TMP_Text[3];
+            keyPlates = new Image[3];
+            for (int i=0;i<3;i++)
+            {
+                float y = 108 + i*44;
+                keyPlates[i] = Panel(root,"KeyPlate",22,y,71,29,Track);
+                skillKeys[i] = Caption(root,"Binding");
+                Style(skillKeys[i],22,y,71,29,15,Color.white,TextAlignmentOptions.Midline);
+                Style(skills[i],106,y,201,29,19,Color.white);
+                var light = readyMarks[i] = Panel(root,"Ready",368,y+10,11,11,Mint);
+                light.rectTransform.localRotation = Quaternion.Euler(0,0,45);
+                skillStates[i] = Caption(root,"Readiness");
+                Style(skillStates[i],311,y,73,29,18,Gold,TextAlignmentOptions.MidlineRight);
+            }
+            var back = Panel(root,"DodgeTrack",106,138,278,4,Track);
+            dodgeFill = Panel(back.transform,"DodgeFill",0,0,278,4,Gold);
+            Bar(dodgeFill,106,138,278,4,Gold);
+            Bar(abilityFill,106,182,278,4,Violet);
+            Bar(secondaryAbilityFill,106,226,278,4,Mint);
+
+            BuildEventCard();
+            BuildChestCard();
+            BuildRiskPanel();
+            var footer = hudScreen.transform.Find("ObjectivePlate").GetComponent<Image>();
+            footer.color = Ink;
+            footer.rectTransform.sizeDelta = new Vector2(684,86);
+            gateArrow = Panel(footer.transform,"GateArrow",0,0,42,42,Slate).rectTransform;
+            gateArrow.pivot = Vector2.one*.5f;
+            gateArrow.anchoredPosition = new Vector2(41,-43);
+            Glyph(gateArrow,21,21,4,Gold,"...+...","..+++..",".+###+.","###.###","...#...","...#...","...#...");
+            gateArrow.gameObject.SetActive(false);
+            objectiveText.rectTransform.sizeDelta = new Vector2(654,74);
+            objectiveText.enableAutoSizing = true;
+            objectiveText.fontSizeMax = 21;
+            objectiveText.fontSizeMin = 14;
+            objectiveText.alignment = TextAlignmentOptions.Center;
+        }
+
+        private void Skill(int i, TMP_Text title, string name, string key, float cooldown, bool ru)
+        {
+            bool ready = cooldown <= 0f;
+            title.text = name;
+            skillKeys[i].text = key;
+            keyPlates[i].color = ready ? Track : new Color32(33,44,63,255);
+            readyMarks[i].enabled = ready;
+            skillStates[i].text = ready ? "" : Mathf.Max(.1f,cooldown).ToString("0.0") + (ru ? " с" : " s");
+            var line = i == 0 ? dodgeFill : i == 1 ? abilityFill : secondaryAbilityFill;
+            line.transform.parent.gameObject.SetActive(!ready);
+        }
+
+        private void UpdateBars()
+        {
+            AnimateChestCard();
+            dodgeNotice.enabled = HitStop.Slowed;
+            if (dodgeNotice.enabled) dodgeNotice.text = Localization.CurrentLanguage == Localization.Russian ? "ТОЧНОЕ УКЛОНЕНИЕ" : "PERFECT DODGE";
+            float ratio = flow.PlayerHealth.Current / flow.PlayerHealth.Maximum;
+            if (ratio < playerHealthFill.fillAmount) echoDelay = .22f;
+            playerHealthFill.fillAmount = ratio;
+            playerHealthFill.color = ratio <= .25f ? new Color32(255,121,96,255) : Mint;
+            if (healthEcho.fillAmount < ratio) healthEcho.fillAmount = ratio;
+            if (echoDelay > 0) echoDelay -= Time.deltaTime;
+            else healthEcho.fillAmount = Mathf.MoveTowards(healthEcho.fillAmount,ratio,Time.deltaTime*.8f);
+            if (gateArrow.gameObject.activeSelf)
+            {
+                if (hudCamera == null) hudCamera = Camera.main;
+                if (hudCamera != null)
+                {
+                    Vector3 facing = hudCamera.transform.forward;
+                    facing.y = 0f;
+                    float angle = Vector3.SignedAngle(facing,flow.GateDirection,Vector3.up);
+                    gateArrow.localRotation = Quaternion.Euler(0,0,-angle);
+                }
+            }
+            dodgeFill.fillAmount = 1f - Mathf.Clamp01(warrior.DodgeCooldown / warrior.DodgeCooldownDuration);
+            abilityFill.fillAmount = 1f - Mathf.Clamp01(warrior.AbilityCooldown / warrior.AbilityCooldownDuration);
+            secondaryAbilityFill.fillAmount = 1f - Mathf.Clamp01(warrior.SecondaryAbilityCooldown / warrior.SecondaryAbilityCooldownDuration);
+        }
+
+        private void OnDestroy()
+        {
+            foreach (var sprite in portraits)
+                if (sprite != null) Destroy(sprite);
+            if (portraitAtlas != null) Destroy(portraitAtlas);
+            illustrations?.Dispose();
+            ReleaseTitle();
+            if (barSprite != null) Destroy(barSprite);
+            if (barTexture != null) Destroy(barTexture);
+        }
+
         private void RefreshHud()
         {
-            playerHealthFill.fillAmount = flow.PlayerHealth.Current / flow.PlayerHealth.Maximum;
+            if (points == null) return;
+            bool ru = Localization.CurrentLanguage == Localization.Russian;
+            var hp = flow.PlayerHealth;
+            points.text = $"{Mathf.CeilToInt(hp.Current)} / {Mathf.CeilToInt(hp.Maximum)}";
+            points.color = hp.Current <= hp.Maximum * .25f ? new Color32(255,121,96,255) : Mint;
             HeroProgression progression = warrior.Progression;
-            heroLabel.text = Localization.T("hud.hero", HeroClassInfo.DisplayName(warrior.Class), progression.CurrentLevel, progression.MetaRank);
-            dodgeText.text = warrior.DodgeCooldown <= 0f ? Localization.T("hud.dodge_ready") : Localization.T("hud.dodge_cooldown", warrior.DodgeCooldown);
-            string primaryAbility = AbilityName(warrior.Class, false);
-            abilityText.text = warrior.AbilityCooldown <= 0f
-                ? Localization.T("hud.ability_ready", "RMB", primaryAbility)
-                : Localization.T("hud.ability_cooldown", "RMB", primaryAbility, warrior.AbilityCooldown);
-            abilityFill.fillAmount = 1f - Mathf.Clamp01(warrior.AbilityCooldown / warrior.AbilityCooldownDuration);
-            if (secondaryAbilityText != null)
+            SetPortrait(warrior.Class);
+            rankLabel.text = Localization.T("hud.rank",progression.MetaRank);
+            wallet.text = ru ? $"ЗОЛОТО  {progression.Gold}" : $"GOLD  {progression.Gold}";
+            potions.text = ru ? $"[{PlayControls.Name(PlayKey.Drink)}]  ЗЕЛЬЯ  {progression.Potions}/3" : $"[{PlayControls.Name(PlayKey.Drink)}]  POTIONS  {progression.Potions}/3";
+            potions.color = progression.Potions > 0 ? Color.white : Mist;
+            RefreshEvent(ru);
+            if (chestCard.gameObject.activeSelf && ru != chestRussian) SetChestText(ru);
+            RefreshRisk(ru);
+            bool vendorOpen = flow.State == GameState.RiftOpen;
+            bool notice = Time.time < noticeUntil;
+            bool racing = flow.RoomEvent != null && flow.RoomEvent.State == RiftEvent.Stage.Running;
+            shop.SetActive((vendorOpen && !racing) || notice);
+            if (shop.activeSelf)
             {
-                string secondaryAbility = Localization.T(warrior.SecondaryAbilityLocalizationKey);
-                secondaryAbilityText.text = warrior.SecondaryAbilityCooldown <= 0f
-                    ? Localization.T("hud.ability_ready", "E", secondaryAbility)
-                    : Localization.T("hud.ability_cooldown", "E", secondaryAbility, warrior.SecondaryAbilityCooldown);
+                bool altar = vendorOpen && flow.RoomInLocation == 1 && progression.LastAltarDepth < flow.RoomDepth;
+                bool forge = vendorOpen && flow.RoomInLocation == 3;
+                ((RectTransform)shop.transform).sizeDelta = new Vector2(404,forge || altar ? 155 : vendorOpen ? 128 : 43);
+                offers.rectTransform.sizeDelta = new Vector2(364,forge || altar ? 105 : 78);
+                if (!notice) tradeTitle.text = ru ? "ТОРГОВЕЦ РАЗЛОМА" : "RIFT MERCHANT";
+                offers.enabled = vendorOpen;
+                offers.text = ru ? $"[{PlayControls.Name(PlayKey.Buy)}]  Зелье  +30 HP   <color=#FFCA69>15 зол.</color>\n[{PlayControls.Name(PlayKey.Vitality)}]  Максимум HP  +15   <color=#FFCA69>55 зол.</color>" :
+                    $"[{PlayControls.Name(PlayKey.Buy)}]  Potion  +30 HP   <color=#FFCA69>15 gold</color>\n[{PlayControls.Name(PlayKey.Vitality)}]  Max HP  +15   <color=#FFCA69>55 gold</color>";
+                if (altar)
+                {
+                    string price = $"<color=#FF9585>−{HeroProgression.AltarCost} HP</color>  +{HeroProgression.AltarReward}" + (ru ? " зол." : " gold");
+                    if (flow.ConfirmOffering)
+                    {
+                        tradeTitle.text = ru ? "ПРОКЛЯТЫЙ АЛТАРЬ" : "CURSED ALTAR";
+                        offers.text = price + (ru ? "\n[Y] Принять    [N] Отказаться" : "\n[Y] Accept    [N] Decline");
+                    }
+                    else offers.text += (ru ? $"\n[{PlayControls.Name(PlayKey.Altar)}] Алтарь  " : $"\n[{PlayControls.Name(PlayKey.Altar)}] Altar  ") + price;
+                }
+                if (forge)
+                {
+                    if (progression.LastForgeDepth >= flow.RoomDepth)
+                        offers.text += ru ? "\nКузница остыла" : "\nForge cooled";
+                    else
+                        offers.text += ru ? $"\n[{PlayControls.Name(PlayKey.Forge)}]  Урон +18%   <color=#FFCA69>{HeroProgression.ForgePrice} зол.</color>" :
+                            $"\n[{PlayControls.Name(PlayKey.Forge)}]  Damage +18%   <color=#FFCA69>{HeroProgression.ForgePrice} gold</color>";
+                }
             }
-            if (secondaryAbilityFill != null)
-                secondaryAbilityFill.fillAmount = 1f - Mathf.Clamp01(warrior.SecondaryAbilityCooldown / warrior.SecondaryAbilityCooldownDuration);
+            heroLabel.text = Localization.T("hud.hero", HeroClassInfo.DisplayName(warrior.Class), progression.CurrentLevel);
+            Skill(0,dodgeText,ru ? "УКЛОНЕНИЕ" : "DODGE",PlayControls.Name(PlayKey.Dodge),warrior.DodgeCooldown,ru);
+            Skill(1,abilityText,AbilityName(warrior.Class,false),ru ? "ПКМ" : "RMB",warrior.AbilityCooldown,ru);
+            Skill(2,secondaryAbilityText,Localization.T(warrior.SecondaryAbilityLocalizationKey),PlayControls.Name(PlayKey.Secondary),warrior.SecondaryAbilityCooldown,ru);
             experienceFill.fillAmount = progression.ExperienceRatio;
             experienceText.text = Localization.T("hud.xp", progression.CurrentExperience, progression.NextLevelExperience);
             string dimensionKey = flow.DimensionName == "NETHER" ? "dimension.nether" : flow.DimensionName == "END" ? "dimension.end" : "dimension.overworld";
@@ -327,7 +730,24 @@ namespace CubeRift
             else if (flow.State == GameState.Transitioning)
                 objective = Localization.T(flow.IsFinalRoom ? "hud.objective_next_dimension" : "hud.objective_next_room");
             else objective = Localization.T("hud.enemies", flow.EnemiesRemaining);
-            objectiveText.text = $"{room}\n{objective}";
+            bool guide = vendorOpen && !racing && !flow.IsFinalRoom && flow.GateDirection.sqrMagnitude > .01f;
+            gateArrow.gameObject.SetActive(guide);
+            objectiveText.margin = guide ? new Vector4(60,0,0,0) : Vector4.zero;
+            if (guide)
+            {
+                int metres = Mathf.CeilToInt(flow.GateDirection.magnitude);
+                objective = flow.RoomDepth == 1 && metres > 9 && !flow.RiskQueued ?
+                    Localization.T("hud.gate_hint") : Localization.T("hud.gate_distance",metres);
+            }
+            if (vendorOpen && !racing && flow.RoomInLocation == 2 && progression.LastChestDepth < flow.RoomDepth)
+            {
+                int available = Mathf.Min(HeroProgression.ChestReward,HeroProgression.MaxGold-progression.Gold);
+                objective = available == 0 ? (ru ? "Кошелёк полон. Потратьте золото перед сундуком" :
+                        "Wallet full. Spend gold before opening the chest")
+                    : (ru ? $"Сундук справа от ворот   <color=#FFCA69>+{available} золота</color>"
+                        : $"Chest right of the gate   <color=#FFCA69>+{available} gold</color>");
+            }
+            objectiveText.text = $"<color=#FFCA69>{room}</color>\n<size=90%>{objective}</size>";
         }
 
         private static string AbilityName(HeroClass heroClass, bool secondary) =>
@@ -339,10 +759,7 @@ namespace CubeRift
         {
             selectedClass = heroClass;
             warrior.ConfigureClass(heroClass);
-            string heroKey = heroClass.ToString().ToLowerInvariant();
-            classDescription.text = warrior.SecondaryAbilityVariant == 0
-                ? HeroClassInfo.Description(heroClass)
-                : Localization.T($"class.{heroKey}.description_alt");
+            RefreshTitleClass(heroClass);
             RefreshMeta(heroClass);
             RefreshSecondaryVariantButtons();
             RefreshClassButton(warriorButton, heroClass == HeroClass.Warrior);
@@ -371,8 +788,8 @@ namespace CubeRift
             string hero = warrior.Class.ToString().ToLowerInvariant();
             TMP_Text defaultLabel = secondaryDefaultButton.GetComponentInChildren<TMP_Text>();
             TMP_Text alternateLabel = secondaryAlternateButton.GetComponentInChildren<TMP_Text>();
-            if (defaultLabel != null) defaultLabel.text = $"4 E  {Localization.T($"ability.{hero}.secondary")}";
-            if (alternateLabel != null) alternateLabel.text = $"5 E  {Localization.T($"ability.{hero}.secondary_alt")}";
+            if (defaultLabel != null) defaultLabel.text = $"4   {Localization.T($"ability.{hero}.secondary")}";
+            if (alternateLabel != null) alternateLabel.text = $"5   {Localization.T($"ability.{hero}.secondary_alt")}";
             RefreshClassButton(secondaryDefaultButton, warrior.SecondaryAbilityVariant == 0);
             RefreshClassButton(secondaryAlternateButton, warrior.SecondaryAbilityVariant == 1);
         }
@@ -384,8 +801,9 @@ namespace CubeRift
             {
                 string progress = Localization.T(profile.Rank >= HeroMetaProgression.MaxRank ? "meta.max_progress" : "meta.progress",
                     profile.Rank, profile.Experience, profile.NextRankExperience);
-                classMetaText.text = $"{progress}\n{Localization.T("meta.unlocked", UnlockedSummary(heroClass, profile))}\n" +
-                    Localization.T("meta.next", NextUnlockSummary(heroClass, profile));
+                rankProgress.text = progress;
+                classMetaText.text = Localization.T("meta.unlocked", UnlockedSummary(heroClass, profile)) +
+                    "\n" + Localization.T("meta.next", NextUnlockSummary(heroClass, profile));
             }
             if (classMetaFill != null) classMetaFill.fillAmount = profile.ExperienceRatio;
         }
@@ -423,7 +841,7 @@ namespace CubeRift
         private static void RefreshClassButton(Button button, bool selected)
         {
             ColorBlock colors = button.colors;
-            colors.normalColor = selected ? new Color(0.95f, 0.72f, 0.29f) : new Color(0.15f, 0.23f, 0.33f);
+            colors.normalColor = selected ? Gold : Track;
             colors.highlightedColor = selected ? new Color(1f, 0.84f, 0.47f) : new Color(0.21f, 0.34f, 0.46f);
             colors.selectedColor = colors.highlightedColor;
             button.colors = colors;
@@ -442,9 +860,8 @@ namespace CubeRift
                 UpgradeCardView card = upgradeCards != null ? upgradeCards[i] : null;
                 if (card != null)
                 {
-                    Sprite sprite = upgradeIconCatalog != null
-                        ? upgradeIconCatalog.GetIcon(options[i].Id, warrior.Class)
-                        : null;
+                    Sprite sprite = options[i].Id == HeroUpgradeId.KeenEye
+                        ? Illustrations.KeenEye : upgradeIconCatalog?.GetIcon(options[i].Id, warrior.Class);
                     card.Render(LocalizedUpgrade(options[i]), i + 1, sprite, warrior.Class);
                     continue;
                 }
@@ -469,6 +886,10 @@ namespace CubeRift
                 case HeroUpgradeId.Haste: id = "haste"; break;
                 case HeroUpgradeId.RiftFury: id = "rift_fury"; break;
                 case HeroUpgradeId.RiftAlacrity: id = "rift_alacrity"; break;
+                case HeroUpgradeId.KeenEye:
+                    int chance = warrior.Progression.CriticalPercent;
+                    return new HeroUpgradeOption(option.Id, Localization.T("upgrade.eye.title"),
+                        Localization.T("upgrade.eye.description", chance, chance + 5));
                 case HeroUpgradeId.RiftSiphon: id = "rift_siphon"; break;
                 case HeroUpgradeId.AbilityMastery: id = "ability_mastery"; break;
                 default: id = "class_special"; break;
@@ -485,6 +906,8 @@ namespace CubeRift
         {
             RoomRouteOption[] options = flow.CurrentRouteDraft;
             if (options == null || options.Length != 3 || routeChoicePanel == null) return;
+            int next = flow.RoomInLocation + 1;
+            bool boss = next == flow.RoomsInLocation;
             RunChoiceCardData[] cards = new RunChoiceCardData[3];
             for (int i = 0; i < cards.Length; i++)
             {
@@ -492,13 +915,27 @@ namespace CubeRift
                 Color accent = option.Type == RoomRouteType.Elite ? new Color(1f, 0.43f, 0.3f) :
                     option.Type == RoomRouteType.Recovery ? new Color(0.35f, 0.95f, 0.65f) : new Color(0.35f, 0.85f, 1f);
                 bool recoverySpent = option.Type == RoomRouteType.Recovery && !option.IsAvailable;
-                string glyph = recoverySpent ? Localization.T("route.recovery.used_glyph") :
-                    option.Type == RoomRouteType.Elite ? "ELITE" : option.Type == RoomRouteType.Recovery ? "+HP" : "XP";
                 string reward = recoverySpent ? Localization.T("route.recovery.recharge") : Localization.T(RoomRouteOption.RewardKey(option.Type));
-                cards[i] = new RunChoiceCardData(Localization.T(RoomRouteOption.TitleKey(option.Type)),
-                    Localization.T(RoomRouteOption.DescriptionKey(option.Type)), reward, glyph, accent, option.IsAvailable);
+                string description;
+                if (recoverySpent)
+                    description = Localization.T("route.recovery.locked");
+                else if (boss)
+                {
+                    int hp = RoomRouteOption.BossHealth(option.Type, flow.RoomDepth + 1, flow.LocationDepth);
+                    string name = Localization.T(flow.DimensionName == "NETHER" ? "boss.colossus" : "boss.name");
+                    description = Localization.T("route.boss", name, hp);
+                }
+                else
+                    description = Localization.T(RoomRouteOption.DescriptionKey(option.Type),
+                        RoomRouteOption.SquadSize(option.Type, next, flow.LocationDepth));
+                if (!recoverySpent && option.Type == RoomRouteType.Recovery)
+                    description += "\n" + Localization.T("route.recovery.heal", RoomRouteOption.SanctuaryHealingPercent);
+                cards[i] = new RunChoiceCardData(Localization.T(RoomRouteOption.TitleKey(option.Type)), description, reward,
+                    Illustrations.Route(option.Type), accent, option.IsAvailable);
             }
-            routeChoicePanel.Show(Localization.T("route.title"), Localization.T("route.subtitle"), Localization.T("route.hint"), cards);
+            routeChoicePanel.Show(Localization.T("route.title"),
+                Localization.T("route.subtitle", next, flow.RoomsInLocation, RoomRouteOption.EntryHealing),
+                Localization.T("route.hint"), cards);
         }
 
         private void RefreshRelicDraft()
@@ -510,13 +947,9 @@ namespace CubeRift
             for (int i = 0; i < cards.Length; i++)
             {
                 BossRelicOption option = options[i];
-                string glyph = option.Id == BossRelicId.WardenHeart ? Localization.T("relic.glyph.hp") :
-                    option.Id == BossRelicId.WindstepPrism ? Localization.T("relic.glyph.speed") :
-                    option.Id == BossRelicId.RiftReach ? Localization.T("relic.glyph.ability_plus") :
-                    option.Id == BossRelicId.BloodedgeCube ? Localization.T("relic.glyph.damage") : Localization.T("relic.glyph.ability");
                 string relicKey = RelicLocalizationKey(option.Id);
                 cards[i] = new RunChoiceCardData(Localization.T(relicKey + ".title"), Localization.T(relicKey + ".description"),
-                    Localization.T("relic.run_relic"), glyph, new Color(0.75f, 0.55f, 1f));
+                    Localization.T("relic.run_relic"), Illustrations.Relic(option.Id), new Color(0.8f, 0.65f, 1f));
             }
             string subtitle = Localization.T("relic.active_count", relics.ActiveRelics.Length, BossRelicSystem.MaxActiveRelics);
             if (relics.PendingReplacement != null)
@@ -546,18 +979,13 @@ namespace CubeRift
                 $"language={Localization.CurrentLanguage} {(settingsPanel != null ? settingsPanel.QaTel() : "settings_visible=missing")}";
         }
 
-        private void RefreshResults(GameState state)
-        {
-            resultTitle.text = Localization.T(state == GameState.Victory ? "results.victory" : "results.defeat");
-            resultTitle.color = state == GameState.Victory ? new Color(0.35f, 0.95f, 1f) : new Color(1f, 0.38f, 0.3f);
-            resultStats.text = Localization.T("results.stats", HeroClassInfo.DisplayName(warrior.Class), warrior.Progression.CurrentLevel,
-                flow.RunTime, warrior.AttackCount, flow.RoomDepth, warrior.Progression.MetaRank, warrior.Progression.RunMetaExperience);
-        }
-
         public void RefreshState(GameState state)
         {
+            if (state == GameState.Title && chestCard != null) chestCard.gameObject.SetActive(false);
             titleScreen.SetActive(state == GameState.Title);
+            ShowPreview(state == GameState.Title);
             hudScreen.SetActive(state == GameState.Playing || state == GameState.Paused || state == GameState.RiftOpen || state == GameState.Transitioning);
+            combatNumbers?.gameObject.SetActive(state == GameState.Playing || state == GameState.RiftOpen);
             pauseScreen.SetActive(state == GameState.Paused);
             resultsScreen.SetActive(state == GameState.Victory || state == GameState.Defeat);
             upgradeScreen.SetActive(state == GameState.Upgrade);
@@ -567,7 +995,8 @@ namespace CubeRift
             Button selected = null;
             if (state == GameState.Title)
             {
-                selected = startButton;
+                // Enter should preserve a valid checkpoint. New Game is still available explicitly.
+                selected = continueButton != null ? continueButton : startButton;
                 SelectClass(selectedClass, false);
             }
             else if (state == GameState.Paused) selected = resumeButton;

@@ -9,34 +9,28 @@ namespace CubeRift
         [SerializeField, Min(2f)] private float selectionRange = 18f;
         private readonly List<Health> enemies = new List<Health>();
         private readonly HashSet<Health> visited = new HashSet<Health>();
-        private InputAction cycleAction;
         private InputAction toggleAction;
 
         public Health Current { get; private set; }
 
         private void Awake()
         {
-            cycleAction = new InputAction("CycleTarget", InputActionType.Button);
-            cycleAction.AddBinding("<Keyboard>/q");
             toggleAction = new InputAction("ToggleTarget", InputActionType.Button);
             toggleAction.AddBinding("<Mouse>/middleButton");
         }
 
         private void OnEnable()
         {
-            cycleAction.Enable();
             toggleAction.Enable();
         }
 
         private void OnDisable()
         {
-            cycleAction.Disable();
             toggleAction.Disable();
         }
 
         private void OnDestroy()
         {
-            cycleAction.Dispose();
             toggleAction.Dispose();
         }
 
@@ -48,7 +42,7 @@ namespace CubeRift
             if (GameFlow.Instance == null || GameFlow.Instance.State != GameState.Playing) return;
 
             if (toggleAction.WasPressedThisFrame()) ToggleNearest();
-            if (cycleAction.WasPressedThisFrame()) CycleTarget();
+            if (PlayControls.Pressed(PlayKey.Target)) CycleTarget();
         }
 
         public void RefreshEnemies()

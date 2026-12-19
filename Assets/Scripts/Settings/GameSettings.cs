@@ -4,6 +4,7 @@ using System.Globalization;
 using System.IO;
 using System.Text;
 using UnityEngine;
+using UnityEngine.InputSystem;
 
 namespace CubeRift
 {
@@ -19,6 +20,12 @@ namespace CubeRift
         public bool Fullscreen { get; }
         public bool ReducedFlashes { get; }
         public bool CameraShake { get; }
+        public bool InvertY { get; }
+        public bool MuteAudio { get; }
+        public bool HideDamageNumbers { get; }
+        public bool ShowFps { get; }
+        private readonly Key[] bindings;
+        internal Key Binding(PlayKey action) => bindings[(int)action];
 
         internal GameSettingsSnapshot(
             int version,
@@ -29,7 +36,12 @@ namespace CubeRift
             int fpsLimit,
             bool fullscreen,
             bool reducedFlashes,
-            bool cameraShake)
+            bool cameraShake,
+            bool invertY,
+            bool muteAudio,
+            bool hideDamageNumbers,
+            bool showFps,
+            Key[] controls)
         {
             Version = version;
             Language = language;
@@ -40,6 +52,11 @@ namespace CubeRift
             Fullscreen = fullscreen;
             ReducedFlashes = reducedFlashes;
             CameraShake = cameraShake;
+            InvertY = invertY;
+            MuteAudio = muteAudio;
+            HideDamageNumbers = hideDamageNumbers;
+            ShowFps = showFps;
+            bindings = controls;
         }
     }
 
@@ -70,6 +87,10 @@ namespace CubeRift
             public bool Fullscreen;
             public bool ReducedFlashes;
             public bool CameraShake = true;
+            // All new fields default to false, also when a version 1 profile predates them.
+            public bool InvertY, MuteAudio, HideDamageNumbers, ShowFps;
+
+            public Key[] Bindings = PlayControls.DefaultKeys();
 
             public SettingsData Clone() => (SettingsData)MemberwiseClone();
         }
@@ -78,6 +99,8 @@ namespace CubeRift
         private static GameSettingsSnapshot current;
         private static string savePath;
         private static bool qaIsolated;
+        private static bool pendingSave;
+        private static double saveAfter;
 
         public static event Action Changed;
 
@@ -115,13 +138,13 @@ namespace CubeRift
             Update(settings => settings.Language = Localization.NormalizeLanguage(value));
 
         public static void SetMusicVolume(float value) =>
-            Update(settings => settings.MusicVolume = Unit(value, 0.42f));
+            Update(settings => settings.MusicVolume = Unit(value, 0.42f), true);
 
         public static void SetSfxVolume(float value) =>
-            Update(settings => settings.SfxVolume = Unit(value, 0.72f));
+            Update(settings => settings.SfxVolume = Unit(value, 0.72f), true);
 
         public static void SetCameraSensitivity(float value) =>
-            Update(settings => settings.CameraSensitivity = Sensitivity(value));
+            Update(settings => settings.CameraSensitivity = Sensitivity(value), true);
 
         public static void SetFpsLimit(int value) =>
             Update(settings => settings.FpsLimit = NormalizeFpsLimit(value));
@@ -135,18 +158,63 @@ namespace CubeRift
         public static void SetCameraShake(bool value) =>
             Update(settings => settings.CameraShake = value);
 
-        private static void Update(Action<SettingsData> change)
+        public static void SetInvertY(bool value) => Update(settings => settings.InvertY = value);
+        public static void SetMuteAudio(bool value) => Update(settings => settings.MuteAudio = value);
+        public static void SetDamageNumbers(bool value) => Update(settings => settings.HideDamageNumbers = !value);
+        public static void SetShowFps(bool value) => Update(settings => settings.ShowFps = value);
+
+        internal static void Assign(PlayKey action, Key key)
+        {
+            if (!PlayControls.Allowed(key) || PlayControls.Get(action) == key) return;
+            int other = PlayControls.AssignedTo(key);
+            Update(settings =>
+            {
+                // Copy on write so listeners holding an older snapshot can't see the swap halfway through.
+                var keys = (Key[])settings.Bindings.Clone();
+                if (other >= 0) keys[other] = keys[(int)action];
+                keys[(int)action] = key;
+                settings.Bindings = keys;
+            });
+        }
+
+        internal static void RestoreKeys() => Update(settings => settings.Bindings = PlayControls.DefaultKeys());
+
+        public static void RestoreDefaults()
+        {
+            EnsureLoaded();
+            Apply(new SettingsData { Language = data.Language, Fullscreen = data.Fullscreen, Bindings = data.Bindings }, false);
+        }
+
+        // Sliders update the game on every change but moving them shouldn't rewrite the file on every frame.
+        internal static void Flush(bool force = true)
+        {
+            if (!pendingSave || (!force && Time.realtimeSinceStartupAsDouble < saveAfter)) return;
+            pendingSave = false;
+            SaveLoaded();
+        }
+
+        private static void Update(Action<SettingsData> change, bool deferSave = false)
         {
             EnsureLoaded();
             SettingsData next = data.Clone();
             change(next);
+            Apply(next, deferSave);
+        }
+
+        private static void Apply(SettingsData next, bool deferSave)
+        {
             Validate(next);
             if (Equal(data, next)) return;
 
+            bool fpsChanged = next.FpsLimit != data.FpsLimit;
+            bool muteChanged = next.MuteAudio != data.MuteAudio;
             data = next;
             current = Snapshot(data);
-            ApplyFpsLimit(current.FpsLimit);
-            SaveLoaded();
+            if (fpsChanged) ApplyFpsLimit(current.FpsLimit);
+            if (muteChanged) ApplyMute();
+            pendingSave = true;
+            saveAfter = Time.realtimeSinceStartupAsDouble + .25;
+            if (!deferSave) Flush();
             Localization.SetLanguageFromSettings(data.Language);
             Changed?.Invoke();
         }
@@ -165,6 +233,7 @@ namespace CubeRift
                     SettingsData loaded = JsonUtility.FromJson<SettingsData>(json);
                     if (loaded == null || loaded.Version != Version)
                         throw new InvalidDataException("Unsupported or incomplete settings JSON");
+                    if (!PlayControls.Valid(loaded.Bindings)) loaded.Bindings = PlayControls.DefaultKeys();
                     Validate(loaded);
                     data = loaded;
                 }
@@ -196,9 +265,13 @@ namespace CubeRift
             Validate(data);
             current = Snapshot(data);
             ApplyFpsLimit(current.FpsLimit);
+            ApplyMute();
             Localization.SetLanguageFromSettings(data.Language);
             Debug.Log($"SETTINGS LOADED: recovered={(recovered ? 1 : 0)} path={savePath} {QaTel()}");
         }
+
+        private static void ApplyMute() =>
+            AudioListener.volume = qaIsolated || data.MuteAudio ? 0f : 1f;
 
         private static void SaveLoaded()
         {
@@ -313,7 +386,12 @@ namespace CubeRift
             settings.FpsLimit,
             settings.Fullscreen,
             settings.ReducedFlashes,
-            settings.CameraShake);
+            settings.CameraShake,
+            settings.InvertY,
+            settings.MuteAudio,
+            settings.HideDamageNumbers,
+            settings.ShowFps,
+            settings.Bindings);
 
         private static bool Equal(SettingsData left, SettingsData right) =>
             left.Version == right.Version &&
@@ -324,14 +402,20 @@ namespace CubeRift
             left.FpsLimit == right.FpsLimit &&
             left.Fullscreen == right.Fullscreen &&
             left.ReducedFlashes == right.ReducedFlashes &&
-            left.CameraShake == right.CameraShake;
+            left.CameraShake == right.CameraShake &&
+            left.InvertY == right.InvertY &&
+            left.MuteAudio == right.MuteAudio &&
+            left.HideDamageNumbers == right.HideDamageNumbers &&
+            left.ShowFps == right.ShowFps &&
+            left.Bindings == right.Bindings;
 
         public static string QaTel()
         {
             EnsureLoaded();
             return string.Format(CultureInfo.InvariantCulture,
                 "version={0} language={1} music={2:0.00} sfx={3:0.00} sensitivity={4:0.00} " +
-                "fullscreen={5} reduced_flashes={6} camera_shake={7} fps_limit={8} qa_isolated={9}",
+                "fullscreen={5} reduced_flashes={6} camera_shake={7} fps_limit={8} qa_isolated={9} " +
+                "invert_y={10} mute={11} damage_numbers={12} show_fps={13}",
                 current.Version,
                 current.Language,
                 current.MusicVolume,
@@ -341,7 +425,11 @@ namespace CubeRift
                 current.ReducedFlashes ? 1 : 0,
                 current.CameraShake ? 1 : 0,
                 current.FpsLimit,
-                qaIsolated ? 1 : 0);
+                qaIsolated ? 1 : 0,
+                current.InvertY ? 1 : 0,
+                current.MuteAudio ? 1 : 0,
+                current.HideDamageNumbers ? 0 : 1,
+                current.ShowFps ? 1 : 0);
         }
     }
 }

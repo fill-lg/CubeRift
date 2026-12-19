@@ -14,7 +14,7 @@ namespace CubeRift
     /// The owner of Title/Pause decides when to call Show/Hide.
     /// </summary>
     [DisallowMultipleComponent]
-    public sealed class SettingsPanelController : MonoBehaviour
+    public sealed partial class SettingsPanelController : MonoBehaviour
     {
         [Header("Overlay")]
         [SerializeField] private GameObject overlay;
@@ -42,9 +42,8 @@ namespace CubeRift
         private float baseBloomIntensity = -1f;
 
         /// <summary>
-        /// Raised after every ApplyBindings and settings change. The integrator applies the snapshot
-        /// to ThirdPersonCameraRig.ApplySettings and DimensionAudioController.ApplySettings.
-        /// Null camera/audio references are allowed.
+        /// Optional notification for integrations. The camera and audio controllers also
+        /// subscribe directly to GameSettings so they work independently of the overlay.
         /// </summary>
         public event Action<ThirdPersonCameraRig, DimensionAudioController, GameSettingsSnapshot> Applied;
         public event Action Closed;
@@ -53,6 +52,7 @@ namespace CubeRift
 
         private void Awake()
         {
+            BuildLayout();
             if (musicSlider != null) musicSlider.onValueChanged.AddListener(OnMusicChanged);
             if (sfxSlider != null) sfxSlider.onValueChanged.AddListener(OnSfxChanged);
             if (sensitivitySlider != null) sensitivitySlider.onValueChanged.AddListener(OnSensitivityChanged);
@@ -72,9 +72,23 @@ namespace CubeRift
 
         private void Start() => ApplySettings();
 
-        private void OnDisable() => GameSettings.Changed -= OnSettingsChanged;
+        private void OnDisable()
+        {
+            GameSettings.Changed -= OnSettingsChanged;
+            GameSettings.Flush();
+        }
 
-        public void Show()
+        private void Update()
+        {
+            if (!IsVisible) return;
+            GameSettings.Flush(false);
+            if (keyboardPage != null && keyboardPage.gameObject.activeSelf) ReadBinding();
+            if (confirmUntil > 0 && Time.unscaledTime >= confirmUntil) SetResetState(false);
+        }
+
+        public void Show() => Show(null);
+
+        public void Show(Selectable returnFocus)
         {
             if (overlay == null)
             {
@@ -83,8 +97,10 @@ namespace CubeRift
             }
 
             if (!IsVisible && EventSystem.current != null)
-                selectionBeforeShow = EventSystem.current.currentSelectedGameObject;
+                selectionBeforeShow = returnFocus != null ? returnFocus.gameObject : EventSystem.current.currentSelectedGameObject;
             overlay.SetActive(true);
+            FitCard();
+            SetResetState(false);
             RefreshControls();
             SelectFirst();
         }
@@ -92,6 +108,8 @@ namespace CubeRift
         public void Hide()
         {
             if (overlay == null) return;
+            if (keyboardPage != null && keyboardPage.gameObject.activeSelf) SwitchPage(false);
+            GameSettings.Flush();
             overlay.SetActive(false);
             Closed?.Invoke();
 
@@ -127,9 +145,11 @@ namespace CubeRift
         {
             GameSettingsSnapshot settings = GameSettings.Current;
             bool fullscreen = settings.Fullscreen && !GameSettings.IsQaIsolated;
-            Screen.fullScreenMode = fullscreen ? FullScreenMode.FullScreenWindow : FullScreenMode.Windowed;
+            if (Screen.fullScreen != fullscreen)
+                Screen.fullScreenMode = fullscreen ? FullScreenMode.FullScreenWindow : FullScreenMode.Windowed;
             ApplyReducedFlashes(settings.ReducedFlashes);
-            Debug.Log($"SETTINGS APPLIED: {GameSettings.QaTel()} actual_fullscreen={(Screen.fullScreen ? 1 : 0)} actual_target_fps={Application.targetFrameRate} actual_vsync={QualitySettings.vSyncCount}", this);
+            if (GameSettings.IsQaIsolated)
+                Debug.Log($"SETTINGS APPLIED: {GameSettings.QaTel()} actual_fullscreen={(Screen.fullScreen ? 1 : 0)} actual_target_fps={Application.targetFrameRate} actual_vsync={QualitySettings.vSyncCount}", this);
             Applied?.Invoke(boundCamera, boundAudio, settings);
         }
 
@@ -170,6 +190,7 @@ namespace CubeRift
                 if (fullscreenToggle != null) fullscreenToggle.SetIsOnWithoutNotify(settings.Fullscreen);
                 if (reducedFlashesToggle != null) reducedFlashesToggle.SetIsOnWithoutNotify(settings.ReducedFlashes);
                 if (cameraShakeToggle != null) cameraShakeToggle.SetIsOnWithoutNotify(settings.CameraShake);
+                RefreshLayout(settings);
             }
             finally
             {

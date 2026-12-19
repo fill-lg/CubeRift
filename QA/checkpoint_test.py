@@ -44,9 +44,9 @@ assert room["Depth"] == 2 and room["RunSeed"] == data["RunSeed"]
 before = play("clear", resume + "; riftclear; wait 1.5; tel")
 after = play("upgrade", resume + "; key Digit1; wait 0.4; tel")
 assert draft(before) == draft(after) and "ROUTE DRAFT:" in after
-assert "MAP OPENED: choose=True" in after
-travel = play("map", resume + "; key Escape; wait 0.3; key M; wait 0.3; click 0.748 0.72; wait 0.4; tel")
-assert "RUN RESUMED: stage=Map" in travel
+assert "MAP OPENED:" not in after
+travel = play("map", resume + "; key M; wait 0.3; key Escape; wait 0.3; key M; wait 0.3; click 0.748 0.72; wait 0.4; tel")
+assert "RUN RESUMED: stage=RouteChoice" in travel and travel.count("MAP OPENED: choose=True") == 2
 assert travel.count("MAP CHOSEN:") == 1 and "SANCTUARY spent" in travel
 selected = json.loads(save.read_text())
 assert selected["CurrentMapNode"] == "r2_Recovery" and not selected["Sanctuary"]

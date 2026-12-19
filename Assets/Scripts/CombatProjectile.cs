@@ -36,7 +36,11 @@ namespace CubeRift
         public static event Action<Vector3, bool> ImpactOccurred;
 
         private Health owner;
-        private bool playerOwned;
+        private bool playerOwned, basicAttack;
+        private bool checkLaunch;
+        private Vector3 launchPoint;
+        private float tipRadius;
+        private const float ArrowHeadWidth = .14f;
         private Vector3 direction;
         private float speed;
         private float damage;
@@ -71,7 +75,7 @@ namespace CubeRift
         }
 
         public static CombatProjectile Spawn(Health source, bool fromPlayer, Vector3 origin, Vector3 travelDirection,
-            float travelSpeed, float hitDamage, float range, float areaRadius, ProjectileStyle style, Material material)
+            float travelSpeed, float hitDamage, float range, float areaRadius, ProjectileStyle style, Material material, bool basicAttack = false)
         {
             Vector3 normalizedDirection = travelDirection.sqrMagnitude > 0.000001f
                 ? travelDirection.normalized
@@ -109,6 +113,14 @@ namespace CubeRift
             projectile.transform.SetPositionAndRotation(origin, Quaternion.LookRotation(normalizedDirection, Vector3.up));
             projectile.owner = source;
             projectile.playerOwned = fromPlayer;
+            projectile.basicAttack = basicAttack;
+            projectile.checkLaunch = fromPlayer && source != null;
+            if (projectile.checkLaunch)
+            {
+                var pos = source.transform.position;
+                projectile.launchPoint = new Vector3(pos.x, origin.y, pos.z);
+            }
+            projectile.tipRadius = fromPlayer && style == ProjectileStyle.Arrow ? ArrowHeadWidth * .5f : 0f;
             projectile.direction = normalizedDirection;
             projectile.speed = travelSpeed;
             projectile.damage = hitDamage;
@@ -137,8 +149,9 @@ namespace CubeRift
             if (style == ProjectileStyle.Arrow)
             {
                 MakeCube("ArrowShaft", new Vector3(0f, 0f, 0f), new Vector3(0.055f, 0.055f, 0.7f), material);
-                MakeCube("ArrowHead", new Vector3(0f, 0f, 0.39f), new Vector3(0.14f, 0.14f, 0.16f), material);
+                MakeCube("ArrowHead", new Vector3(0f, 0f, 0.39f), new Vector3(ArrowHeadWidth, ArrowHeadWidth, .16f), material);
                 MakeCube("ArrowFletching", new Vector3(0f, 0f, -0.34f), new Vector3(0.2f, 0.12f, 0.12f), material);
+                CreateTrail(material, 0.085f, 0.054f, new Color(1f, 0.81f, 0.44f));
                 return;
             }
 
@@ -151,13 +164,21 @@ namespace CubeRift
                 MakeCube($"EnergyShard_{i}", new Vector3(Mathf.Cos(angle) * 0.3f, Mathf.Sin(angle) * 0.3f, 0f),
                     Vector3.one * 0.11f, material);
             }
+            bool arcane = style == ProjectileStyle.Arcane;
+            CreateTrail(material, arcane ? 0.16f : 0.22f, arcane ? 0.14f : 0.17f,
+                arcane ? new Color(0.65f, 0.46f, 1f) : new Color(1f, 0.28f, 0.08f));
+        }
+
+        private void CreateTrail(Material material, float lifetime, float width, Color color)
+        {
             trail = gameObject.AddComponent<TrailRenderer>();
-            trail.time = 0.22f;
+            trail.time = lifetime;
+            trail.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            trail.receiveShadows = false;
             trail.minVertexDistance = 0.035f;
-            trail.widthCurve = AnimationCurve.EaseInOut(0f, 0.17f, 1f, 0f);
+            trail.widthCurve = AnimationCurve.EaseInOut(0f, width, 1f, 0f);
             trail.sharedMaterial = material;
             Gradient gradient = new Gradient();
-            Color color = style == ProjectileStyle.Arcane ? new Color(0.55f, 0.35f, 1f) : new Color(1f, 0.28f, 0.08f);
             gradient.SetKeys(new[] { new GradientColorKey(color, 0f), new GradientColorKey(Color.white, 1f) },
                 new[] { new GradientAlphaKey(0.8f, 0f), new GradientAlphaKey(0f, 1f) });
             trail.colorGradient = gradient;
@@ -177,10 +198,30 @@ namespace CubeRift
         private void Update()
         {
             if (spent) return;
-            float distance = speed * Time.deltaTime;
+            if (remainingDistance <= 0f) { Release(); return; }
+            float distance = Mathf.Min(remainingDistance, speed * Time.deltaTime);
             if (distance <= 0f) return;
-            int hitCount = Physics.RaycastNonAlloc(transform.position, direction, raycastHits,
-                distance + 0.08f, ~0, QueryTriggerInteraction.Ignore);
+            if (checkLaunch)
+            {
+                checkLaunch = false;
+                // The visual projectile starts in front of the hero. An enemy
+                // or wall touching the weapon may already contain that point.
+                Vector3 offset = transform.position - launchPoint;
+                if (offset.sqrMagnitude > .0001f &&
+                    Sweep(launchPoint, offset.normalized, offset.magnitude, true)) return;
+            }
+            if (Sweep(transform.position, direction, Mathf.Min(distance + .08f, remainingDistance), false)) return;
+            transform.position += direction * distance;
+            transform.Rotate(0f, 0f, 220f * Time.deltaTime, Space.Self);
+            remainingDistance -= distance;
+            if (remainingDistance <= 0f) Release();
+        }
+
+        private bool Sweep(Vector3 origin, Vector3 heading, float length, bool launch)
+        {
+            int hitCount = tipRadius > 0f
+                ? Physics.SphereCastNonAlloc(origin, tipRadius, heading, raycastHits, length, ~0, QueryTriggerInteraction.Ignore)
+                : Physics.RaycastNonAlloc(origin, heading, raycastHits, length, ~0, QueryTriggerInteraction.Ignore);
             float nearestDistance = float.MaxValue;
             Vector3 impactPoint = Vector3.zero;
             Health directTarget = null;
@@ -192,7 +233,7 @@ namespace CubeRift
                 Health target = hit.collider.GetComponentInParent<Health>();
                 if (target != null)
                 {
-                    if (target == owner || !IsOpponent(target)) continue;
+                    if (target == owner || target.IsDead || !IsOpponent(target)) continue;
                     nearestDistance = hit.distance;
                     impactPoint = target.transform.position;
                     directTarget = target;
@@ -206,15 +247,11 @@ namespace CubeRift
                 hasImpact = true;
             }
 
-            if (hasImpact)
-            {
-                Impact(impactPoint, directTarget);
-                return;
-            }
-            transform.position += direction * distance;
-            transform.Rotate(0f, 0f, 220f * Time.deltaTime, Space.Self);
-            remainingDistance -= distance;
-            if (remainingDistance <= 0f) Release();
+            if (!hasImpact) return false;
+            if (playerOwned && RunSaveSystem.IsQaIsolated && (launch || directTarget == null))
+                Debug.Log($"PROJECTILE CONTACT: launch={launch} target={(directTarget != null ? directTarget.name : "world")} metres={nearestDistance:0.00}");
+            Impact(impactPoint, directTarget);
+            return true;
         }
 
         private bool IsOpponent(Health target)
@@ -237,20 +274,28 @@ namespace CubeRift
                 {
                     Health target = overlapResults[i].GetComponentInParent<Health>();
                     if (target == null || target == owner || !IsOpponent(target) || !damagedTargets.Add(target)) continue;
-                    target.TakeDamage(damage);
-                    target.GetComponent<VoxelActorAnimator>()?.TriggerHit();
-                    HitStop.Trigger(0.04f);
-                    Debug.Log($"PROJECTILE AREA HIT: target={target.name} hp={target.Current} damage={damage:0}");
+                    DamageTarget(target, "PROJECTILE AREA HIT");
                 }
             }
             else if (directTarget != null && !directTarget.IsDead)
             {
-                directTarget.TakeDamage(damage);
-                directTarget.GetComponent<VoxelActorAnimator>()?.TriggerHit();
-                HitStop.Trigger(0.04f);
-                Debug.Log($"PROJECTILE HIT: target={directTarget.name} hp={directTarget.Current} damage={damage:0}");
+                DamageTarget(directTarget, "PROJECTILE HIT");
             }
             Release();
+        }
+
+        private void DamageTarget(Health target, string label)
+        {
+            float applied = damage;
+            if (playerOwned)
+            {
+                applied = target.TakeHeroDamage(damage, basicAttack);
+                if (applied <= 0f) return;
+                target.GetComponent<VoxelActorAnimator>()?.TriggerHit();
+                HitStop.Trigger(0.04f);
+            }
+            else target.TakeEnemyDamage(damage);
+            Debug.Log($"{label}: target={target.name} hp={target.Current} damage={applied:0.##}");
         }
 
         private void Release()

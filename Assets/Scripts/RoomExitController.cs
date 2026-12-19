@@ -49,7 +49,13 @@ namespace CubeRift
         {
             float dt = Time.unscaledDeltaTime;
             activation = Mathf.MoveTowards(activation, IsActive ? 1f : 0f, dt * 0.85f);
-            if (gate != null) gate.localPosition = closedGatePosition + Vector3.up * (activation * 3.4f);
+            if (gate != null)
+            {
+                // Retract into the lintel instead of protruding through the roof.
+                float open = Mathf.SmoothStep(0f,1f,activation);
+                gate.localPosition = closedGatePosition + Vector3.up * (open * 3.25f);
+                gate.localScale = new Vector3(1f, 1f - .94f*open, 1f);
+            }
             if (exitLight != null && IsActive) exitLight.intensity = 2.2f + Mathf.Sin(Time.time * 4f) * 0.35f;
 
             if (!IsActive || player == null || run == null || GameFlow.Instance == null || GameFlow.Instance.State != GameState.RiftOpen) return;

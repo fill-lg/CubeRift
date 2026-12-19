@@ -6,7 +6,7 @@ namespace CubeRift
     [RequireComponent(typeof(NavMeshAgent), typeof(Health), typeof(EnemyUnit))]
     public sealed class OrcBrain : MonoBehaviour
     {
-        private enum BrainState { Idle, Chase, Windup, Followup, Recover, Dead }
+        private enum BrainState { Idle, Chase, Windup, Followup, Recover, Fracture, Dead }
         private const float RepathInterval = 0.15f;
 
         [SerializeField] private Health playerHealth;
@@ -17,7 +17,11 @@ namespace CubeRift
         private NavMeshAgent agent;
         private Health health;
         private EnemyUnit unit;
+        private AshChieftain chief;
         private BrainState state = BrainState.Idle;
+        private const float Reach = 2.5f, Facing = .1f, SlamRadius = 3.4f;
+        private const float SecondReach = 2.65f, SecondFacing = .05f, SecondDelay = .24f;
+        private MeleeWarning warning;
         private Vector3 indicatorBaseScale;
         private float timer;
         private float pathTimer;
@@ -33,6 +37,7 @@ namespace CubeRift
             agent = GetComponent<NavMeshAgent>();
             health = GetComponent<Health>();
             unit = GetComponent<EnemyUnit>();
+            chief = GetComponent<AshChieftain>();
             health.Died += Die;
             health.Changed += OnHealthChanged;
             indicatorBaseScale = attackIndicator.transform.localScale;
@@ -47,6 +52,22 @@ namespace CubeRift
             ConfigureAgent(speed);
             int pathPhase = Mathf.Abs(Mathf.RoundToInt(transform.position.x * 3f + transform.position.z * 5f));
             pathTimer = RepathInterval * ((pathPhase & 7) / 8f);
+        }
+
+        internal void ConfigureWarning(Material material) =>
+            warning = MeleeWarning.Attach(attackIndicator, material);
+
+        private void ShowSwing(float progress)
+        {
+            if (warning == null)
+            {
+                attackIndicator.transform.localScale = indicatorBaseScale * (.75f + progress * .35f);
+                return;
+            }
+            bool second = state == BrainState.Followup;
+            float radius = EliteBrute ? SlamRadius : second ? SecondReach : Reach;
+            float facing = EliteBrute ? -1f : second ? SecondFacing : Facing;
+            warning.Draw(transform.position, transform.rotation, radius, facing, progress);
         }
 
         private void ConfigureAgent(float speed)
@@ -90,6 +111,7 @@ namespace CubeRift
             toPlayer.y = 0f;
             float distance = toPlayer.magnitude;
 
+            if (chief != null && state != BrainState.Fracture) chief.Cooldown(dt);
             switch (state)
             {
                 case BrainState.Idle:
@@ -97,7 +119,13 @@ namespace CubeRift
                     break;
                 case BrainState.Chase:
                     animator.SetMove(agent.velocity.magnitude / Mathf.Max(0.1f, agent.speed));
-                    if (distance <= 2.05f)
+                    if (chief != null && chief.TryWindup(playerHealth, toPlayer, animator))
+                    {
+                        agent.isStopped = true;
+                        animator.SetMove(0f);
+                        state = BrainState.Fracture;
+                    }
+                    else if (distance <= 2.05f)
                     {
                         BeginWindup();
                     }
@@ -110,6 +138,13 @@ namespace CubeRift
                             agent.SetDestination(playerHealth.transform.position);
                             pathTimer = RepathInterval;
                         }
+                    }
+                    break;
+                case BrainState.Fracture:
+                    if (chief.Advance(dt, playerHealth, attackDamage, animator))
+                    {
+                        state = BrainState.Recover;
+                        timer = 1.1f;
                     }
                     break;
                 case BrainState.Windup:
@@ -132,6 +167,7 @@ namespace CubeRift
             timer = windupDuration;
             agent.isStopped = true;
             attackIndicator.SetActive(true);
+            ShowSwing(0f);
             animator.TriggerWindup(windupDuration);
         }
 
@@ -141,7 +177,7 @@ namespace CubeRift
             animator.SetMove(0f);
             timer -= dt;
             float charge = 1f - Mathf.Clamp01(timer / windupDuration);
-            attackIndicator.transform.localScale = indicatorBaseScale * (0.75f + charge * 0.35f + Mathf.Sin(timer * 24f) * 0.025f);
+            ShowSwing(charge);
             if (timer > 0f) return;
 
             attackIndicator.SetActive(false);
@@ -149,12 +185,12 @@ namespace CubeRift
             if (EliteBrute)
             {
                 float slamDamage = attackDamage * 1.15f;
-                HeroAbilityEffect.Spawn(transform.position + Vector3.up * 0.06f, 3.4f,
+                HeroAbilityEffect.Spawn(transform.position + Vector3.up * 0.06f, SlamRadius,
                     unit.EliteMaterial, new Color(1f, 0.48f, 0.08f), 0.6f);
-                bool hit = distance <= 3.4f;
+                bool hit = distance <= SlamRadius;
                 if (hit)
                 {
-                    playerHealth.TakeDamage(slamDamage);
+                    playerHealth.TakeMeleeDamage(slamDamage);
                     Debug.Log($"ELITE ORC SLAM: player hp={playerHealth.Current:0} damage={slamDamage:0.0} radius=3.4");
                 }
                 else Debug.Log($"ELITE ORC SLAM: missed distance={distance:0.0} damage={slamDamage:0.0} radius=3.4");
@@ -163,16 +199,17 @@ namespace CubeRift
                 return;
             }
 
-            if (distance <= 2.5f && Vector3.Dot(transform.forward, toPlayer.normalized) > 0.1f)
+            if (distance <= Reach && Vector3.Dot(transform.forward, toPlayer.normalized) > Facing)
             {
-                playerHealth.TakeDamage(attackDamage);
+                playerHealth.TakeMeleeDamage(attackDamage);
                 Debug.Log($"ORC HIT: player hp={playerHealth.Current} damage={attackDamage:0}");
             }
             if (EliteGuard)
             {
                 state = BrainState.Followup;
-                timer = 0.24f;
+                timer = SecondDelay;
                 attackIndicator.SetActive(true);
+                ShowSwing(0f);
             }
             else
             {
@@ -186,14 +223,14 @@ namespace CubeRift
             FacePlayer(toPlayer);
             animator.SetMove(0f);
             timer -= dt;
-            attackIndicator.transform.localScale = indicatorBaseScale * (0.82f + Mathf.Sin(timer * 32f) * 0.04f);
+            ShowSwing(1f - timer/SecondDelay);
             if (timer > 0f) return;
 
             attackIndicator.SetActive(false);
             animator.TriggerAttack();
             float followupDamage = attackDamage * 0.65f;
-            bool hit = distance <= 2.65f && Vector3.Dot(transform.forward, toPlayer.normalized) > 0.05f;
-            if (hit) playerHealth.TakeDamage(followupDamage);
+            bool hit = distance <= SecondReach && Vector3.Dot(transform.forward, toPlayer.normalized) > SecondFacing;
+            if (hit) playerHealth.TakeMeleeDamage(followupDamage);
             Debug.Log($"ORC ELITE FOLLOWUP: hit={(hit ? 1 : 0)} player hp={playerHealth.Current:0} damage={followupDamage:0.0}");
             state = BrainState.Recover;
             timer = 1f;
@@ -214,6 +251,7 @@ namespace CubeRift
         private void Die(Health deadHealth)
         {
             state = BrainState.Dead;
+            if (chief != null) chief.Cancel();
             attackIndicator.SetActive(false);
             animator.enabled = false;
             visualRoot.localRotation = Quaternion.Euler(82f, 0f, 0f);

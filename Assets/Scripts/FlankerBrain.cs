@@ -362,7 +362,7 @@ namespace CubeRift
                 Vector3.Dot(transform.forward, toPlayer.normalized) <= 0.1f) return;
 
             float previousHealth = playerHealth.Current;
-            playerHealth.TakeDamage(attackDamage);
+            playerHealth.TakeMeleeDamage(attackDamage);
             if (playerHealth.Current >= previousHealth) return;
 
             DashHits++;
@@ -423,7 +423,7 @@ namespace CubeRift
             animator.TriggerAttack();
             if (distance <= 2.05f && toPlayer.sqrMagnitude > 0.001f &&
                 Vector3.Dot(transform.forward, toPlayer.normalized) > 0.1f)
-                playerHealth.TakeDamage(attackDamage * 0.45f);
+                playerHealth.TakeMeleeDamage(attackDamage * 0.45f);
 
             state = BrainState.Recover;
             timer = 1.1f;

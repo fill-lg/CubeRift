@@ -44,9 +44,81 @@ namespace CubeRift
             if (!IsDead) Changed?.Invoke(Current, maximum);
         }
 
-        public void TakeDamage(float amount)
+        internal static event Action<Health, float, float, bool, bool> HeroHit;
+        private float nextSparkTime;
+        private const float CriticalMultiplier = 1.5f;
+
+        public void TakeDamage(float amount) => ApplyDamage(amount, false);
+        private int chain;
+        private float chainUntil;
+        internal bool Finisher { get; private set; }
+
+        // Two enemies can finish their windups almost simultaneously. A single
+        // melee exchange costs the strongest hit regardless of the update order.
+        // The fixed window is shorter than the elite guard's 0.24 s follow-up.
+        private const float MeleeWindow = .18f;
+        private float meleeUntil, meleePeak;
+        internal void ResetMeleeWindow() => meleeUntil = meleePeak = 0f;
+        internal void TakeEnemyDamage(float amount) => ResolveEnemyDamage(amount, false);
+        internal void TakeMeleeDamage(float amount) => ResolveEnemyDamage(amount, true);
+
+        private void ResolveEnemyDamage(float amount, bool melee)
         {
-            if (IsDead || invulnerable || amount <= 0f) return;
+            if (IsDead || amount <= 0f) return;
+            if (invulnerable)
+            {
+                GetComponent<WarriorController>()?.CheckPerfectDodge();
+                return;
+            }
+            var flow = GameFlow.Instance;
+            if (flow != null && flow.PlayerHealth == this)
+            {
+                if (flow.RiskActive) amount *= 1f + RunRecord.RiskDamagePercent / 100f;
+                if (melee)
+                {
+                    if (Time.time < meleeUntil)
+                    {
+                        // Only the difference can reach the shield/HP, never a second
+                        // stop or flash. Extra contacts cannot extend the window.
+                        float extra = Mathf.Max(0f, amount - meleePeak);
+                        meleePeak += extra;
+                        if (extra > 0f) ApplyDamage(extra, false, false);
+                        if (RunSaveSystem.IsQaIsolated)
+                            Debug.Log($"MELEE OVERLAP: peak={meleePeak:0.###} extra={extra:0.###}");
+                        return;
+                    }
+                    meleeUntil = Time.time + MeleeWindow;
+                    meleePeak = amount;
+                }
+            }
+            TakeDamage(amount);
+        }
+
+        internal float TakeHeroDamage(float amount, bool basic = false)
+        {
+            Finisher = false;
+            if (basic && !IsDead && !invulnerable && amount > 0f && TryGetComponent<EnemyUnit>(out _))
+            {
+                if (Time.time > chainUntil) chain = 0;
+                chainUntil = Time.time + 1.35f;
+                if (++chain == 3)
+                {
+                    chain = 0;
+                    Finisher = true;
+                    amount *= 1.25f;
+                    Debug.Log("COMBO FINISHER");
+                }
+            }
+            return ApplyDamage(amount, true);
+        }
+
+        private float ApplyDamage(float amount, bool fromHero, bool react = true)
+        {
+            if (IsDead || invulnerable || amount <= 0f) return 0f;
+            bool enemy = TryGetComponent<EnemyUnit>(out _);
+            bool critical = fromHero && enemy && GameFlow.Instance != null && GameFlow.Instance.RollCritical();
+            if (critical) amount *= CriticalMultiplier;
+            float before = Current;
             float absorbed = Mathf.Min(CurrentShield, amount);
             if (absorbed > 0f)
             {
@@ -56,6 +128,22 @@ namespace CubeRift
                 Debug.Log($"SHIELD ABSORB: target={name} absorbed={absorbed:0.0} remaining={CurrentShield:0.0}");
             }
             Current = Mathf.Max(0f, Current - (amount - absorbed));
+            float lost = before - Current;
+            if (enemy)
+            {
+                bool boss = TryGetComponent<BossBrain>(out _);
+                // A close volley should read as one burst, even if several arrows connect.
+                if (Time.time >= nextSparkTime || critical || IsDead)
+                {
+                    ArenaSparks.Hit(transform.position, IsDead, boss, critical, absorbed > 0f);
+                    nextSparkTime = Time.time + 0.11f;
+                }
+                if (fromHero)
+                {
+                    HeroHit?.Invoke(this, lost, absorbed, critical, boss);
+                    Debug.Log($"HERO IMPACT: target={name} crit={(critical ? 1 : 0)} hp_lost={lost:0.##} shield={absorbed:0.##} remaining={Current:0.##}");
+                }
+            }
             Changed?.Invoke(Current, maximum);
             if (Current <= 0f)
             {
@@ -64,13 +152,15 @@ namespace CubeRift
                 Died?.Invoke(this);
             }
             bool isPlayer = GetComponent<WarriorController>() != null;
-            if (isPlayer)
+            if (isPlayer && react)
             {
+                if (amount > absorbed) GetComponent<VoxelActorAnimator>()?.TriggerHit();
                 HitStop.Trigger(0.1f);
                 CameraShake.Shake(0.15f, 0.15f);
                 DamageFlash.Flash(0.3f);
                 Debug.Log($"HIT FEEDBACK: target={name} hit_stop=0.1 camera_shake=0.15 damage_flash=0.3");
             }
+            return lost + absorbed;
         }
 
         public void ConfigureMaximum(float value, bool restoreHealth = true, float healAmount = 0f)
@@ -79,6 +169,15 @@ namespace CubeRift
             maximum = Mathf.Max(1f, value);
             Current = restoreHealth ? maximum : Mathf.Min(maximum, previous + healAmount);
             Changed?.Invoke(Current, maximum);
+        }
+
+        internal bool TrySpendHealth(int cost)
+        {
+            // An offering is voluntary. Shields, dodge and damage reactions do not apply.
+            if (cost <= 0 || Current <= cost) return false;
+            Current -= cost;
+            Changed?.Invoke(Current, maximum);
+            return true;
         }
 
         public void Heal(float amount)
@@ -99,6 +198,7 @@ namespace CubeRift
             Current = Mathf.Clamp(hp, 0f, maximum);
             CurrentShield = 0f;
             ShieldRemaining = 0f;
+            ResetMeleeWindow();
             invulnerable = false;
             Changed?.Invoke(Current, maximum);
         }

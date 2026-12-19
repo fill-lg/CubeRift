@@ -10,6 +10,8 @@
 // Steps (separated by ';' or new lines, '#' starts a comment; a value with spaces or ';' in "..." or '...'):
 //   wait S | waitlog TEXT [S] (until the game logs TEXT; lines since the previous step began count) | waitscene NAME [S] | timescale V | scene NAME (setup) | log TEXT
 //   shot NAME | shots N INTERVAL NAME | record SEC FPS NAME   (record: frames rec_NN_NAME_FFFF.png; unity-playtest.py encodes rec_NN_NAME.mp4)
+//   film SEC FPS NAME | endfilm    start a fixed-step recording in parallel with inputs, then wait for the last frame
+//   fightwatch [FPS]               sample the next combat room at hit/clear, optionally pace input by simulation frames
 //   key K [K...] | down K | up K | hold K S          keys: Input System Key names (W, Space, Enter, Escape, LeftShift,
 //                                                     UpArrow, Digit1, F1 ...); aliases up down left right shift ctrl alt esc
 //        hold (and a timed stick / trigger / padhold) also prints a MOVE line: how the first tracked object moved in its
@@ -82,6 +84,17 @@ namespace QA
         bool AnyInput => keysDown.Count > 0 || lmb || rmb || mmb || lookFrames > 0 || lStick.sqrMagnitude > 0.01f ||
                          rStick.sqrMagnitude > 0.01f || lTrig > 0.05f || rTrig > 0.05f || padDown.Count > 0;
 
+        // Mute the player before the first scene starts music, without changing user
+        // settings or pausing the audio clock used by crossfades and voice tests.
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]
+        [Preserve]
+        static void MuteCommandLineTests()
+        {
+            var args = Environment.GetCommandLineArgs();
+            if (Arg(args, "-qaSteps") != null || Arg(args, "-qaStepsFile") != null)
+                AudioListener.volume = 0f;
+        }
+
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
         [Preserve]
         static void Boot()
@@ -101,6 +114,7 @@ namespace QA
 
         static QaPlaytest Begin(string s, string o, string track, float tel, float timeout, bool quit)
         {
+            AudioListener.volume = 0f; // Also covers programmatic QaPlaytest.Run.
             if (active != null) Destroy(active.gameObject);
             var go = new GameObject("QaPlaytest");
             DontDestroyOnLoad(go);
@@ -125,6 +139,7 @@ namespace QA
         void OnDestroy()
         {
             Application.logMessageReceived -= OnLog;
+            RestoreClock();
             ReleaseAll();
             foreach (InputDevice d in new InputDevice[] { kb, mouse, pad })
                 if (d != null && d.added) InputSystem.RemoveDevice(d);
@@ -137,6 +152,7 @@ namespace QA
             Directory.CreateDirectory(outDir);
             qaLog = new StreamWriter(Path.Combine(outDir, "qa.log"), false, new UTF8Encoding(false)) { AutoFlush = true };
             telLog = new StreamWriter(Path.Combine(outDir, "tel.log"), false, new UTF8Encoding(false)) { AutoFlush = true };
+            Q($"AUDIO listener_volume={AudioListener.volume}");
             Application.runInBackground = true;   // keep playing while another window has focus
             try
             {
@@ -180,8 +196,11 @@ namespace QA
                 }
                 if (quitRequested) break;
             }
+            if (filming) yield return new WaitWhile(() => filming);
+            RestoreClock();
             ReleaseAll();
             yield return null;
+            Q($"AUDIO listener_volume={AudioListener.volume}");
             Q(string.Format(IC, "PERF frames={0} avg_fps={1:F1} worst_frame_ms={2:F0}", framesTotal,
                 framesTotal > 0 ? framesTotal / Mathf.Max(0.001f, sumFrame) : 0, worstFrame * 1000));
             Q(string.Format(IC, "DONE steps={0} shots={1} errors_logged={2} frames={3}", list.Count, shotN, errorsSeen, Time.frameCount));
@@ -190,6 +209,48 @@ namespace QA
         }
 
         bool quitRequested;
+        Component watchHealth;
+        PropertyInfo watchCurrent;
+        double enteredAt, enteredSim;
+        bool filming;
+        int fightFps;
+        float previousDelta;
+
+        void RestoreClock()
+        {
+            if (fightFps == 0) return;
+            Time.captureDeltaTime = previousDelta;
+            fightFps = 0;
+        }
+
+        // Watch one encounter from the first controllable frame. Keep the observer in
+        // the QA assembly and read health immediately, before the post-room draft.
+        void WatchFight()
+        {
+            watchHealth = GameObject.FindGameObjectWithTag("Player").GetComponent("Health");
+            watchCurrent = watchHealth.GetType().GetProperty("Current");
+            enteredAt = -1;
+        }
+
+        void FightEvent(string msg)
+        {
+            string kind;
+            if (msg.StartsWith("ROOM ENTERED "))
+            {
+                enteredAt = Time.unscaledTimeAsDouble;
+                enteredSim = Time.timeAsDouble;
+                kind = "start";
+            }
+            else if (enteredAt < 0) return;
+            else if (msg.StartsWith("HIT FEEDBACK:")) kind = "hit";
+            else if (msg.StartsWith("MELEE OVERLAP:")) kind = "overlap";
+            else if (msg.StartsWith("ENEMY REWARD:") && msg.EndsWith("remaining=0")) kind = "clear";
+            else return;
+            float hp = (float)watchCurrent.GetValue(watchHealth);
+            qaLog.WriteLine(string.Format(IC, "FIGHT {0} real={1:F3} game={2:F3} hp={3:F3}",
+                kind, Time.unscaledTimeAsDouble-enteredAt, Time.timeAsDouble-enteredSim, hp));
+            if (kind == "clear" || hp <= 0f) watchHealth = null;
+        }
 
         static List<string> Parse(string s)
         {
@@ -216,6 +277,11 @@ namespace QA
         // ---------------------------------------------------------------- per frame: input state + telemetry
         void Update()
         {
+            if (AudioListener.volume > 0f)
+            {
+                AudioListener.volume = 0f;
+                Q("ERROR audio output was re-enabled during QA");
+            }
             float dt = Time.unscaledDeltaTime;
             if (framesTotal > 2) { worstFrame = Mathf.Max(worstFrame, dt); }
             sumFrame += dt; framesTotal++;
@@ -259,6 +325,7 @@ namespace QA
         void OnLog(string msg, string stack, LogType type)
         {
             if (msg == null || msg.StartsWith("QA ")) return;
+            if (watchHealth != null) FightEvent(msg);
             if (msg.StartsWith("TEL ")) { try { telLog?.WriteLine(msg); } catch { } return; }
             if (type == LogType.Error || type == LogType.Exception || type == LogType.Assert)
             {
@@ -396,6 +463,23 @@ namespace QA
                 case "shot": return Shot(w.Length > 1 ? w[1] : "shot");
                 case "shots": return Shots(int.Parse(w[1], IC), F(w[2]), w.Length > 3 ? w[3] : "seq");
                 case "record": return Record(F(w[1]), F(w[2]), w.Length > 3 ? w[3] : "clip");
+                case "film": // Record while normal keyboard / mouse steps continue.
+                    if (filming) throw new InvalidOperationException("Film already in progress");
+                    StartCoroutine(Film(Mathf.Clamp(F(w[1]), .1f, 30f),
+                        Mathf.Clamp(int.Parse(w[2], IC), 12, 60), w.Length > 3 ? w[3] : "clip"));
+                    return null;
+                case "endfilm": return new WaitWhile(() => filming);
+                case "fightwatch":
+                    if (filming) throw new InvalidOperationException("Set up fightwatch before film");
+                    RestoreClock();
+                    if (w.Length > 1)
+                    {
+                        previousDelta = Time.captureDeltaTime;
+                        fightFps = Mathf.Clamp(int.Parse(w[1], IC), 12, 120);
+                        Time.captureFramerate = fightFps;
+                    }
+                    WatchFight();
+                    return null;
                 case "key": return PressKeys(w.Skip(1).Select(ParseKey).ToArray(), 0.12f);
                 case "down": SetKey(ParseKey(w[1]), true); return WaitFrames(1);
                 case "up": SetKey(ParseKey(w[1]), false); return WaitFrames(1);
@@ -414,8 +498,10 @@ namespace QA
                 case "pad": return PadButton(ParsePad(w[1]), 0.12f);
                 case "padhold": return Moving(PadButton(ParsePad(w[1]), F(w[2])), step);
                 case "tel": Tel(); return null;
+                case "memory": MemorySnapshot(); return null;
                 case "riftclear": return RiftClear();
                 case "bossdamage": return BossDamage(w.Length > 1 ? F(w[1]) : 0f);
+                case "riftprobe": return RiftProbe(w.Length > 1 ? w[1] : "status");
                 case "playerdamage": return PlayerDamage(w.Length > 1 ? F(w[1]) : 0f);
                 case "riftenter": return RiftEnter();
                 case "riftelite": return RiftElite(w.Length > 1 ? Rest(step, 1, 0) : null);
@@ -433,6 +519,29 @@ namespace QA
         }
 
         static bool IsNum(string s) => float.TryParse(s, NumberStyles.Float, IC, out _);
+
+        // Opt-in only. Enumerating all native objects allocates and skews frame timings.
+        void MemorySnapshot()
+        {
+            var meshes = Resources.FindObjectsOfTypeAll<Mesh>();
+            int voxelCount = 0;
+            long voxelBytes = 0;
+            foreach (var mesh in meshes)
+            {
+                if (!mesh.name.StartsWith("CubeRift_VoxelUV_", StringComparison.Ordinal)) continue;
+                voxelCount++;
+                voxelBytes += UnityEngine.Profiling.Profiler.GetRuntimeMemorySizeLong(mesh);
+            }
+            Q($"MEMORY objects={Resources.FindObjectsOfTypeAll<GameObject>().Length} " +
+              $"materials={Resources.FindObjectsOfTypeAll<Material>().Length} meshes={meshes.Length} " +
+              $"voxel_meshes={voxelCount} voxel_kib={voxelBytes / 1024} " +
+              $"nav={Resources.FindObjectsOfTypeAll<UnityEngine.AI.NavMeshData>().Length} " +
+              $"combined={meshes.Count(m => m.name.StartsWith("Combined Mesh", StringComparison.Ordinal))} " +
+              $"textures={Resources.FindObjectsOfTypeAll<Texture>().Length} " +
+              $"sources={Resources.FindObjectsOfTypeAll<AudioSource>().Length} " +
+              $"managed_kib={GC.GetTotalMemory(false) / 1024} " +
+              $"unity_kib={UnityEngine.Profiling.Profiler.GetTotalAllocatedMemoryLong() / 1024}");
+        }
 
         IEnumerator RiftClear()
         {
@@ -480,6 +589,83 @@ namespace QA
             }
             Q($"BOSS QA damage={amount:0.0} hp={current.GetValue(health, null)} (phase setup, not a combat clear)");
             yield return null;
+        }
+
+        IEnumerator RiftProbe(string action)
+        {
+            var player = GameObject.FindGameObjectWithTag("Player");
+            var health = player.GetComponent("Health");
+            var hero = player.GetComponent("WarriorController");
+            if (action == "endDodgeProtection")
+            {
+                // QA only. Allow lethal damage before the slow-motion timer expires.
+                health.GetType().GetProperty("Invulnerable").SetValue(health, false);
+                yield break;
+            }
+            if (action == "enemyHit")
+            {
+                health.GetType().GetMethod("TakeEnemyDamage", BindingFlags.Instance | BindingFlags.NonPublic)
+                    .Invoke(health, new object[] { 10f });
+                yield break;
+            }
+            if (action == "bossShield")
+            {
+                var boss = FindAll<MonoBehaviour>().First(x => x != null && x.GetType().Name == "BossBrain");
+                var target = boss.GetComponent("Health");
+                var added = target.GetType().GetMethod("AddShield").Invoke(target, new object[] { 55f, 10f });
+                Q($"BOSS QA shield=55 added={added}");
+                yield break;
+            }
+            if (action == "numbers")
+            {
+                var layer = GameObject.Find("CombatNumbers");
+                var labels = layer == null ? Array.Empty<string>() : layer.GetComponentsInChildren<MonoBehaviour>()
+                    .Where(c => c != null && c.isActiveAndEnabled && c.GetType().Name == "TextMeshProUGUI")
+                    .Select(c => (string)c.GetType().GetProperty("text").GetValue(c)).ToArray();
+                Q("NUMBERS [" + string.Join(", ", labels) + "]");
+                yield break;
+            }
+            if (action == "burst")
+            {
+                // In the isolated QA scene, exercise overflow and reuse without relying on enemy AI.
+                var effect = health.GetType().Assembly.GetType("CubeRift.HeroAbilityEffect");
+                var spawnEffect = effect.GetMethod("Spawn", BindingFlags.Static | BindingFlags.Public);
+                var material = player.GetComponentInChildren<MeshRenderer>().sharedMaterial;
+                var audio = FindAll<MonoBehaviour>().First(x => x != null && x.GetType().Name == "DimensionAudioController");
+                var impact = audio.GetType().GetMethod("OnProjectileImpact", BindingFlags.Instance | BindingFlags.NonPublic);
+                var status = audio.GetType().GetMethod("QaTel");
+                for (int i = 0; i < 8; ++i)
+                {
+                    Vector3 position = player.transform.position + Vector3.right * (i - 4);
+                    spawnEffect.Invoke(null, new object[] { position, 0.6f, material, Color.white, 0.25f });
+                    impact.Invoke(audio, new object[] { position, true });
+                }
+                var live = Resources.FindObjectsOfTypeAll(effect);
+                Q($"BURST live={live.Length} {status.Invoke(audio, null)}");
+                yield return WaitSec(0.5f);
+                var idle = Resources.FindObjectsOfTypeAll(effect);
+                int reused = idle.Count(obj => live.Contains(obj) && !((Component)obj).gameObject.activeSelf);
+                Q($"BURST idle={idle.Length} retained={reused}");
+                yield break;
+            }
+            if (action == "island")
+            {
+                var island = GameObject.Find("SafeIsland");
+                var controller = player.GetComponent<CharacterController>();
+                controller.enabled = false;
+                player.transform.position = island.transform.position + Vector3.up * 0.45f;
+                controller.enabled = true;
+            }
+            else if (action != "status")
+            {
+                var drop = health.GetType().Assembly.GetType("CubeRift.DropSystem");
+                var spawn = drop.GetMethod("Spawn", BindingFlags.Static | BindingFlags.NonPublic);
+                var kind = Enum.Parse(spawn.GetParameters()[1].ParameterType, action);
+                spawn.Invoke(null, new object[] { player.transform.position, kind, health });
+            }
+            yield return null;
+            object Read(Component c, string key) => c.GetType().GetProperty(key).GetValue(c);
+            Q($"RIFT PROBE {action} scale={Time.timeScale} hp={Read(health,"Current")} damage={Read(hero,"AttackDamage")} speed={Read(hero,"MoveSpeed")}");
         }
 
         IEnumerator PlayerDamage(float amount)
@@ -711,7 +897,19 @@ namespace QA
             return string.Join(" ", w.Skip(skipWords).Take(Math.Max(0, w.Length - skipWords - dropLast)));
         }
 
-        IEnumerator WaitSec(float s) { float end = Time.unscaledTime + s; while (Time.unscaledTime < end) yield return null; }
+        IEnumerator WaitSec(float s)
+        {
+            // PNG compression and disk I/O can stretch the real-time clock.
+            // Inputs during a fixed-step run use the simulated frame count.
+            if (filming || fightFps != 0)
+            {
+                int count = Mathf.RoundToInt(s * Time.captureFramerate);
+                for (int i = 0; i < count; ++i) yield return null;
+                yield break;
+            }
+            float end = Time.unscaledTime + s;
+            while (Time.unscaledTime < end) yield return null;
+        }
         IEnumerator WaitFrames(int n) { for (int i = 0; i < n; i++) yield return null; }
 
         IEnumerator WaitLog(string text, float timeout)
@@ -779,8 +977,7 @@ namespace QA
         {
             foreach (var k in keys) SetKey(k, true);
             yield return null; yield return null;
-            float end = Time.unscaledTime + Mathf.Max(0.05f, sec);
-            while (Time.unscaledTime < end) yield return null;
+            yield return WaitSec(Mathf.Max(0.05f, sec));
             foreach (var k in keys) SetKey(k, false);
             yield return null; yield return null;
         }
@@ -818,7 +1015,7 @@ namespace QA
             yield return null; yield return null;
             if (right) rmb = true; else lmb = true;
             mouseDirty = true;
-            yield return null; yield return null; yield return new WaitForSecondsRealtime(0.06f);
+            yield return null; yield return null; yield return WaitSec(.06f);
             if (right) rmb = false; else lmb = false;
             mouseDirty = true;
             yield return null; yield return null;
@@ -910,6 +1107,23 @@ namespace QA
             }
         }
 
+        IEnumerator Film(float sec, int fps, string name)
+        {
+            float previous = Time.captureDeltaTime;
+            filming = true;
+            try
+            {
+                // Allow slow PNG writes without skipping the frames between inputs.
+                Time.captureFramerate = fps;
+                yield return Record(sec, fps, name);
+            }
+            finally
+            {
+                Time.captureDeltaTime = previous;
+                filming = false;
+            }
+        }
+
         IEnumerator Record(float sec, float fps, string name)
         {
 #if QA_HAS_SCREENCAPTURE
@@ -923,7 +1137,7 @@ namespace QA
             for (int i = 0; i < want; i++)
             {
                 float due = t0 + i / fps;
-                while (Time.unscaledTime < due) yield return null;
+                while (!filming && Time.unscaledTime < due) yield return null;
                 yield return new WaitForEndOfFrame();
 #if QA_HAS_IMAGECONVERSION
                 var tex = ScreenCapture.CaptureScreenshotAsTexture();

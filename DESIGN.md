@@ -66,7 +66,7 @@ All classes share camera-relative movement, acceleration 35 m/s², rotation 720�
 - Mage `Rift Nova`: RMB, 7 s cooldown, 45.9 base damage in a 3.6 m radius at the focused target or a forward fallback point. Expanding Void also expands the nova. `Nova Mastery` multiplies ability damage by 1.25 and removes 0.6 s cooldown.
 - Abilities have a 0.2 s cast impact, use class animations and procedural rune-ring/shard effects, and cannot overlap a basic attack or dodge.
 - Warrior E `Shield Charge`: 7 s cooldown, 0.12 s windup and a collision-resolved 4.25 m rush over 0.30 s. Each enemy along the path takes 1.6× attack damage once per cast; target-assisted facing reaches 7.5 m.
-- Archer E `Arrow Rain`: 8 s cooldown, a 0.65 s ground telegraph and twelve visual arrows. After the volley, enemies in the 2.75 m target area take 2.1× attack damage once.
+- Archer E (`Arrow Rain`) has an 8 s cooldown. After a 0.48 s warning, twelve arrows descend over 0.36 s. The target point leads motion by 0.34 s, capped at 1.5 m. Enemies in the 2.75 m area take 2.1× attack damage once.
 - Mage E `Rift Chain`: 7 s cooldown, up to four unique targets with 5.5 m jumps. The first hit deals 1.35× attack damage and each subsequent jump retains 85% of the previous hit's damage.
 - E abilities have independent cooldowns, cast lifecycles and class-specific effects/sounds. They are blocked by basic attacks, RMB abilities and dodge, reset safely on class changes and are cancelled during room transitions.
 - Title-screen keys 4/5 or the corresponding buttons select one of two E variants independently for each class before a run. The selection is locked after starting and persists across in-app scene restarts; class descriptions, HUD and run telemetry identify the active variant.
@@ -89,10 +89,12 @@ All classes share camera-relative movement, acceleration 35 m/s², rotation 720�
 
 ## Routes, boss relics and settings
 
-- After an ordinary room, the player chooses Battle, Elite Hunt or Sanctuary before entering the gate. Battle keeps standard encounter/reward rules. Elite Hunt adds two enemies, promotes the squad and multiplies room XP by 1.6; a final-room boss receives 25% more HP. Sanctuary immediately restores 30% maximum HP, then creates one weakened enemy or a boss with 15% less HP and multiplies room XP by 0.6. Sanctuary has one charge: both its card and direct selection are rejected after use, and killing the location boss restores one charge once.
+- After an ordinary room, the player chooses Battle, Elite Hunt or Sanctuary before entering the gate. Battle keeps standard encounter/reward rules. Elite Hunt adds one opponent up to the cap of eight. The Ash Chieftain leads the elite squad. Room XP is multiplied by 1.6. A final-room boss instead receives 25% more HP. Sanctuary immediately restores 30% maximum HP, then creates one weakened enemy or a boss with 15% less HP and multiplies room XP by 0.6. Sanctuary has one charge: both its card and direct selection are rejected after use, and killing the location boss restores one charge once.
 - Boss rewards offer three of five run relics. Bloodedge Cube adds 8% basic/RMB/E damage; Rift Amplifier adds 20% RMB damage; Warden Heart adds 12% base maximum HP and heals the gained amount; Windstep Prism adds 10% movement speed; Rift Reach adds 0.35 m RMB radius, or two Fan Volley arrows for Archer. At most two are active, and a third choice replaces the oldest acquired relic (FIFO). These are run-based effects, not persistent unlocks.
-- `GameSettings` persists RU/EN, music/SFX volume, camera sensitivity, fullscreen, reduced flashes, camera-shake preference and an FPS limit of 30/60/120/144/240 or unlimited. Missing or unknown FPS values migrate to 240; unlimited uses `Application.targetFrameRate = -1`, and vSync is disabled. Invalid settings JSON is backed up as `.bak` and reset to defaults. QA settings profiles remain isolated from the player's real profile. There are currently no gameplay camera-shake sources, so the shake toggle is a saved preference rather than a completed feedback mechanic.
-- Localisation covers title, pause, settings, results, upgrades, routes, relics and boss HUD. Reduced flashes limits bright combat pulses and bloom. Full input rebinding, full gamepad navigation and saving the active run are not implemented.
+- `GameSettings` keeps a version 1 profile for RU/EN, music, effects, mute, camera sensitivity and inversion, shake, fullscreen, reduced flashes, damage numbers, the FPS counter, frame rate limit and keyboard bindings. Missing new fields retain the original behavior. A corrupt file is backed up before defaults are restored. Selecting a limit disables vSync and sets 30, 60, 120, 144, 240 or -1 for unlimited. The default is 240.
+- Slider changes affect the game immediately. The profile is written after 250 ms of inactivity or when leaving the overlay. QA uses a separate directory and forces listener volume to zero even while testing mute and reset. Camera and audio components consume settings independently. The 0.25×–3× camera multiplier and vertical inversion apply while free-looking. Target lock still faces the enemy.
+- The main reset keeps language, window mode and keyboard layout. Resetting the 17 bindings is a separate action. Both resets require a second press within four seconds. A conflicting key can be pressed twice to swap the two actions, or Esc cancels the edit. The prompts in the title screen, class selection, HUD, map and gate activities follow the active layout.
+- Localisation covers title, pause, settings, results, upgrades, routes, relics and boss HUD. The reduced-flashes option softens bloom and bright combat effects and suppresses chest particles while retaining attack warnings. Mouse controls, confirmation and menu keys remain fixed. Full gamepad navigation is pending. A run can resume at a room checkpoint.
 
 ## Interactive arenas and dimension backdrops
 
@@ -123,35 +125,56 @@ All classes share camera-relative movement, acceleration 35 m/s², rotation 720�
 - A room-local `EnemySpecialCoordinator` allows one Support channel or Flanker dash at a time and inserts a 0.35 s gap. Completion, cancellation and death release the action; room transitions reset coordination. Support enters suitable squads from depth 2 and Flanker from depth 3, at most one of each, without replacing the Rift Warden.
 - `Health.CurrentShield` absorbs damage before HP and expires independently of caster lifetime. The target display shows remaining shield; elite XP remains double the archetype reward.
 - All elites receive 1.6× HP, 1.25× damage, 1.1× speed and 0.9× windup. Promotion is idempotent and safe before `Awake` or on a live enemy. Gold crown, rune ring, larger rig and `ELITE` prefix communicate the variant; XP is doubled.
-- Elite chance begins at depth 2 and is `min(35%, 4% + depth × 2.5%)`. Final rooms from depth 3 guarantee an elite first enemy.
+- Elite chance begins at depth 2 and is `min(35%, 4% + depth × 2.5%)`. Final rooms contain a single boss.
 
 Overworld is primarily orcs with occasional casters in deeper rooms. Nether mixes both demon types and orc brutes. End emphasizes casters and demon brutes. Difficulty modifies health, damage, speed and windup without removing attack readability.
 
-## Rift Warden boss encounter
+## Economy and run summary
 
-- Every final room now spawns one Rift Warden instead of an ordinary enemy squad. Base HP is `620 + 35 × (depth - 1) + 140 × (location - 1)`; the natural depth-4 first boss has 725 HP.
+- Forging and Vitality each cost 55 gold. A potion costs 15. The first three standard rooms on seed 15122026 give 56 gold before optional rewards. Adding the regular chest and trial cache gives 101. A successful unstable room or an altar trade raises the balance to 116.
+- X at the first open gate in each location toggles an optional risk. Enemy attacks in room two deal 25% more damage. A completed room grants 15 extra gold once. Enemy damage is modified before shield absorption. Environmental damage and health costs keep their normal amounts.
+- RunRecord stores the chosen target depth, successful risks, kill and boss counts, basic strikes, effective highest single critical HP loss and distinct collected relics. The v2 checkpoint carries the record alongside elapsed time and meta XP. Previous v2 runs recover their active relics and known boss wins with a partial-history notice.
+
+## Optional gate events
+
+- The ordinary chest to the right of the second gate pays up to 25 gold. The run claims a depth once and records the balance before showing the receipt. The displayed delta is limited by the wallet cap of 99,999. A separate four-second card leaves the rune timer and vendor offers visible. It uses scaled gameplay time, and restoring an open chest does not replay the reward or particles.
+
+- In room two, C starts a ten-second run through three seals. The open gate remains usable. Only RiftOpen advances the timer. Finding all seals unlocks a separate 20-gold cache until departure. An expired trial can be retried.
+- The camp before a boss offers a single heal of up to 30% maximum HP with H or one potion with J. Failed attempts preserve the choice.
+- The v2 checkpoint stores the last depth for each of trial completion, cache collection and camp use. An interrupted attempt resets. All new fields default to zero in older v2 saves.
+- On non-final Elite Hunt routes, an Ash Chieftain replaces one brute slot. A locked lane warns of a single-hit wave. The windup shortens from 1.25 seconds to one second below half health. The bounty is 32 gold.
+
+## Final encounters
+
+- A final room spawns the Infernal Colossus in Nether or the Rift Warden elsewhere. Base HP is `620 + 35 × (depth - 1) + 140 × (location - 1)`; the natural depth-4 first boss has 725 HP.
 - Phase 1 is above 65% HP, phase 2 spans 30–65%, and phase 3 is below 30%. Large hits pass through every intermediate phase without skipping rewards.
-- Attacks use 0.60–1.00 s telegraphs and at least 0.55 s recovery: Cleave, a 3.9 m Slam, Aimed Shot, a five-projectile Fan, then a seven-projectile Fan and sixteen-projectile Ring in later phases.
-- `BossVisualBuilder` adds a crown, horns, pauldrons, chest crystal and greatblade to the Demon Brute rig, with Overworld/Nether/End palettes. `BossHudController` provides a non-interactive top-center name, phase, health bar and numeric HP, hidden outside a living encounter.
+- Warden attacks use 0.60–1.00 s telegraphs and at least 0.55 s recovery: Cleave, a 3.9 m Slam, Aimed Shot, a five-projectile Fan, then a seven-projectile Fan and sixteen-projectile Ring in later phases.
+- The Colossus alternates conventional attacks with eruptions at locked positions. Each phase adds a potential vent, up to three. A 1.7 m boundary surrounds each danger zone. Eruptions allow 1.55, 1.35 and 1.20 seconds of warning by phase, deal damage once per cast and stop on death.
+- `BossVisualBuilder` gives the Warden a crown, visor and greatblade, and the Colossus a furnace, exhaust stacks and hammer. The Warden’s glowing inlays shift from the world palette to violet and then to orange as phases change. A single top-center health bar shows HP and phase. A diamond marks target lock. The bar disappears on death and outside the encounter.
 - Boss music crossfades with dimension music. Phase, slam, volley and death cues are separate original clips.
 - Death grants `300 + 25 × (depth - 1)` XP and heals 25% of maximum HP once. Normal room-clear XP and all pending upgrade drafts still apply before the portal opens.
 - `DemonBrain` and `OrcBrain` unsubscribe from Health events on destruction, preventing replaced AI from intercepting boss death callbacks.
 
 ## Controls and feel targets
 
+The following are defaults. Keyboard controls can be remapped from the title or pause menu. Menu navigation remains available during the run.
+
+- A combat command can be queued during the last 0.14 s of the preceding action. Dodge, menus and room changes clear the pending command.
+- Ordinary enemy melee contacts within 0.18 s of the first contact cost at most the strongest hit. If a stronger hit arrives second, only the difference applies. Boss attacks, projectiles and arena hazards are independent.
+
 - WASD: camera-relative movement.
-- Mouse: orbit camera with inverted vertical input.
+- Move the mouse to orbit the camera. Vertical inversion is optional.
 - Left mouse: class basic attack.
 - Right mouse: primary class active ability with an independent cooldown.
 - E: selected secondary class ability with an independent cooldown.
 - 4/5 on title: select the original/alternate E variant for the active class.
-- F9: toggle the FPS counter.
+- F9 toggles the saved FPS overlay and keeps the settings switch in sync.
 - Space: dodge with a short cooldown.
 - Q: cycle living enemies within 18 m; clear after the last unselected target.
 - Middle mouse: toggle the nearest target.
 - Esc: pause/resume.
-- Enter: focused menu action.
-- R: restart from results.
+- Enter activates the focused menu action. A valid checkpoint makes Continue the default. Starting a new run explicitly replaces the previous checkpoint.
+- R restarts from pause or results. The settings overlay consumes gameplay and restart shortcuts until it closes.
 - 1/2/3 on title: select Warrior/Archer/Mage.
 - 1/2/3 on upgrade screen: select the corresponding card.
 
@@ -190,6 +213,10 @@ The QA runner is inert unless launched with QA arguments. Accelerated `riftclear
 - UI: original uGUI layout using dark translucent plates, cyan health, amber primary action and coral danger. Twenty-seven original class-specific upgrade icons are generated by `SourceAssets/UI/generate_upgrade_icons.py`.
 - Audio: twenty-seven original synthesized WAV clips from `SourceAssets/Audio/generate_audio.py`, `generate_boss_audio.py` and `generate_secondary_abilities.py`; independent music and ambient loops for Overworld, Nether and End, a boss loop and combat/UI cues. Import and playback are verified through Unity and telemetry; human listening is not claimed.
 
+## Focused checks for the 0.15.0 demo
+
+Use a disposable `-qaOut` profile and a muted listener. `QA/settings_test.py` opens two independent players on that profile and checks key conflicts, cancellation, reload, camera movement, reset and pause. `QA/chest_test.py` verifies the amount and balance on screen, then resumes from a second process. `QA/class_balance_test.py` compares a standard and an unstable room with each class. Only the entry room is skipped for this comparison. The settings and chest checks also ran from an extracted Apple Silicon archive assembled by `QA/package_macos.py`.
+
 ## Required screens and checks
 
 - Title with visible selected hero, class buttons/descriptions, persistent rank/XP/unlocks, Start, Quit and readable controls.
@@ -198,7 +225,7 @@ The QA runner is inert unless launched with QA arguments. Accelerated `riftclear
 - Results with run statistics, persistent rank and earned meta XP, Retry and Menu without overlap.
 - Enemy name and health above the model only while targeted; elite name, crown and rune ring remain readable.
 - Boss HUD with name, phase, health bar and numeric HP; hidden after death and outside the encounter.
-- Pause with Resume, Restart and Menu.
+- Pause with Resume, Restart, Settings and Menu. Returning from Settings restores the pause screen without advancing simulation.
 - Real-input checks for sword, arrow, area magic, enemy fireballs, heavy melee, death and focus cycling.
 - Elite checks for every empowered attack, real damage, automatic generation, double XP and non-stacking repeat promotion.
 - Full-location checks for every class and both new dimensions, including upgrades and portal entry.
@@ -210,4 +237,4 @@ The QA runner is inert unless launched with QA arguments. Accelerated `riftclear
 
 The project compiles without errors and the macOS build starts on the title screen. All three classes can fight, take damage, earn XP, choose upgrades, clear a full location and cross the portal. The Rift Warden spawns naturally in the final room, executes three phased patterns, takes real class damage, damages the player, awards its reward once and opens the portal only after pending upgrades. Each RMB and E ability deals real damage and respects its independent cooldown. Upgrade effects apply to real stats and damage, stack correctly and gate exits until selected. Persistent enemy/room rewards produce class-specific ranks, survive application restart, affect real combat and combine with run modifiers. Saves are atomic, invalid JSON recovers through a backup and QA profiles remain isolated. Both demon archetypes navigate and damage the player. Every elite variant uses its empowered attack and awards double XP; generation works before enemy activation. Target cycling works across enemy types. New QA runs complete without logged errors or HUD-audit problems.
 
-This remains a prototype: there is no broader loot drop table, branching dungeon map or active-run save yet. Two pre-run secondary variants per class, three arena templates, five run-based boss relics and three route choices are implemented. Boss, dimension and secondary-ability audio are implemented and telemetry-verified, but human listening is not claimed.
+The prototype includes a branching route map, drops and room checkpoints. Mid-combat state is not persisted. Two pre-run secondary variants per class, three arena templates, five run-based boss relics and three route choices are implemented. Boss, dimension and secondary-ability audio are implemented and telemetry-verified, but human listening is not claimed.

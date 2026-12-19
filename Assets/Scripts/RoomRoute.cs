@@ -12,6 +12,17 @@ namespace CubeRift
     [Serializable]
     public sealed class RoomRouteOption
     {
+        internal const int EntryHealing = 15;
+        internal const int SanctuaryHealingPercent = 30;
+
+        internal static int SquadSize(RoomRouteType type, int room, int location) =>
+            type == RoomRouteType.Recovery ? 1 : Math.Min(8, 2 + (room - 1) / 2 +
+                (location - 1) / 2 + (type == RoomRouteType.Elite ? 1 : 0));
+
+        internal static int BossHealth(RoomRouteType type, int depth, int location) =>
+            UnityEngine.Mathf.RoundToInt((620f + (depth - 1) * 35f + (location - 1) * 140f) *
+                (type == RoomRouteType.Elite ? 1.25f : type == RoomRouteType.Recovery ? .85f : 1f));
+
         public RoomRouteType Type;
         public string Title;
         public string Description;
@@ -29,8 +40,8 @@ namespace CubeRift
 
         public static RoomRouteOption[] Draft(bool sanctuaryAvailable = true) => new[]
         {
-            new RoomRouteOption(RoomRouteType.Battle, "RIFT PATH", "A standard enemy squad in the next room.", "STANDARD XP  -  +15 HP ON ENTRY"),
-            new RoomRouteOption(RoomRouteType.Elite, "ELITE HUNT", "Two additional enemies. Every opponent is elite; a final-room boss gains 25% HP.", "+60% XP  -  HIGH RISK"),
+            new RoomRouteOption(RoomRouteType.Battle, "RIFT PATH", "A standard enemy squad in the next room.", "STANDARD XP"),
+            new RoomRouteOption(RoomRouteType.Elite, "ELITE HUNT", "Ash Chieftain and elite guards. In a boss room the boss gains 25% HP.", "+60% XP  -  HIGH RISK"),
             new RoomRouteOption(RoomRouteType.Recovery, "SANCTUARY", "One weakened enemy, or a 15% weaker boss. Restore 30% maximum HP now.", "-40% XP  -  RECOVER", sanctuaryAvailable)
         };
 

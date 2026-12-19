@@ -27,11 +27,26 @@ namespace CubeRift
             Transform decor = Pivot(DecorRootName, visualRoot, Vector3.zero);
             BossVisualMaterialLifetime lifetime = decor.gameObject.AddComponent<BossVisualMaterialLifetime>();
             lifetime.Configure(armor, trim, blade, glow);
+            lifetime.BindPhases(visualRoot.GetComponentInParent<BossBrain>(true), glow, palette.Accent);
+
+            if (palette.Name == "NETHER")
+            {
+                BuildFurnace(decor, visualRoot, armor, trim, blade, glow);
+                return;
+            }
 
             Transform head = visualRoot.Find("Head");
-            if (head != null) BuildCrown(head, armor, trim, blade);
+            if (head != null) BuildCrown(head, armor, trim, blade, glow);
 
             BuildShoulders(decor, armor, trim, glow);
+            if (!GameSettings.Current.ReducedFlashes)
+            {
+                var shards = new Transform[12];
+                for (int i = 0; i < shards.Length; i++)
+                    shards[i] = Cube("ArrivalShard", decor, Vector3.zero, Vector3.zero,
+                        i % 3 == 0 ? glow : trim).transform;
+                decor.gameObject.AddComponent<WardenArrival>().Initialize(shards);
+            }
 
             Transform torso = visualRoot.Find("Torso");
             if (torso != null) BuildChestEmblem(torso, armor, trim, glow);
@@ -41,23 +56,74 @@ namespace CubeRift
             if (cleaver != null) BuildGreatblade(cleaver, armor, trim, blade, glow);
         }
 
-        private static void BuildCrown(Transform head, Material armor, Material trim, Material blade)
+        private static void BuildFurnace(Transform decor, Transform visual, Material armor,
+            Material brass, Material edge, Material glow)
+        {
+            // A broad kiln with twin exhaust stacks and an iron hammer, distinct from the Warden.
+            var head = visual.Find("Head");
+            if (head != null)
+            {
+                Cube("Helm", head, Vector3.zero, new Vector3(1.07f,1.04f,1.14f), armor);
+                Cube("Visor", head, new Vector3(0,.07f,.59f), new Vector3(.86f,.14f,.07f), glow);
+                Cube("Brow", head, new Vector3(0,.29f,.55f), new Vector3(1.12f,.18f,.18f), brass);
+                Cube("Jaw", head, new Vector3(0,-.25f,.59f), new Vector3(.88f,.34f,.15f), armor);
+                for (int i = -1; i <= 1; ++i)
+                    Cube("Vent", head, new Vector3(.18f*i,-.24f,.67f), new Vector3(.06f,.18f,.04f), brass);
+            }
+            Cube("Kiln",decor,new Vector3(0,1.18f,.18f),new Vector3(1.06f,.93f,.68f),armor);
+            Cube("MoltenCore",decor,new Vector3(0,1.22f,.536f),new Vector3(.74f,.60f,.10f),glow);
+            for (int i=-1; i<=1; ++i)
+                Cube("Grate",decor,new Vector3(.21f*i,1.22f,.61f),new Vector3(.08f,.65f,.085f),armor);
+            foreach (int side in new[] {-1,1})
+            {
+                var stack = Pivot("Chimney",decor,new Vector3(.75f*side,1.51f,-.35f));
+                stack.localRotation = Quaternion.Euler(-8,0,-13*side);
+                Cube("Shaft",stack,Vector3.up*.55f,new Vector3(.45f,1.26f,.48f),armor);
+                Cube("Rim",stack,Vector3.up*1.1f,new Vector3(.55f,.17f,.56f),brass);
+                Cube("Mouth",stack,Vector3.up*1.23f,new Vector3(.36f,.15f,.38f),glow);
+                Cube("Shoulder",decor,new Vector3(side*.78f,1.55f,0),new Vector3(.81f,.5f,.92f),armor);
+                Cube("HotSeam",decor,new Vector3(side*.78f,1.49f,0),new Vector3(.84f,.07f,.95f),glow);
+                Cube("Guard",decor,new Vector3(side*.78f,1.84f,0),new Vector3(.72f,.13f,.82f),brass);
+                Cube("Belt",decor,new Vector3(0,1.22f+.34f*side,.61f),new Vector3(.97f,.11f,.13f),brass);
+            }
+            var cleaver = visual.Find("RightArmPivot/OrcCleaver");
+            if (cleaver == null) return;
+            Cube("Hammer",cleaver,new Vector3(0,-.66f,0),new Vector3(.97f,.85f,.58f),armor);
+            Cube("HammerBand",cleaver,new Vector3(0,-.66f,0),new Vector3(.16f,.92f,.65f),glow);
+            foreach (int side in new[]{-1,1})
+                Cube("Edge",cleaver,new Vector3(side*.49f,-.66f,0),new Vector3(.14f,.94f,.65f),edge);
+        }
+
+        private static void BuildCrown(Transform head, Material armor, Material trim, Material blade, Material glow)
         {
             Transform crown = Pivot("RiftWardenCrown", head, Vector3.zero);
-            Cube("CrownBand", crown, new Vector3(0f, 0.34f, 0f), new Vector3(0.72f, 0.14f, 0.64f), armor);
-            Cube("CrownFront", crown, new Vector3(0f, 0.4f, 0.335f), new Vector3(0.58f, 0.2f, 0.08f), trim);
+            // These are normalised head coordinates. The original skin reaches
+            // z=.5, so a flush face plate would disappear inside the base rig.
+            Cube("Helm", crown, Vector3.zero, new Vector3(1.055f,1.035f,1.11f), armor);
+            Cube("CrownBand", crown, new Vector3(0,.44f,0), new Vector3(1.1f,.14f,1.14f), trim);
+            Cube("Nasal", crown, new Vector3(0,.06f,.59f), new Vector3(.105f,.76f,.13f), trim);
+            Cube("BrowGem", crown, new Vector3(0,.42f,.68f), new Vector3(.16f,.16f,.07f), glow)
+                .transform.localRotation = Quaternion.Euler(0,0,45);
+            Cube("LowerMask", crown, new Vector3(0,-.32f,.54f), new Vector3(.67f,.33f,.12f), armor);
+            Cube("Chin", crown, new Vector3(0,-.47f,.58f), new Vector3(.63f,.07f,.10f), trim);
 
             for (int point = -2; point <= 2; point++)
             {
                 int distance = Mathf.Abs(point);
                 float height = distance == 0 ? 0.42f : distance == 1 ? 0.34f : 0.27f;
                 float centerY = 0.5f + height * 0.5f;
-                Cube($"CrownPoint_{point + 2}", crown, new Vector3(point * 0.15f, centerY, 0.26f),
-                    new Vector3(0.11f, height, 0.12f), trim);
+                Cube($"CrownPoint_{point + 2}", crown, new Vector3(point * .19f, centerY, .4f),
+                    new Vector3(.115f, height, .14f), trim);
             }
 
             for (int side = -1; side <= 1; side += 2)
             {
+                Cube("Eye", crown, new Vector3(side*.255f,.067f,.583f), new Vector3(.26f,.11f,.052f), glow)
+                    .transform.localRotation = Quaternion.Euler(0,0,side*10f);
+                Cube("Brow", crown, new Vector3(side*.26f,.224f,.576f), new Vector3(.46f,.09f,.12f), blade)
+                    .transform.localRotation = Quaternion.Euler(0,0,side*13f);
+                Cube("Cheek", crown, new Vector3(side*.43f,-.21f,.54f), new Vector3(.16f,.47f,.17f), blade);
+                Cube("Inset", crown, new Vector3(side*.162f,-.29f,.607f), new Vector3(.05f,.17f,.032f), trim);
                 GameObject hornBase = Cube($"WardenHornBase_{side}", crown,
                     new Vector3(side * 0.4f, 0.28f, -0.05f), new Vector3(0.24f, 0.4f, 0.26f), trim);
                 hornBase.transform.localRotation = Quaternion.Euler(-8f, 0f, side * -28f);
@@ -85,6 +151,10 @@ namespace CubeRift
                 outerPlate.transform.localRotation = Quaternion.Euler(0f, 0f, side * -10f);
                 Cube($"PauldronFront_{side}", shoulders, new Vector3(side * 0.62f, 1.48f, 0.39f),
                     new Vector3(0.46f, 0.26f, 0.12f), trim);
+                Cube("Seal", shoulders, new Vector3(side*.62f,1.48f,.456f), new Vector3(.19f,.19f,.045f), armor)
+                    .transform.localRotation = Quaternion.Euler(0,0,45);
+                Cube("SealCore", shoulders, new Vector3(side*.62f,1.48f,.482f), new Vector3(.095f,.095f,.045f), glow)
+                    .transform.localRotation = Quaternion.Euler(0,0,45);
 
                 GameObject crystal = Cube($"ShoulderCrystal_{side}", shoulders,
                     new Vector3(side * 0.68f, 1.98f, 0f), new Vector3(0.18f, 0.34f, 0.18f), glow);
@@ -215,10 +285,72 @@ namespace CubeRift
         }
     }
 
+    // A short spiral of the Warden's own armour colours. Never delays input or attacks.
+    internal sealed class WardenArrival : MonoBehaviour
+    {
+        private Transform[] shards;
+        private float age;
+        public void Initialize(Transform[] parts) => shards = parts;
+
+        private void Update()
+        {
+            if (GameFlow.Instance == null || GameFlow.Instance.State != GameState.Playing) return;
+            age += Time.deltaTime;
+            if (age >= 1.05f || GameSettings.Current.ReducedFlashes)
+            {
+                foreach (var part in shards) Destroy(part.gameObject);
+                Destroy(this);
+                return;
+            }
+            for (int i = 0; i < shards.Length; ++i)
+            {
+                float t = Mathf.Clamp01((age - .045f * (i % 4)) / .91f);
+                float turn = i * Mathf.PI / 6f + t * 1.75f;
+                float r = Mathf.Lerp(1.65f,.45f,t*t);
+                var part = shards[i];
+                part.localPosition = new Vector3(Mathf.Cos(turn)*r, .22f + t * (2.1f + .23f*(i%3)), Mathf.Sin(turn)*r);
+                part.localRotation = Quaternion.Euler(12, -turn*Mathf.Rad2Deg, 24f + 32f*t);
+                part.localScale = new Vector3(.075f,.31f,.075f)*Mathf.Sin(Mathf.PI*t);
+            }
+        }
+    }
+
     /// <summary>Owns only the runtime materials created for one decorated boss.</summary>
     internal sealed class BossVisualMaterialLifetime : MonoBehaviour
     {
         private Material[] materials;
+        private Material crystal;
+        private BossBrain boss;
+        private Color from, to;
+        private float transition;
+
+        internal void BindPhases(BossBrain owner, Material accent, Color initial)
+        {
+            boss = owner;
+            crystal = accent;
+            from = to = initial;
+            if (boss != null) boss.PhaseChanged += Recolor;
+            enabled = false;
+        }
+
+        private void Recolor(int phase)
+        {
+            from = Color.Lerp(from, to, transition);
+            to = boss.IsColossus
+                ? (phase == 2 ? new Color32(255,154,60,255) : new Color32(255,203,87,255))
+                : (phase == 2 ? new Color32(187,116,255,255) : new Color32(255,102,64,255));
+            transition = 0f;
+            enabled = true;
+        }
+
+        private void Update()
+        {
+            transition = Mathf.Min(1f, transition + Time.deltaTime * 2f);
+            Color color = Color.Lerp(from, to, Mathf.SmoothStep(0f, 1f, transition));
+            crystal.SetColor("_BaseColor", color);
+            crystal.SetColor("_EmissionColor", color * 1.55f);
+            if (transition >= 1f) enabled = false;
+        }
 
         public void Configure(params Material[] ownedMaterials)
         {
@@ -227,6 +359,7 @@ namespace CubeRift
 
         private void OnDestroy()
         {
+            if (boss != null) boss.PhaseChanged -= Recolor;
             if (materials == null) return;
             for (int i = 0; i < materials.Length; i++)
                 if (materials[i] != null) Destroy(materials[i]);

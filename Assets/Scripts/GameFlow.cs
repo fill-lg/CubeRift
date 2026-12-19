@@ -28,7 +28,10 @@ namespace CubeRift
         private void ResumeCheckpoint(RunSaveData data)
         {
             hud.SelectClass(data.Hero);
+            playerHealth.transform.rotation = Quaternion.Euler(0f,180f,0f);
+            cameraRig?.ResetView();
             run.RestoreHero(data);
+            Record.RestoreFrom(data);
             RunTime = data.Elapsed;
             opening = data.Stage != GameState.Playing;
             if (data.Stage == GameState.Playing) SetState(GameState.Playing);
@@ -63,7 +66,22 @@ namespace CubeRift
 
         public GameState State { get; private set; } = GameState.Title;
         public float RunTime { get; private set; }
+        internal RunRecord Record { get; } = new RunRecord();
+        internal bool CanChooseRisk => State == GameState.RiftOpen && RoomInLocation == 1;
+        internal bool RiskQueued => Record.RiskDepth == RoomDepth + 1;
+        internal bool RiskActive => State == GameState.Playing && RoomInLocation == 2 && Record.RiskDepth == RoomDepth;
+        internal int RiskPayout { get; private set; }
         public Health PlayerHealth => playerHealth;
+        internal Vector3 GateDirection
+        {
+            get
+            {
+                if (roomExit == null || !roomExit.IsActive) return Vector3.zero;
+                Vector3 delta = roomExit.transform.position - playerHealth.transform.position;
+                delta.y = 0f;
+                return delta;
+            }
+        }
         public Health OrcHealth
         {
             get
@@ -106,6 +124,7 @@ namespace CubeRift
             run = FindAnyObjectByType<RiftRunController>();
             cameraRig = gameplayCamera.GetComponent<ThirdPersonCameraRig>();
             playerHealth.Died += OnPlayerDied;
+            Health.HeroHit += Record.RecordHit;
         }
 
         private void Start()
@@ -127,16 +146,73 @@ namespace CubeRift
             else SetState(GameState.Title);
         }
 
+        internal AshChieftain Chief => run != null ? run.Chief : null;
+        internal RiftEvent RoomEvent => run != null ? run.RoomEvent : null;
+
+        internal void SaveRoomEvent()
+        {
+            if (State == GameState.RiftOpen)
+                RunSaveSystem.SaveRun(run.CaptureRunSaveData());
+        }
+
+        internal bool ConfirmOffering { get; private set; }
+
         private void Update()
         {
+            // Enter and R belong to the overlay until the frame after it closes.
+            if (hud != null && hud.SettingsOwnInput)
+            {
+                if (Keyboard.current != null && Keyboard.current.escapeKey.wasPressedThisFrame)
+                    hud.CloseSettingsOverlay();
+                return;
+            }
             if (IsControllable) RunTime += Time.deltaTime;
+            if (State == GameState.RiftOpen && !playerHealth.IsDead && RoomEvent != null)
+                RoomEvent.Tick(Time.deltaTime, Keyboard.current);
             Keyboard keyboard = Keyboard.current;
             if (keyboard == null) return;
+
+            if (IsControllable && !playerHealth.IsDead)
+            {
+                string result = null;
+                if (CanChooseRisk && PlayControls.Pressed(PlayKey.Risk))
+                {
+                    ConfirmOffering = false;
+                    Record.ToggleRisk(RoomDepth+1);
+                    run.ShowRisk(RiskQueued);
+                    SaveRoomEvent();
+                    Debug.Log($"INSTABILITY queued={RiskQueued} target={Record.RiskDepth}");
+                }
+                else if (PlayControls.Pressed(PlayKey.Drink)) result = Progression.Drink(playerHealth);
+                else if (State == GameState.RiftOpen && (PlayControls.Pressed(PlayKey.Buy) || PlayControls.Pressed(PlayKey.Vitality)))
+                    result = Progression.Trade(PlayControls.Pressed(PlayKey.Buy));
+                else if (State == GameState.RiftOpen && RoomInLocation == 3 && PlayControls.Pressed(PlayKey.Forge))
+                    result = Progression.Forge(RoomDepth);
+                else if (State == GameState.RiftOpen && RoomInLocation == 1 && Progression.LastAltarDepth < RoomDepth)
+                {
+                    if (PlayControls.Pressed(PlayKey.Altar))
+                    {
+                        ConfirmOffering = true;
+                        hud.ShowTrade("confirm");
+                    }
+                    else if (ConfirmOffering && keyboard.nKey.wasPressedThisFrame) result = "declined";
+                    else if (ConfirmOffering && keyboard.yKey.wasPressedThisFrame)
+                        result = Progression.Offer(RoomDepth, playerHealth);
+                }
+                if (result != null)
+                {
+                    ConfirmOffering = false;
+                    if (State == GameState.RiftOpen && (result == "offered" || result == "forged" || result == "bought" || result == "vitality" || result == "healed"))
+                        RunSaveSystem.SaveRun(run.CaptureRunSaveData());
+                    hud.ShowTrade(result);
+                    Debug.Log($"TRADE {result} gold={Progression.Gold} potions={Progression.Potions} hp={playerHealth.Current}");
+                }
+            }
 
             if (State == GameState.Map)
             {
                 if (Time.frameCount == mapFrame) return;
-                if (keyboard.escapeKey.wasPressedThisFrame || keyboard.mKey.wasPressedThisFrame)
+                if (keyboard.escapeKey.wasPressedThisFrame || PlayControls.Pressed(PlayKey.Map))
                     CloseMap();
                 else if (mapAwaitingSelection)
                 {
@@ -148,8 +224,7 @@ namespace CubeRift
             }
             if (keyboard.escapeKey.wasPressedThisFrame)
             {
-                if (hud != null && hud.CloseSettingsOverlay()) { }
-                else if (IsControllable)
+                if (IsControllable)
                 {
                     stateBeforePause = State;
                     SetState(GameState.Paused);
@@ -157,13 +232,16 @@ namespace CubeRift
                 else if (State == GameState.Paused) Resume();
             }
 
-            if (keyboard.mKey.wasPressedThisFrame && (IsControllable || State == GameState.RouteChoice))
+            if (PlayControls.Pressed(PlayKey.Map) && (IsControllable || State == GameState.RouteChoice))
             {
                 OpenMap(State == GameState.RouteChoice);
                 return;
             }
 
-            if (keyboard.enterKey.wasPressedThisFrame)
+            // The UI input module submits the focused button. A second action here
+            // could start a new run while Continue is still loading the saved one.
+            if (keyboard.enterKey.wasPressedThisFrame && PendingResume == null &&
+                (hud == null || !hud.HasMenuSelection))
             {
                 if (State == GameState.Title) StartGame();
                 else if (State == GameState.Paused) Resume();
@@ -187,8 +265,15 @@ namespace CubeRift
             opening = false;
         }
 
+        // A separate stream keeps critical hits independent of loot, routes and particles.
+        internal int CombatSeed => run != null ? run.RoomSeed : RoomDepth;
+        private System.Random criticalRolls;
+        internal bool RollCritical() => criticalRolls != null && criticalRolls.NextDouble() < Progression.CriticalPercent / 100.0;
+
         public void SetRoomIdentity(int depth, string dimension, int location, int room, int roomCount)
         {
+            criticalRolls = new System.Random((run != null ? run.RoomSeed : depth) ^ 0x43524954);
+            RiskPayout = 0;
             RoomDepth = depth;
             DimensionName = dimension;
             LocationDepth = location;
@@ -259,6 +344,7 @@ namespace CubeRift
             BossBrain boss = enemy.GetComponent<BossBrain>();
             if (boss != null && run != null) run.RechargeSanctuaryAfterBoss();
             if (State != GameState.Playing) return;
+            Record.CountKill(boss != null);
             EnemyDied?.Invoke(enemy);
             int experience = 30;
             if (boss != null)
@@ -281,8 +367,15 @@ namespace CubeRift
                 }
                 if (unit.IsElite) experience *= 2;
             }
+            int gold = boss != null ? 40 : unit != null && unit.IsElite ? 16 : 8;
+            if (unit != null && unit.IsChieftain)
+            {
+                gold = AshChieftain.Bounty;
+                Debug.Log($"CHIEFTAIN defeated bounty={gold}");
+            }
+            Progression.AwardGold(gold);
             experience = ScaleRoomReward(experience);
-            float xpBonus = warrior != null ? warrior.XPBonusMultiplier : 1f;
+            float xpBonus = warrior != null ? warrior.ConsumeXPBonus() : 1f;
             experience = Mathf.Max(1, Mathf.RoundToInt(experience * xpBonus));
             Progression.AddExperience(experience);
             Progression.RecordKill(experience);
@@ -313,6 +406,13 @@ namespace CubeRift
             {
                 opening = false;
                 yield break;
+            }
+            if (Record.FinishRisk(RoomDepth))
+            {
+                int before = Progression.Gold;
+                Progression.AwardGold(RunRecord.RiskGold);
+                RiskPayout = Progression.Gold - before;
+                Debug.Log($"INSTABILITY cleared depth={RoomDepth} reward={RiskPayout} gold={Progression.Gold}");
             }
             int roomBonus = ScaleRoomReward(20 + (RoomDepth - 1) * 5);
             Progression.AddExperience(roomBonus);
@@ -351,7 +451,7 @@ namespace CubeRift
                 return;
             }
             CurrentRouteDraft = RoomRouteOption.Draft(SanctuaryAvailable);
-            if (!OpenMap(true)) SetState(GameState.RouteChoice);
+            SetState(GameState.RouteChoice);
             Debug.Log($"ROUTE DRAFT: current={CurrentRoute} next_depth={RoomDepth + 1} options=Battle|Elite|Recovery sanctuary_available={(SanctuaryAvailable ? 1 : 0)}");
         }
 
@@ -377,7 +477,10 @@ namespace CubeRift
 
         public void ChooseRelic(int index)
         {
-            if (State != GameState.RelicDraft || Progression.Relics.Choose(index) == null) return;
+            if (State != GameState.RelicDraft) return;
+            var selected = Progression.Relics.Choose(index);
+            if (selected == null) return;
+            Record.Discover(selected.Id);
             ContinueAfterUpgrades();
         }
 
@@ -406,7 +509,7 @@ namespace CubeRift
             mapView?.Hide();
             if (selected.Type == RoomRouteType.Recovery)
             {
-                float healing = playerHealth.Maximum * 0.3f;
+                float healing = playerHealth.Maximum * (RoomRouteOption.SanctuaryHealingPercent / 100f);
                 playerHealth.Heal(healing);
                 Debug.Log($"ROUTE RECOVERY: heal={healing:0.0} player_hp={playerHealth.Current:0.0}/{playerHealth.Maximum:0}");
             }
@@ -428,10 +531,25 @@ namespace CubeRift
                 Debug.Log($"EXIT OPENED: location={LocationDepth} room={RoomInLocation}/{RoomsInLocation} reach the gate");
             }
             SetState(GameState.RiftOpen);
+            run.ShowMarket();
+            if (CanChooseRisk) run.ShowRisk(RiskQueued);
+            if (RiskPayout > 0) hud.ShowTrade("risk");
+        }
+
+        internal int CollectTreasury()
+        {
+            if (State != GameState.RiftOpen || RoomInLocation != 2 || Progression.LastChestDepth >= RoomDepth) return 0;
+            int award = Progression.ClaimChest(RoomDepth);
+            RunSaveSystem.SaveRun(run.CaptureRunSaveData());
+            hud.ShowChestReward(award, Progression.Gold);
+            Debug.Log($"TREASURE claimed depth={RoomDepth} gold={Progression.Gold} award={award}");
+            return award;
         }
 
         private void SetState(GameState next)
         {
+            HitStop.Cancel();
+            ConfirmOffering = false;
             State = next;
             if (next == GameState.Upgrade || next == GameState.RelicDraft ||
                 next == GameState.RouteChoice || next == GameState.RiftOpen ||
@@ -441,6 +559,14 @@ namespace CubeRift
             Time.timeScale = frozen ? 0f : 1f;
             Cursor.visible = frozen;
             Cursor.lockState = frozen ? CursorLockMode.None : CursorLockMode.Locked;
+            if (next == GameState.Title)
+            {
+                // Leave the gameplay camera and the player's spawn point untouched.
+                Vector3 p = playerHealth.transform.position;
+                titleCamera.transform.position = p + new Vector3(2.26f,2.18f,6.42f);
+                titleCamera.transform.LookAt(p + new Vector3(-.39f,1.14f,.13f));
+                titleCamera.Lens.FieldOfView = 35f;
+            }
             titleCamera.Priority = next == GameState.Title ? 30 : 0;
             gameplayCamera.Priority = next == GameState.Title ? 0 : 20;
             if (hud != null) hud.RefreshState(next);
@@ -449,6 +575,7 @@ namespace CubeRift
 
         private void OnDestroy()
         {
+            Health.HeroHit -= Record.RecordHit;
             if (playerHealth != null) playerHealth.Died -= OnPlayerDied;
             if (Instance == this) Instance = null;
             Time.timeScale = 1f;

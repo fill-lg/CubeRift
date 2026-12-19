@@ -3,7 +3,7 @@ using UnityEngine;
 
 namespace CubeRift
 {
-    /// <summary>Self-contained, non-interactive boss status display for the active Rift Warden.</summary>
+    /// <summary>Self-contained, non-interactive boss status display for the active boss.</summary>
     [DisallowMultipleComponent]
     public sealed class BossHudController : MonoBehaviour
     {
@@ -18,15 +18,41 @@ namespace CubeRift
         private TMP_Text phaseText;
         private TMP_Text healthText;
         private BossBrain boss;
+        private TargetLockController targetLock;
+        private UnityEngine.UI.Image lockDiamond;
         private Health bossHealth;
         private GameFlow flow;
         private float nextBossSearch;
         private float nextRefresh;
         private int currentPhase = 1;
+        private float arrival, phasePulse;
+        private RectTransform panelRect, crest, leftWing, rightWing;
+        private CanvasGroup banner;
+        private UnityEngine.UI.Image echo;
+        private float echoHold;
+
+        private void AnimatePanel()
+        {
+            float dt = Time.deltaTime;
+            arrival = Mathf.Min(2f, arrival + dt);
+            phasePulse = Mathf.Max(0f, phasePulse - dt);
+            bool subtle = GameSettings.Current.ReducedFlashes;
+            float ready = Mathf.SmoothStep(0f, 1f, arrival / .46f);
+            panelRect.anchoredPosition = new Vector2(0, -12f + (subtle ? 0f : 96f * (1f-ready)));
+            float open = Mathf.SmoothStep(0f,1f,arrival/.58f) * (1f-Mathf.SmoothStep(0f,1f,(arrival-1.25f)/.5f));
+            banner.alpha = open;
+            float width = subtle ? 90f : 125f * open;
+            leftWing.sizeDelta = rightWing.sizeDelta = new Vector2(width,2f);
+            crest.localRotation = Quaternion.Euler(0,0,45f + (subtle ? 0f : (1f-ready)*90f));
+            phaseText.transform.localScale = Vector3.one * (subtle ? 1f : 1f+.14f*Mathf.Sin(phasePulse* Mathf.PI/.5f));
+            echoHold -= dt;
+            if (echoHold <= 0f) echo.fillAmount = Mathf.MoveTowards(echo.fillAmount,healthFill.fillAmount,dt*.63f);
+        }
 
         private void Awake()
         {
             BuildCanvas();
+            targetLock = Object.FindAnyObjectByType<TargetLockController>();
         }
 
         private void OnEnable()
@@ -70,7 +96,9 @@ namespace CubeRift
 
             bool alive = IsAlive(boss, bossHealth);
             SetPanelVisible(alive);
-            if (!alive || Time.unscaledTime < nextRefresh) return;
+            if (!alive) return;
+            AnimatePanel();
+            if (Time.unscaledTime < nextRefresh) return;
 
             nextRefresh = Time.unscaledTime + RefreshInterval;
             RefreshBoss();
@@ -83,8 +111,12 @@ namespace CubeRift
             {
                 Health health = candidates[i].GetComponent<Health>();
                 if (!IsAlive(candidates[i], health)) continue;
+                arrival = phasePulse = echoHold = 0f;
+                currentPhase = candidates[i].Phase;
+                healthFill.fillAmount = echo.fillAmount = health.Current / health.Maximum;
                 boss = candidates[i];
                 bossHealth = health;
+                RefreshLocalization();
                 nextRefresh = 0f;
                 return;
             }
@@ -100,17 +132,22 @@ namespace CubeRift
         {
             if (!IsAlive(boss, bossHealth)) return;
 
+            if (currentPhase != boss.Phase) phasePulse = .5f;
             currentPhase = Mathf.Clamp(boss.Phase, 1, 3);
             float maximum = Mathf.Max(1f, bossHealth.Maximum);
             float current = Mathf.Clamp(bossHealth.Current, 0f, maximum);
+            if (current / maximum < healthFill.fillAmount) echoHold = .2f;
             healthFill.fillAmount = Mathf.Clamp01(current / maximum);
             phaseText.text = Localization.T("boss.phase", currentPhase);
+            lockDiamond.enabled = targetLock != null && targetLock.Current == bossHealth;
             healthText.text = $"{Mathf.CeilToInt(current)} / {Mathf.CeilToInt(maximum)}";
+            if (bossHealth.CurrentShield > 0f)
+                healthText.text += $"   +{Mathf.CeilToInt(bossHealth.CurrentShield)} {Localization.T("enemy.shield")}";
         }
 
         private void RefreshLocalization()
         {
-            if (bossNameText != null) bossNameText.text = Localization.T("boss.name");
+            if (bossNameText != null) bossNameText.text = Localization.T(boss != null && boss.IsColossus ? "boss.colossus" : "boss.name");
             if (phaseText != null) phaseText.text = Localization.T("boss.phase", currentPhase);
         }
 
@@ -158,6 +195,21 @@ namespace CubeRift
             UnityEngine.UI.Image panel = MakeImage("BossPanel", canvasObject.transform,
                 new Vector2(0.5f, 1f), new Vector2(0f, -12f), new Vector2(560f, 80f), ink);
             panelRoot = panel.gameObject;
+            panelRect = panel.rectTransform;
+            var seal = new GameObject("WardenSeal", typeof(RectTransform), typeof(CanvasGroup));
+            seal.transform.SetParent(panelRoot.transform, false);
+            banner = seal.GetComponent<CanvasGroup>();
+            banner.alpha = 0;
+            Vector2 middle = new Vector2(.5f,.5f);
+            var sealRect = (RectTransform)seal.transform;
+            sealRect.anchoredPosition = Vector2.down*57f;
+            crest = MakeImage("Diamond",sealRect,middle,Vector2.zero,Vector2.one*19f,amber).rectTransform;
+            MakeImage("Inset",crest,middle,Vector2.zero,Vector2.one*12f,ink);
+            MakeImage("Heart",crest,middle,Vector2.zero,Vector2.one*7f,coral);
+            leftWing = MakeImage("Left",sealRect,middle,new Vector2(-20,0),Vector2.zero,amber).rectTransform;
+            rightWing = MakeImage("Right",sealRect,middle,new Vector2(20,0),Vector2.zero,amber).rectTransform;
+            leftWing.pivot = new Vector2(1,.5f);
+            rightWing.pivot = new Vector2(0,.5f);
 
             MakeImage("BossAccent", panelRoot.transform, new Vector2(0.5f, 1f), Vector2.zero,
                 new Vector2(560f, 3f), amber);
@@ -165,17 +217,27 @@ namespace CubeRift
                 new Vector2(0f, 1f), new Vector2(18f, -8f), new Vector2(360f, 29f),
                 TextAlignmentOptions.Left, FontStyles.Bold);
             bossNameText.characterSpacing = 5f;
+            lockDiamond = MakeImage("Locked", panelRoot.transform, middle,
+                new Vector2(-249f, -26f), new Vector2(9f, 9f), amber);
+            lockDiamond.rectTransform.localRotation = Quaternion.Euler(0, 0, 45f);
+            lockDiamond.enabled = false;
             phaseText = MakeText("BossPhase", panelRoot.transform, "PHASE 1 / 3", 15f, amber,
                 new Vector2(1f, 1f), new Vector2(-18f, -11f), new Vector2(150f, 24f),
                 TextAlignmentOptions.Right, FontStyles.Bold);
 
             UnityEngine.UI.Image bar = MakeImage("BossHealthBack", panelRoot.transform,
                 new Vector2(0f, 1f), new Vector2(18f, -43f), new Vector2(524f, 14f), barBack);
+            echo = MakeStretchImage("DamageEcho", bar.transform, amber, 2f);
+            echo.type = UnityEngine.UI.Image.Type.Filled;
+            echo.fillMethod = UnityEngine.UI.Image.FillMethod.Horizontal;
+            echo.fillOrigin = 0;
             healthFill = MakeStretchImage("BossHealthFill", bar.transform, coral, 2f);
             healthFill.type = UnityEngine.UI.Image.Type.Filled;
             healthFill.fillMethod = UnityEngine.UI.Image.FillMethod.Horizontal;
             healthFill.fillOrigin = (int)UnityEngine.UI.Image.OriginHorizontal.Left;
             healthFill.fillAmount = 1f;
+            foreach (float threshold in new[] { .30f, .65f })
+                MakeImage("PhaseNotch",bar.transform,middle,new Vector2((threshold-.5f)*520f,0),new Vector2(4,14),ink);
 
             healthText = MakeText("BossHealthText", panelRoot.transform, "0 / 0", 14f, secondaryText,
                 new Vector2(0.5f, 0f), new Vector2(0f, 5f), new Vector2(220f, 18f),

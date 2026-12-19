@@ -40,6 +40,12 @@ namespace CubeRift
             if (d == null || d.Version != Version || d.Depth < 1 || d.LocationDepth < 1 ||
                 d.RoomsInLocation < 4 || d.RoomsInLocation > 8 || d.RoomInLocation < 1 ||
                 d.RoomInLocation > d.RoomsInLocation || d.PlayerLevel < 1 || d.PlayerXP < 0 ||
+                d.LastTrialDepth < 0 || d.LastTrialDepth > d.Depth ||
+                d.LastCacheDepth < 0 || d.LastCacheDepth > d.LastTrialDepth ||
+                d.LastCampDepth < 0 || d.LastCampDepth > d.Depth ||
+                d.LastAltarDepth < 0 || d.LastAltarDepth > d.Depth ||
+                d.LastForgeDepth < 0 || d.LastForgeDepth > d.Depth ||
+                d.LastChestDepth < 0 || d.LastChestDepth > d.Depth || d.Gold < 0 || d.Gold > HeroProgression.MaxGold || d.Potions < 0 || d.Potions > HeroProgression.BagSize ||
                 d.PendingChoices < 0 || d.PendingChoices >= d.PlayerLevel ||
                 (d.Stage == GameState.Upgrade) != (d.PendingChoices > 0) ||
                 !(d.PlayerHP > 0 && d.PlayerHP <= d.PlayerMaxHP && d.PlayerMaxHP < float.PositiveInfinity) ||
@@ -50,6 +56,18 @@ namespace CubeRift
                 string.IsNullOrEmpty(d.CurrentMapNode) || d.VisitedMapNodes == null ||
                 d.Upgrades == null || d.ActiveRelics == null || d.ActiveRelics.Count > BossRelicSystem.MaxActiveRelics)
                 return false;
+            if (d.HasRecord)
+            {
+                if (d.Kills < 0 || d.Bosses < 0 || d.Bosses > d.Kills || d.Strikes < 0 ||
+                    d.ClearedRisks < 0 || d.ClearedRisks > d.LocationDepth ||
+                    !(d.BestCritical >= 0f && d.BestCritical < float.PositiveInfinity) ||
+                    d.FoundRelics == null || d.FoundRelics.Count > BossRelicCatalog.AllIds.Count) return false;
+                foreach (string id in d.FoundRelics)
+                    if (string.IsNullOrEmpty(id) || !Enum.IsDefined(typeof(BossRelicId), id)) return false;
+                if (d.RiskDepth != 0 &&
+                    !(d.RoomInLocation == 1 && d.Stage == GameState.RiftOpen && d.RiskDepth == d.Depth+1) &&
+                    !(d.RoomInLocation == 2 && d.Stage == GameState.Playing && d.RiskDepth == d.Depth)) return false;
+            }
             foreach (var id in d.Upgrades)
                 if (!Enum.IsDefined(typeof(HeroUpgradeId), id)) return false;
             foreach (var id in d.ActiveRelics)
