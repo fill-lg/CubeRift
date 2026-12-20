@@ -72,6 +72,23 @@ namespace CubeRift
             return numbers;
         }
 
+        private void Start()
+        {
+            // The HUD was inactive in Create. Let TMP initialize on a live
+            // canvas before combat, then hide the entries before rendering.
+            foreach (var e in entries)
+            {
+                if (e.Active) continue;
+                e.Root.gameObject.SetActive(true);
+                e.Value.SetText("0123456789");
+                e.Value.ForceMeshUpdate();
+                e.Caption.SetText("CRIT 123");
+                e.Caption.ForceMeshUpdate();
+                e.Value.text = e.Caption.text = string.Empty;
+                e.Root.gameObject.SetActive(false);
+            }
+        }
+
         private TextMeshProUGUI Label(RectTransform parent, TMP_FontAsset font, float offset)
         {
             var text = new GameObject("Label", typeof(RectTransform)).AddComponent<TextMeshProUGUI>();

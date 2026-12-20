@@ -11,7 +11,8 @@ namespace CubeRift
         private static Material shared;
         private readonly MeshRenderer renderer;
         private readonly MaterialPropertyBlock state = new MaterialPropertyBlock();
-        private HeroClass style;
+        private static readonly int Tint = Shader.PropertyToID("_Tint");
+        private int style;
 
         private AbilitySigil(Transform parent)
         {
@@ -36,6 +37,21 @@ namespace CubeRift
             return new AbilitySigil(parent);
         }
 
+        internal static void Prime(Vector3 position)
+        {
+            if (shared == null) return;
+            // Prepare the actual pipeline and vertex layout on the loading frame.
+            // Zero intensity keeps this single warm-up draw invisible.
+            var props = new MaterialPropertyBlock();
+            props.SetVector(Cast, Vector4.zero);
+            var draw = new RenderParams(shared)
+            {
+                matProps = props, shadowCastingMode = ShadowCastingMode.Off, receiveShadows = false
+            };
+            Graphics.RenderMesh(draw, VoxelGeometry.GroundQuad, 0,
+                Matrix4x4.TRS(position, Quaternion.identity, Vector3.one * .12f));
+        }
+
         internal static void ReleaseMaterial()
         {
             if (shared != null) Object.Destroy(shared);
@@ -45,16 +61,24 @@ namespace CubeRift
 
         internal void Show(HeroClass hero, float radius)
         {
-            style = hero;
+            style = (int)hero;
             renderer.transform.localScale = new Vector3(radius, 1f, radius);
             renderer.enabled = true;
             Draw(0f);
         }
 
+        internal void ShowPulse(float radius, Color tint)
+        {
+            style = -1;
+            state.SetColor(Tint, tint);
+            renderer.transform.localScale = new Vector3(radius, 1f, radius);
+            renderer.enabled = true;
+        }
+
         internal void Draw(float phase)
         {
             if (!renderer.enabled) return;
-            state.SetVector(Cast, new Vector4((int)style, Mathf.Clamp01(phase),
+            state.SetVector(Cast, new Vector4(style, Mathf.Clamp01(phase),
                 GameSettings.Current.ReducedFlashes ? .58f : 1f, 0f));
             renderer.SetPropertyBlock(state);
         }

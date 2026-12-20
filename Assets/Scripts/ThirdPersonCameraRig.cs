@@ -58,7 +58,8 @@ namespace CubeRift
                     float desiredYaw = Mathf.Atan2(fromTarget.x, fromTarget.z) * Mathf.Rad2Deg + 180f;
                     float blend = 1f - Mathf.Exp(-8f * Time.deltaTime);
                     orbital.HorizontalAxis.Value = Mathf.LerpAngle(orbital.HorizontalAxis.Value, desiredYaw, blend);
-                    orbital.VerticalAxis.Value = Mathf.Lerp(orbital.VerticalAxis.Value, 26f, blend);
+                    float close = 1f - Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(1.3f, 4.5f, fromTarget.magnitude));
+                    orbital.VerticalAxis.Value = Mathf.Lerp(orbital.VerticalAxis.Value, 26f + 10f * close, blend);
                 }
                 return;
             }

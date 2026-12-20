@@ -13,17 +13,17 @@ namespace CubeRift
         private readonly struct PoolKey : IEquatable<PoolKey>
         {
             private readonly ProjectileStyle style;
-            private readonly Material material;
+            internal readonly Material Material;
 
             public PoolKey(ProjectileStyle projectileStyle, Material projectileMaterial)
             {
                 style = projectileStyle;
-                material = projectileMaterial;
+                Material = projectileMaterial;
             }
 
-            public bool Equals(PoolKey other) => style == other.style && ReferenceEquals(material, other.material);
+            public bool Equals(PoolKey other) => style == other.style && ReferenceEquals(Material, other.Material);
             public override bool Equals(object obj) => obj is PoolKey other && Equals(other);
-            public override int GetHashCode() => ((int)style * 397) ^ (material != null ? material.GetHashCode() : 0);
+            public override int GetHashCode() => ((int)style * 397) ^ (ReferenceEquals(Material, null) ? 0 : Material.GetHashCode());
         }
 
         private static readonly Dictionary<PoolKey, Stack<CombatProjectile>> Pools =
@@ -38,8 +38,18 @@ namespace CubeRift
         private Health owner;
         private bool playerOwned, basicAttack;
         private bool checkLaunch;
+        private VolleyPlan.VolleyContact volley;
+
+        internal void JoinVolley(VolleyPlan.VolleyContact contacts)
+        {
+            volley = contacts;
+            volley.InFlight++;
+        }
+
         private Vector3 launchPoint;
         private float tipRadius;
+        // Between the half-width (.14) and half-diagonal (.198) of the spinning fire cube.
+        internal const float HostileRadius = .18f;
         private const float ArrowHeadWidth = .14f;
         private Vector3 direction;
         private float speed;
@@ -80,47 +90,23 @@ namespace CubeRift
             Vector3 normalizedDirection = travelDirection.sqrMagnitude > 0.000001f
                 ? travelDirection.normalized
                 : Vector3.forward;
-            EnsurePoolRoot();
             PoolKey key = new PoolKey(style, material);
-            if (!Pools.TryGetValue(key, out Stack<CombatProjectile> pool))
-            {
-                pool = new Stack<CombatProjectile>();
-                Pools.Add(key, pool);
-            }
-
+            Stack<CombatProjectile> pool = GetPool(key);
             CombatProjectile projectile = null;
-            while (pool.Count > 0)
-            {
-                CombatProjectile candidate = pool.Pop();
-                if (candidate == null) continue;
-                projectile = candidate;
-                break;
-            }
-
-            if (projectile == null)
-            {
-                GameObject root = new GameObject();
-                root.transform.SetParent(poolRoot, false);
-                projectile = root.AddComponent<CombatProjectile>();
-                projectile.poolKey = key;
-                projectile.BuildVisual(style, material);
-                totalCreated++;
-            }
+            while (pool.Count > 0 && projectile == null) projectile = pool.Pop();
+            if (projectile == null) projectile = Create(key, style, material, fromPlayer);
             else totalReused++;
-
-            projectile.gameObject.name = fromPlayer ? $"Hero_{style}_Projectile" : $"Enemy_{style}_Projectile";
-            projectile.transform.SetParent(poolRoot, false);
             projectile.transform.SetPositionAndRotation(origin, Quaternion.LookRotation(normalizedDirection, Vector3.up));
             projectile.owner = source;
             projectile.playerOwned = fromPlayer;
             projectile.basicAttack = basicAttack;
-            projectile.checkLaunch = fromPlayer && source != null;
+            projectile.checkLaunch = source != null;
             if (projectile.checkLaunch)
             {
                 var pos = source.transform.position;
                 projectile.launchPoint = new Vector3(pos.x, origin.y, pos.z);
             }
-            projectile.tipRadius = fromPlayer && style == ProjectileStyle.Arrow ? ArrowHeadWidth * .5f : 0f;
+            projectile.tipRadius = !fromPlayer ? HostileRadius : style == ProjectileStyle.Arrow ? ArrowHeadWidth * .5f : 0f;
             projectile.direction = normalizedDirection;
             projectile.speed = travelSpeed;
             projectile.damage = hitDamage;
@@ -138,9 +124,58 @@ namespace CubeRift
             return projectile;
         }
 
+        private static Stack<CombatProjectile> GetPool(PoolKey key)
+        {
+            EnsurePoolRoot();
+            if (!Pools.TryGetValue(key, out var pool))
+            {
+                pool = new Stack<CombatProjectile>(8);
+                Pools.Add(key, pool);
+            }
+            return pool;
+        }
+
+        private static CombatProjectile Create(PoolKey key, ProjectileStyle style, Material material, bool fromPlayer)
+        {
+            var root = new GameObject(fromPlayer ? $"Hero_{style}_Projectile" : $"Enemy_{style}_Projectile");
+            root.SetActive(false);
+            root.transform.SetParent(poolRoot, false);
+            var shot = root.AddComponent<CombatProjectile>();
+            shot.poolKey = key;
+            shot.BuildVisual(style, material);
+            ++totalCreated;
+            return shot;
+        }
+
+        internal static void Prepare(ProjectileStyle style, Material material, int count, bool hero)
+        {
+            var key = new PoolKey(style, material);
+            var pool = GetPool(key);
+            count = Mathf.Min(MaxPooledPerStyleAndMaterial, count);
+            while (pool.Count < count) pool.Push(Create(key, style, material, hero));
+        }
+
+        internal static void ClearRoom(List<Material> temporary)
+        {
+            if (poolRoot == null) return;
+            for (int i = poolRoot.childCount - 1; i >= 0; --i)
+            {
+                var shot = poolRoot.GetChild(i).GetComponent<CombatProjectile>();
+                if (shot == null) continue;
+                if (shot.gameObject.activeSelf) shot.Release();
+                // Boss and support materials belong to the room, not the whole run.
+                if (!temporary.Contains(shot.poolKey.Material)) continue;
+                Pools.Remove(shot.poolKey);
+                Destroy(shot.gameObject);
+            }
+        }
+
         private static void EnsurePoolRoot()
         {
             if (poolRoot != null) return;
+            // A scene reload can destroy inactive members without running Release.
+            Pools.Clear();
+            activeCount = totalReused = totalCreated = 0;
             poolRoot = new GameObject("ProjectilePool").transform;
         }
 
@@ -191,7 +226,10 @@ namespace CubeRift
             cube.transform.localPosition = position;
             cube.transform.localScale = scale;
             cube.AddComponent<MeshFilter>().sharedMesh = VoxelGeometry.Cube;
-            cube.AddComponent<MeshRenderer>().sharedMaterial = material;
+            var renderer = cube.AddComponent<MeshRenderer>();
+            renderer.sharedMaterial = material;
+            renderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            renderer.receiveShadows = false;
             return cube;
         }
 
@@ -204,8 +242,20 @@ namespace CubeRift
             if (checkLaunch)
             {
                 checkLaunch = false;
-                // The visual projectile starts in front of the hero. An enemy
-                // or wall touching the weapon may already contain that point.
+                // Sweep the gap from the shooter to the muzzle on both teams.
+                // SphereCast ignores initial overlap (point blank or radial launch).
+                if (!playerOwned)
+                {
+                    int count = Physics.OverlapSphereNonAlloc(launchPoint, tipRadius, overlapResults,
+                        ~0, QueryTriggerInteraction.Ignore);
+                    for (int i = 0; i < count; ++i)
+                    {
+                        var target = overlapResults[i].GetComponentInParent<Health>();
+                        if (target == null || target == owner || target.IsDead || !IsOpponent(target)) continue;
+                        Impact(launchPoint, target);
+                        return;
+                    }
+                }
                 Vector3 offset = transform.position - launchPoint;
                 if (offset.sqrMagnitude > .0001f &&
                     Sweep(launchPoint, offset.normalized, offset.magnitude, true)) return;
@@ -294,8 +344,17 @@ namespace CubeRift
                 target.GetComponent<VoxelActorAnimator>()?.TriggerHit();
                 HitStop.Trigger(0.04f);
             }
-            else target.TakeEnemyDamage(damage);
-            Debug.Log($"{label}: target={target.name} hp={target.Current} damage={applied:0.##}");
+            else
+            {
+                if (volley != null)
+                {
+                    if (volley.HitPlayer) return;
+                    volley.HitPlayer = true;
+                }
+                target.TakeEnemyDamage(damage);
+                if (target.Invulnerable) return;
+            }
+            if (RunSaveSystem.IsQaIsolated) Debug.Log($"{label}: target={target.name} hp={target.Current} damage={applied:0.##}");
         }
 
         private void Release()
@@ -307,8 +366,12 @@ namespace CubeRift
                 trail.enabled = false;
                 trail.Clear();
             }
+            if (volley != null)
+            {
+                volley.InFlight--;
+                volley = null;
+            }
             gameObject.SetActive(false);
-            transform.SetParent(poolRoot, false);
             activeCount = Mathf.Max(0, activeCount - 1);
             if (!Pools.TryGetValue(poolKey, out Stack<CombatProjectile> pool))
             {

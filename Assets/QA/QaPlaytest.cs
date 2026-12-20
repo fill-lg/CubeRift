@@ -9,6 +9,7 @@
 //
 // Steps (separated by ';' or new lines, '#' starts a comment; a value with spaces or ';' in "..." or '...'):
 //   wait S | waitlog TEXT [S] (until the game logs TEXT; lines since the previous step began count) | waitscene NAME [S] | timescale V | scene NAME (setup) | log TEXT
+//   rmbcheck                          isolated, uncapped frame sample before and during a primary skill
 //   shot NAME | shots N INTERVAL NAME | record SEC FPS NAME   (record: frames rec_NN_NAME_FFFF.png; unity-playtest.py encodes rec_NN_NAME.mp4)
 //   film SEC FPS NAME | endfilm    start a fixed-step recording in parallel with inputs, then wait for the last frame
 //   fightwatch [FPS]               sample the next combat room at hit/clear, optionally pace input by simulation frames
@@ -274,6 +275,94 @@ namespace QA
             return r;
         }
 
+        // Opt-in QA only. No captures, telemetry scans or file writes in the sample loop.
+        // Measure wall time so that combat hit-stop cannot look like a fast frame.
+        IEnumerator CheckPrimary()
+        {
+            EnsureMouse();
+            int previousLimit = Application.targetFrameRate;
+            int previousSync = QualitySettings.vSyncCount;
+            double pressedAt = -1;
+            int impacts = 0;
+            void Observe(string message, string stack, LogType type)
+            {
+                if (message.StartsWith("HERO ABILITY CAST:", StringComparison.Ordinal))
+                    pressedAt = Time.realtimeSinceStartupAsDouble;
+                if (message.StartsWith("HERO IMPACT:", StringComparison.Ordinal)) ++impacts;
+            }
+            var idle = new List<double>(4096);
+            var active = new List<double>(4096);
+            var impact = new List<double>(2048);
+            float oldTel = nextTel, oldResolve = nextResolve;
+            try
+            {
+                Application.logMessageReceived += Observe;
+                nextTel = nextResolve = float.PositiveInfinity;
+                QualitySettings.vSyncCount = 0;
+                Application.targetFrameRate = -1;
+                mousePos = new Vector2(Screen.width * .5f, Screen.height * .5f);
+                double start = Time.realtimeSinceStartupAsDouble, last = start;
+                bool clicked = false;
+                while (last - start < 2.15)
+                {
+                    yield return null;
+                    double now = Time.realtimeSinceStartupAsDouble;
+                    double ms = (now - last) * 1000;
+                    if (!clicked && last - start >= .25) idle.Add(ms);
+                    if (pressedAt >= 0)
+                    {
+                        double age = last - pressedAt;
+                        if (age < .86) active.Add(ms);
+                        if (age >= .16 && age <= .32) impact.Add(ms);
+                    }
+                    if (!clicked && now - start >= 1.15)
+                    {
+                        rmb = mouseDirty = clicked = true;
+                    }
+                    else if (rmb && now - start >= 1.24)
+                    {
+                        rmb = false;
+                        mouseDirty = true;
+                    }
+                    last = now;
+                }
+            }
+            finally
+            {
+                Application.logMessageReceived -= Observe;
+                rmb = false;
+                mouseDirty = true;
+                nextTel = oldTel;
+                nextResolve = oldResolve;
+                QualitySettings.vSyncCount = previousSync;
+                Application.targetFrameRate = previousLimit;
+            }
+
+            if (idle.Count < 4 || active.Count < 4 || impact.Count < 1)
+            {
+                Q("ERROR not enough frames or primary skill did not fire");
+                yield break;
+            }
+            string Summary(string label, List<double> frames)
+            {
+                frames.Sort();
+                return string.Format(IC, "{0}  n={1} mean_fps={2:F1} median_ms={3:F3} p95_ms={4:F3} max_ms={5:F3}",
+                    label, frames.Count, 1000 / frames.Average(), frames[frames.Count / 2],
+                    frames[(int)Math.Ceiling(.95 * frames.Count) - 1], frames[frames.Count - 1]);
+            }
+            File.WriteAllLines(Path.Combine(outDir, "RMB.txt"), new[]
+            {
+                $"CubeRift {Application.version} | {Application.platform} | {SystemInfo.graphicsDeviceType} | {Screen.width}x{Screen.height}",
+                $"First primary skill, no frame limit, audio muted. Enemy hits = {impacts}.",
+                Summary("Before", idle), Summary("Attack", active), Summary("Impact window", impact),
+                $"GPU: {SystemInfo.graphicsDeviceName}",
+                $"Frames over 16.67 ms: before={idle.Count(ms => ms > 1000d/60)} attack={active.Count(ms => ms > 1000d/60)}",
+                impacts == 0 ? "No target was hit. Do not compare this sample with a full contact run." :
+                    "One sample. Frame times include rendering, simulation and OS scheduling."
+            });
+            Q("RMB report saved");
+        }
+
         // ---------------------------------------------------------------- per frame: input state + telemetry
         void Update()
         {
@@ -457,6 +546,7 @@ namespace QA
                 case "wait": return WaitSec(F(w[1]));
                 case "waitlog": return WaitLog(Rest(step, 1, w.Length > 2 && IsNum(w[w.Length - 1]) ? 1 : 0), w.Length > 2 && IsNum(w[w.Length - 1]) ? F(w[w.Length - 1]) : 30f);
                 case "waitscene": return WaitScene(w[1], w.Length > 2 ? F(w[2]) : 60f);
+                case "rmbcheck": return CheckPrimary();
                 case "timescale": Time.timeScale = F(w[1]); return null;
                 case "scene": SceneManager.LoadScene(w[1]); return WaitFrames(3);
                 case "log": Q("NOTE " + Rest(step, 1, 0)); return null;
@@ -637,7 +727,7 @@ namespace QA
                 for (int i = 0; i < 8; ++i)
                 {
                     Vector3 position = player.transform.position + Vector3.right * (i - 4);
-                    spawnEffect.Invoke(null, new object[] { position, 0.6f, material, Color.white, 0.25f });
+                    spawnEffect.Invoke(null, new object[] { position, 0.6f, material, Color.white, 0.25f, null });
                     impact.Invoke(audio, new object[] { position, true });
                 }
                 var live = Resources.FindObjectsOfTypeAll(effect);

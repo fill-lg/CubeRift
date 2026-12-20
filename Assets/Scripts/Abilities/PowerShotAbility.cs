@@ -65,7 +65,7 @@ namespace CubeRift
         }
 
         private Vector3 ProjectileOrigin() =>
-            Owner.transform.position + Vector3.up * 1.25f + PlanarForward(Owner.transform.forward) * 0.7f;
+            Owner.ProjectileOrigin;
 
         private Vector3 AimDirection(Vector3 origin)
         {

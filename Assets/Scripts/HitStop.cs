@@ -14,7 +14,7 @@ namespace CubeRift
         public static bool Slowed => instance != null && instance.slowRemaining > 0f;
         public static void PerfectDodge()
         {
-            EnsureInstance();
+            Prepare();
             instance.slowRemaining = 0.38f;
             if (instance.remaining <= 0f) Time.timeScale = 0.42f;
         }
@@ -24,7 +24,7 @@ namespace CubeRift
         {
             if (duration <= 0f) return;
             if (Time.timeScale <= 0f) return; // paused: no hit-stop
-            EnsureInstance();
+            Prepare();
             instance.remaining = Mathf.Max(instance.remaining, duration);
             Time.timeScale = 0f;
         }
@@ -35,7 +35,7 @@ namespace CubeRift
             if (instance != null) instance.remaining = instance.slowRemaining = 0f;
         }
 
-        private static void EnsureInstance()
+        internal static void Prepare()
         {
             if (instance != null) return;
             GameObject go = new GameObject("HitStop");

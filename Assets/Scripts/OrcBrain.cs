@@ -18,6 +18,7 @@ namespace CubeRift
         private Health health;
         private EnemyUnit unit;
         private AshChieftain chief;
+        private MotionHistory motion;
         private BrainState state = BrainState.Idle;
         private const float Reach = 2.5f, Facing = .1f, SlamRadius = 3.4f;
         private const float SecondReach = 2.65f, SecondFacing = .05f, SecondDelay = .24f;
@@ -26,7 +27,7 @@ namespace CubeRift
         private float timer;
         private float pathTimer;
         private float attackDamage = 20f;
-        private float windupDuration = 0.85f;
+        private float windupDuration = 0.85f, activeWindup;
         private bool eliteModifiersApplied;
 
         private bool EliteGuard => unit.IsElite && unit.Archetype == EnemyArchetype.OrcGuard;
@@ -87,7 +88,11 @@ namespace CubeRift
             ConfigureAgent(agent.speed * 1.1f);
         }
 
-        private void Start() => agent.isStopped = true;
+        private void Start()
+        {
+            agent.isStopped = true;
+            motion = playerHealth.GetComponent<WarriorController>()?.Motion;
+        }
 
         private void Update()
         {
@@ -135,7 +140,16 @@ namespace CubeRift
                         pathTimer -= dt;
                         if (pathTimer <= 0f)
                         {
-                            agent.SetDestination(playerHealth.transform.position);
+                            Vector3 goal = playerHealth.transform.position;
+                            if (distance > 3.4f && motion != null)
+                            {
+                                Vector3 lead = motion.CutOff(toPlayer);
+                                if (lead.sqrMagnitude > .12f &&
+                                    NavMesh.SamplePosition(goal + lead, out var intercept, .55f, agent.areaMask) &&
+                                    !agent.Raycast(intercept.position, out _))
+                                    goal = intercept.position;
+                            }
+                            agent.SetDestination(goal);
                             pathTimer = RepathInterval;
                         }
                     }
@@ -164,11 +178,14 @@ namespace CubeRift
         private void BeginWindup()
         {
             state = BrainState.Windup;
-            timer = windupDuration;
+            // Repeated same-direction rolls invite a held swing. The warning
+            // and animation get exactly the same extra time as the hit test.
+            activeWindup = windupDuration + (motion != null && motion.RepeatingDodge ? .16f : 0f);
+            timer = activeWindup;
             agent.isStopped = true;
             attackIndicator.SetActive(true);
             ShowSwing(0f);
-            animator.TriggerWindup(windupDuration);
+            animator.TriggerWindup(activeWindup);
         }
 
         private void UpdateWindup(Vector3 toPlayer, float distance, float dt)
@@ -176,7 +193,7 @@ namespace CubeRift
             FacePlayer(toPlayer);
             animator.SetMove(0f);
             timer -= dt;
-            float charge = 1f - Mathf.Clamp01(timer / windupDuration);
+            float charge = 1f - Mathf.Clamp01(timer / activeWindup);
             ShowSwing(charge);
             if (timer > 0f) return;
 

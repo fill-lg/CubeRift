@@ -45,6 +45,7 @@ namespace CubeRift
         }
 
         internal static event Action<Health, float, float, bool, bool> HeroHit;
+        internal float LastHeroHitTime { get; private set; } = float.NegativeInfinity;
         private float nextSparkTime;
         private const float CriticalMultiplier = 1.5f;
 
@@ -106,7 +107,7 @@ namespace CubeRift
                     chain = 0;
                     Finisher = true;
                     amount *= 1.25f;
-                    Debug.Log("COMBO FINISHER");
+                    if (RunSaveSystem.IsQaIsolated) Debug.Log("COMBO FINISHER");
                 }
             }
             return ApplyDamage(amount, true);
@@ -125,7 +126,7 @@ namespace CubeRift
                 CurrentShield -= absorbed;
                 TotalShieldAbsorbed += absorbed;
                 if (CurrentShield <= 0f) ShieldRemaining = 0f;
-                Debug.Log($"SHIELD ABSORB: target={name} absorbed={absorbed:0.0} remaining={CurrentShield:0.0}");
+                if (RunSaveSystem.IsQaIsolated) Debug.Log($"SHIELD ABSORB: target={name} absorbed={absorbed:0.0} remaining={CurrentShield:0.0}");
             }
             Current = Mathf.Max(0f, Current - (amount - absorbed));
             float lost = before - Current;
@@ -140,8 +141,9 @@ namespace CubeRift
                 }
                 if (fromHero)
                 {
+                    if (lost > 0f || absorbed > 0f) LastHeroHitTime = Time.time;
                     HeroHit?.Invoke(this, lost, absorbed, critical, boss);
-                    Debug.Log($"HERO IMPACT: target={name} crit={(critical ? 1 : 0)} hp_lost={lost:0.##} shield={absorbed:0.##} remaining={Current:0.##}");
+                    if (RunSaveSystem.IsQaIsolated) Debug.Log($"HERO IMPACT: target={name} crit={(critical ? 1 : 0)} hp_lost={lost:0.##} shield={absorbed:0.##} remaining={Current:0.##}");
                 }
             }
             Changed?.Invoke(Current, maximum);
@@ -158,7 +160,7 @@ namespace CubeRift
                 HitStop.Trigger(0.1f);
                 CameraShake.Shake(0.15f, 0.15f);
                 DamageFlash.Flash(0.3f);
-                Debug.Log($"HIT FEEDBACK: target={name} hit_stop=0.1 camera_shake=0.15 damage_flash=0.3");
+                if (RunSaveSystem.IsQaIsolated) Debug.Log($"HIT FEEDBACK: target={name} hit_stop=0.1 camera_shake=0.15 damage_flash=0.3");
             }
             return lost + absorbed;
         }
@@ -167,6 +169,7 @@ namespace CubeRift
         {
             float previous = Current;
             maximum = Mathf.Max(1f, value);
+            if (restoreHealth) LastHeroHitTime = float.NegativeInfinity;
             Current = restoreHealth ? maximum : Mathf.Min(maximum, previous + healAmount);
             Changed?.Invoke(Current, maximum);
         }
@@ -198,6 +201,7 @@ namespace CubeRift
             Current = Mathf.Clamp(hp, 0f, maximum);
             CurrentShield = 0f;
             ShieldRemaining = 0f;
+            LastHeroHitTime = float.NegativeInfinity;
             ResetMeleeWindow();
             invulnerable = false;
             Changed?.Invoke(Current, maximum);

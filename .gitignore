@@ -39,6 +39,10 @@ crashlytics-build.properties
 Thumbs.db
 Desktop.ini
 
+# Python caches from the QA tools
+__pycache__/
+*.pyc
+
 # Local QA output; reusable QA scripts and Unity QA sources remain tracked
 QA/*/
 QA/*.png

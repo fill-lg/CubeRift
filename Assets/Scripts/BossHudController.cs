@@ -16,6 +16,8 @@ namespace CubeRift
         private UnityEngine.UI.Image healthFill;
         private TMP_Text bossNameText;
         private TMP_Text phaseText;
+        private TMP_Text warningText;
+        private string warningKey;
         private TMP_Text healthText;
         private BossBrain boss;
         private TargetLockController targetLock;
@@ -98,6 +100,11 @@ namespace CubeRift
             SetPanelVisible(alive);
             if (!alive) return;
             AnimatePanel();
+            if (warningKey != boss.WarningKey)
+            {
+                warningKey = boss.WarningKey;
+                warningText.text = warningKey == null ? string.Empty : Localization.T(warningKey);
+            }
             if (Time.unscaledTime < nextRefresh) return;
 
             nextRefresh = Time.unscaledTime + RefreshInterval;
@@ -147,6 +154,7 @@ namespace CubeRift
 
         private void RefreshLocalization()
         {
+            if (warningText != null && warningKey != null) warningText.text = Localization.T(warningKey);
             if (bossNameText != null) bossNameText.text = Localization.T(boss != null && boss.IsColossus ? "boss.colossus" : "boss.name");
             if (phaseText != null) phaseText.text = Localization.T("boss.phase", currentPhase);
         }
@@ -239,6 +247,9 @@ namespace CubeRift
             foreach (float threshold in new[] { .30f, .65f })
                 MakeImage("PhaseNotch",bar.transform,middle,new Vector2((threshold-.5f)*520f,0),new Vector2(4,14),ink);
 
+            warningText = MakeText("BossWarning", panelRoot.transform, "", 14f, amber,
+                new Vector2(1f, 0f), new Vector2(-18f, 5f), new Vector2(153f, 18f),
+                TextAlignmentOptions.Right, FontStyles.Bold);
             healthText = MakeText("BossHealthText", panelRoot.transform, "0 / 0", 14f, secondaryText,
                 new Vector2(0.5f, 0f), new Vector2(0f, 5f), new Vector2(220f, 18f),
                 TextAlignmentOptions.Center, FontStyles.Normal);

@@ -234,6 +234,7 @@ namespace CubeRift
             enemies.Clear();
             DropItem.ClearRoom();
             HeroAbilityEffect.ClearRoom();
+            CombatProjectile.ClearRoom(runtimeMaterials);
             ReleaseRoomBatches();
             ClearRuntimeMaterials();
 
@@ -491,6 +492,7 @@ namespace CubeRift
             float damage = 24f + (Depth - 1) * 0.8f + (LocationDepth - 1) * 2f;
             float speed = Mathf.Min(3.8f, 3.2f + (Depth - 1) * 0.03f);
             Material projectile = Variant(runeSource, Theme.For(dimension).Rune, 1.8f);
+            CombatProjectile.Prepare(ProjectileStyle.Fire, projectile, 16, false);
             boss.Configure(playerHealth, actorAnimator, visualRoot, warning != null ? warning.gameObject : null,
                 projectile, damage, speed, Depth);
             CreateSwingWarning();
@@ -1018,6 +1020,7 @@ namespace CubeRift
             if (runtimeNavigation != null) Destroy(runtimeNavigation);
             if (sky != null) Destroy(sky);
             AbilitySigil.ReleaseMaterial();
+            VolleyPlan.ReleaseMaterial();
             if (swingMaterial != null) Destroy(swingMaterial);
         }
 

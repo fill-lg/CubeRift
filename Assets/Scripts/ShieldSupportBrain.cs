@@ -46,6 +46,8 @@ namespace CubeRift
         private bool eliteModifiersApplied;
         private bool ownsSpecial;
         private bool destroying;
+        private VolleyPlan volley;
+        private RangedFootwork footwork;
 
         public int ShieldsGranted { get; private set; }
         public string TargetName => IsChanneling ? shieldTargetName : "None";
@@ -59,6 +61,8 @@ namespace CubeRift
             agent = GetComponent<NavMeshAgent>();
             health = GetComponent<Health>();
             unit = GetComponent<EnemyUnit>();
+            volley = new VolleyPlan(health, playerHealth, false);
+            footwork = new RangedFootwork(agent, playerHealth.transform);
             health.Died += Die;
             health.Changed += OnHealthChanged;
             CacheIndicator();
@@ -186,14 +190,15 @@ namespace CubeRift
                 shieldCooldown = candidate != null ? 0.5f : 0.75f;
             }
 
-            if (attackCooldown <= 0f && playerDistance >= 4.5f && playerDistance <= 15f && HasLineOfSight())
+            bool clear = playerDistance <= 15f && HasLineOfSight();
+            bool close = playerDistance < MinimumPlayerDistance;
+            if (attackCooldown <= 0f && clear && (playerDistance >= 4.5f || !footwork.CanRetreat))
             {
                 BeginAttackWindup();
                 return;
             }
 
-            bool shouldMove = playerDistance < MinimumPlayerDistance || playerDistance > MaximumPlayerDistance;
-            if (!shouldMove)
+            if (clear && ((!close && playerDistance <= MaximumPlayerDistance) || (close && !footwork.CanRetreat)))
             {
                 StopAgent();
                 animator?.SetMove(0f);
@@ -201,28 +206,12 @@ namespace CubeRift
                 return;
             }
 
-            agent.isStopped = false;
             pathTimer -= dt;
             if (pathTimer <= 0f)
             {
                 pathTimer = RepathInterval;
-                Vector3 desired;
-                if (playerDistance < MinimumPlayerDistance)
-                {
-                    Vector3 away = toPlayer.sqrMagnitude > 0.001f ? -toPlayer.normalized : -transform.forward;
-                    desired = transform.position + away * 4f;
-                    if (NavMesh.SamplePosition(desired, out NavMeshHit retreatHit, 4f, NavMesh.AllAreas))
-                        desired = retreatHit.position;
-                }
-                else
-                {
-                    Vector3 towardPlayer = toPlayer.sqrMagnitude > 0.001f ? toPlayer.normalized : transform.forward;
-                    desired = playerHealth.transform.position - towardPlayer * 8f;
-                    if (!NavMesh.SamplePosition(desired, out NavMeshHit approachHit, 4f, NavMesh.AllAreas))
-                        desired = playerHealth.transform.position;
-                    else desired = approachHit.position;
-                }
-                agent.SetDestination(desired);
+                if (clear && close) footwork.Retreat(toPlayer);
+                else footwork.Approach();
             }
             animator?.SetMove(agent.velocity.magnitude / Mathf.Max(0.1f, agent.speed));
         }
@@ -359,8 +348,8 @@ namespace CubeRift
             state = BrainState.AttackWindup;
             timer = windupDuration;
             StopAgent();
-            RestoreIndicatorMaterials();
-            ShowIndicator();
+            volley.Begin(1, 0, 11.5f, 24f);
+            volley.Update(timer, windupDuration);
             animator?.TriggerWindup(windupDuration);
         }
 
@@ -370,24 +359,15 @@ namespace CubeRift
             StopAgent();
             animator?.SetMove(0f);
             timer -= dt;
-            UpdateIndicator(windupDuration);
+            volley.Update(timer, windupDuration);
             if (timer > 0f) return;
 
             HideIndicator();
             animator?.TriggerAttack();
-            if (playerDistance <= 16f && HasLineOfSight()) Cast();
+            volley.Fire(attackDamage, ProjectileStyle.Arcane, shieldMaterial);
             attackCooldown = 3.4f;
             timer = 0.75f;
             state = BrainState.AttackRecover;
-        }
-
-        private void Cast()
-        {
-            Vector3 origin = transform.position + Vector3.up * 1.4f + transform.forward * 0.65f;
-            Vector3 target = playerHealth.transform.position + Vector3.up * 1.05f;
-            Vector3 direction = (target - origin).normalized;
-            CombatProjectile.Spawn(health, false, origin, direction, 11.5f, attackDamage, 24f, 0f,
-                ProjectileStyle.Arcane, shieldMaterial);
         }
 
         private bool HasLineOfSight()
@@ -455,6 +435,7 @@ namespace CubeRift
 
         private void HideIndicator()
         {
+            volley?.Hide();
             RestoreIndicatorMaterials();
             if (attackIndicator == null) return;
             attackIndicator.SetActive(false);
@@ -514,6 +495,7 @@ namespace CubeRift
         private void OnDestroy()
         {
             destroying = true;
+            volley?.Release();
             CancelChannel("destroy");
             UnsubscribeShieldTarget();
             if (health != null)

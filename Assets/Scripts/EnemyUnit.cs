@@ -21,6 +21,7 @@ namespace CubeRift
         private Transform eliteRing;
         private Transform eliteCrown;
         private float crownHeight;
+        private Renderer[] crownParts;
 
         public const int CollisionLayer = 8;
 
@@ -94,6 +95,19 @@ namespace CubeRift
                 tooth.transform.localRotation = Quaternion.Euler(0f, -angle * Mathf.Rad2Deg, Mathf.Cos(angle) * -10f);
                 tooth.transform.localScale = new Vector3(0.13f, i == 0 ? 0.46f : 0.34f, 0.13f);
             }
+            crownParts = eliteCrown.GetComponentsInChildren<Renderer>(true);
+        }
+
+        // Promotion can happen after the label has awakened. Keep the references
+        // here and measure the animated mesh only while its card is visible.
+        internal bool TryGetCrownBounds(out Bounds bounds)
+        {
+            bounds = default;
+            if (eliteCrown == null || crownParts == null || crownParts.Length == 0) return false;
+            bounds = crownParts[0].bounds;
+            for (int i = 1; i < crownParts.Length; i++)
+                bounds.Encapsulate(crownParts[i].bounds);
+            return true;
         }
 
         private static GameObject EliteCube(string name, Transform parent, Material material)
