@@ -1,21 +1,22 @@
-using System.Globalization;
 using System;
 using System.IO;
-using System.Text;
 using UnityEngine;
 
 namespace CubeRift
 {
     /// <summary>
     /// Atomic save/reload of the active run. Lives alongside -qaOut isolation:
-    /// QA runs never touch the real player profile. Invalid JSON is backed up as
-    /// .bak and replaced with defaults.
+    /// QA runs never touch the real player profile. The previous checkpoint lives
+    /// in .bak. A version mismatch or inaccessible file disables persistence.
     /// </summary>
     public static class RunSaveSystem
     {
         private const int Version = 2;
         private static string savePath;
         private static bool qaIsolated;
+        private static SaveFile storage;
+        private static SaveFile Storage => storage ??= new SaveFile(CurrentSavePath,
+            message => Debug.LogWarning("RUN SAVE " + message));
 
         public static string CurrentSavePath
         {
@@ -80,80 +81,59 @@ namespace CubeRift
         public static bool SaveExists()
         {
             EnsurePath();
-            return File.Exists(savePath);
+            return File.Exists(savePath) || File.Exists(savePath + ".bak");
         }
 
         /// <summary>Save the current run state. Called at checkpoints.</summary>
         public static void SaveRun(RunSaveData data)
         {
-            if (data == null) return;
-            EnsurePath();
-            string temporary = savePath + ".tmp";
+            if (data == null || !Storage.CanWrite) return;
+            if (!Valid(data))
+            {
+                Debug.LogWarning("RUN SAVE skipped invalid checkpoint");
+                return;
+            }
             try
             {
-                string directory = Path.GetDirectoryName(savePath);
-                if (!string.IsNullOrEmpty(directory)) Directory.CreateDirectory(directory);
-                File.WriteAllText(temporary, JsonUtility.ToJson(data, true), new UTF8Encoding(false));
-
-                if (File.Exists(savePath))
-                {
-                    try { File.Replace(temporary, savePath, null); }
-                    catch (IOException) { File.Delete(savePath); File.Move(temporary, savePath); }
-                    catch (PlatformNotSupportedException) { File.Delete(savePath); File.Move(temporary, savePath); }
-                }
-                else File.Move(temporary, savePath);
-
+                Storage.Write(JsonUtility.ToJson(data, true));
                 Debug.Log($"RUN SAVE: path={savePath} depth={data.Depth} location={data.LocationDepth} room={data.RoomInLocation} qa_isolated={qaIsolated}");
             }
             catch (Exception exception)
             {
                 Debug.LogError($"RUN SAVE ERROR: path={savePath} error={exception.Message}");
-                try { if (File.Exists(temporary)) File.Delete(temporary); } catch { }
             }
         }
 
-        /// <summary>Load the saved run, or null if no save exists or it is invalid.</summary>
+        private static RunSaveData Decode(string json)
+        {
+            var data = new RunSaveData { Version = int.MinValue };
+            JsonUtility.FromJsonOverwrite(json, data);
+            if (data.Version != int.MinValue && data.Version != Version)
+                throw new NotSupportedException($"Unsupported run version {data.Version}");
+            return Valid(data) ? data : null;
+        }
+
+        /// <summary>Load the checkpoint, recovering its predecessor if missing or damaged.</summary>
         public static RunSaveData LoadRun()
         {
-            EnsurePath();
-            if (!File.Exists(savePath)) return null;
+            RunSaveData data = Storage.Load(Decode);
+            if (data != null)
+                Debug.Log($"RUN LOAD: path={savePath} depth={data.Depth} location={data.LocationDepth} room={data.RoomInLocation} qa_isolated={qaIsolated}");
+            return data;
+        }
 
+        /// <summary>Forget both generations when the player starts over or is defeated.</summary>
+        public static void DeleteRun()
+        {
+            if (!Storage.CanWrite) return;
             try
             {
-                string json = File.ReadAllText(savePath, Encoding.UTF8);
-                RunSaveData data = JsonUtility.FromJson<RunSaveData>(json);
-                if (!Valid(data))
-                    throw new InvalidDataException("Unsupported or incomplete run save JSON");
-                Debug.Log($"RUN LOAD: path={savePath} depth={data.Depth} location={data.LocationDepth} room={data.RoomInLocation} qa_isolated={qaIsolated}");
-                return data;
+                Storage.Delete();
+                Debug.Log($"RUN SAVE DELETED: path={savePath}");
             }
             catch (Exception exception)
             {
-                Debug.LogWarning($"RUN SAVE CORRUPT: {exception.Message}; backing up and discarding");
-                try
-                {
-                    string backup = savePath + ".corrupt-" +
-                        DateTime.UtcNow.ToString("yyyyMMdd-HHmmss-fff", CultureInfo.InvariantCulture) + ".bak";
-                    File.Copy(savePath, backup, false);
-                    Debug.Log($"RUN SAVE CORRUPT BACKUP: path={backup}");
-                }
-                catch (Exception backupError)
-                {
-                    Debug.LogWarning($"RUN SAVE CORRUPT BACKUP FAILED: {backupError.Message}");
-                    return null;
-                }
-                try { File.Delete(savePath); } catch { }
-                return null;
-            }
-        }
-
-        /// <summary>Delete the saved run (e.g. after a completed run or new run start).</summary>
-        public static void DeleteRun()
-        {
-            EnsurePath();
-            if (File.Exists(savePath))
-            {
-                try { File.Delete(savePath); Debug.Log($"RUN SAVE DELETED: path={savePath}"); } catch { }
+                Debug.LogWarning("RUN SAVE DELETE FAILED: " + exception.Message);
             }
         }
 

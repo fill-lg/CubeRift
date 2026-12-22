@@ -16,6 +16,7 @@
 .vscode/
 .idea/
 *.csproj
+!QA/SaveSmoke.csproj
 *.sln
 *.slnx
 *.suo

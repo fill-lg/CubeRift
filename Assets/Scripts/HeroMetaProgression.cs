@@ -62,6 +62,7 @@ namespace CubeRift
         private const int SaveVersion = 1;
         private static HeroMetaSaveData data;
         private static string savePath;
+        private static SaveFile storage;
 
         public static string CurrentSavePath
         {
@@ -232,37 +233,37 @@ namespace CubeRift
 
         private static HeroMetaSaveData NewSave() => new HeroMetaSaveData { Version = SaveVersion };
 
+        private static HeroMetaSaveData Decode(string json)
+        {
+            // Unity can create nested objects for absent fields. Sentinels distinguish
+            // an incomplete v1 profile from a valid, untouched rank-one class.
+            var profile = new HeroMetaSaveData { Version = int.MinValue };
+            profile.Warrior.Rank = profile.Archer.Rank = profile.Mage.Rank = int.MinValue;
+            JsonUtility.FromJsonOverwrite(json, profile);
+            if (profile.Version == int.MinValue) return null;
+            if (profile.Version != SaveVersion)
+                throw new NotSupportedException($"Unsupported meta-progression version {profile.Version}");
+            if (profile.Warrior == null || profile.Archer == null || profile.Mage == null ||
+                profile.Warrior.Rank == int.MinValue || profile.Archer.Rank == int.MinValue ||
+                profile.Mage.Rank == int.MinValue) return null;
+            Validate(profile.Warrior);
+            Validate(profile.Archer);
+            Validate(profile.Mage);
+            return profile;
+        }
+
         private static void EnsureLoaded()
         {
             if (data != null) return;
             savePath = ResolveSavePath();
-            bool recover = false;
-            if (File.Exists(savePath))
-            {
-                try
-                {
-                    data = JsonUtility.FromJson<HeroMetaSaveData>(File.ReadAllText(savePath));
-                    if (data == null || data.Version != SaveVersion || data.Warrior == null || data.Archer == null || data.Mage == null)
-                        throw new InvalidDataException("Unsupported or incomplete meta-progression save");
-                    Validate(data.Warrior);
-                    Validate(data.Archer);
-                    Validate(data.Mage);
-                }
-                catch (Exception exception)
-                {
-                    Debug.LogWarning($"META SAVE RECOVERED: {exception.Message}");
-                    recover = true;
-                    try { File.Copy(savePath, savePath + ".corrupt", true); }
-                    catch (Exception backupError) { Debug.LogWarning("META SAVE BACKUP FAILED: " + backupError.Message); }
-                    data = null;
-                }
-            }
+            storage = new SaveFile(savePath, message => Debug.LogWarning("META SAVE " + message));
+            data = storage.Load(Decode);
             if (data == null)
             {
                 data = NewSave();
                 SaveLoaded();
             }
-            Debug.Log($"META PROFILE LOADED: path={savePath} recovered={(recover ? 1 : 0)} " +
+            Debug.Log($"META PROFILE LOADED: path={savePath} writable={storage.CanWrite} " +
                 $"warrior={data.Warrior.Rank}:{data.Warrior.Experience} archer={data.Archer.Rank}:{data.Archer.Experience} mage={data.Mage.Rank}:{data.Mage.Experience}");
         }
 
@@ -279,21 +280,15 @@ namespace CubeRift
 
         private static void SaveLoaded()
         {
-            string temporary = savePath + ".tmp";
+            if (!storage.CanWrite) return;
             try
             {
-                string directory = Path.GetDirectoryName(savePath);
-                if (!string.IsNullOrEmpty(directory)) Directory.CreateDirectory(directory);
-                File.WriteAllText(temporary, JsonUtility.ToJson(data, true));
-                if (File.Exists(savePath)) File.Replace(temporary, savePath, null);
-                else File.Move(temporary, savePath);
+                storage.Write(JsonUtility.ToJson(data, true));
                 Debug.Log($"META SAVED: path={savePath}");
             }
             catch (Exception exception)
             {
                 Debug.LogError($"META SAVE ERROR: {exception.Message}");
-                try { if (File.Exists(temporary)) File.Delete(temporary); }
-                catch { }
             }
         }
 

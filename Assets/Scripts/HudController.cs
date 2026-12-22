@@ -65,7 +65,7 @@ namespace CubeRift
 
         private void CreateContinueButton()
         {
-            if (GameFlow.PendingResume != null || !RunSaveSystem.SaveExists() || RunSaveSystem.LoadRun() == null) return;
+            if (GameFlow.PendingResume != null || RunSaveSystem.LoadRun() == null) return;
             RectTransform rect = startButton.GetComponent<RectTransform>();
             float width = (rect.sizeDelta.x - 16f) / 2f;
             rect.sizeDelta = new Vector2(width, rect.sizeDelta.y);
