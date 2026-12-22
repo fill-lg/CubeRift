@@ -1,0 +1,73 @@
+wait 1
+wait .25
+film 21 30 continue
+wait 1.15
+key Enter
+wait 1.32
+key B
+wait .6
+down W
+wait 3.28
+up W
+key Q
+key E
+wait .3
+rclick .5 .5
+wait .38
+mdown
+mup
+wait .34
+mdown
+mup
+wait .34
+mdown
+mup
+wait .34
+mdown
+mup
+wait .34
+down D
+key Space
+wait .12
+up D
+key Q
+down W
+wait .39
+up W
+mdown
+mup
+wait .35
+mdown
+mup
+wait .35
+mdown
+mup
+wait .35
+mdown
+mup
+wait .35
+key E
+wait .36
+rclick .5 .5
+wait .45
+mdown
+mup
+wait .39
+mdown
+mup
+wait .39
+mdown
+mup
+wait .39
+mdown
+mup
+wait .39
+mdown
+mup
+wait .39
+mdown
+mup
+wait .39
+endfilm
+tel
+quit

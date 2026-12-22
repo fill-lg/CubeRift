@@ -1,0 +1,50 @@
+wait 1
+wait .25
+film 17 30 start
+wait .85
+key Digit2
+wait .55
+key Digit3
+wait .55
+key Digit1
+wait .35
+key Enter
+wait .75
+key Q
+down W
+wait .76
+up W
+key E
+wait .34
+rclick .5 .5
+wait .37
+mdown
+mup
+wait .37
+mdown
+mup
+wait .37
+mdown
+mup
+wait .37
+mdown
+mup
+wait .37
+mdown
+mup
+wait .37
+mdown
+mup
+wait .37
+wait 1.65
+key Digit1
+wait 1.35
+key M
+wait 1.55
+key Escape
+wait .38
+key Digit2
+wait .65
+endfilm
+tel
+quit

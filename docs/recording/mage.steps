@@ -1,0 +1,29 @@
+wait 1
+wait .25
+key Digit3
+wait .4
+film 9 30 mage
+wait .92
+key Enter
+wait .6
+key Q
+wait .15
+mdown
+mup
+wait .64
+key E
+wait .69
+rclick .5 .5
+wait .52
+mdown
+mup
+wait .68
+mdown
+mup
+wait .72
+mdown
+mup
+wait .65
+endfilm
+tel
+quit
