@@ -2,7 +2,8 @@
     "name": "QA.Playtest",
     "rootNamespace": "QA",
     "references": [
-        "Unity.InputSystem"
+        "Unity.InputSystem",
+        "CubeRift.Runtime"
     ],
     "includePlatforms": [],
     "excludePlatforms": [],

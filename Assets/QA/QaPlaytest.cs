@@ -317,6 +317,8 @@ namespace QA
         // ---------------------------------------------------------------- logging
         void Q(string line)
         {
+            // OnLog skips our own messages: count failed QA commands here.
+            if (line.StartsWith("ERROR ", StringComparison.Ordinal)) errorsSeen++;
             string l = "QA " + line;
             try { qaLog?.WriteLine(l); } catch { }
             Debug.Log(l);
@@ -628,8 +630,7 @@ namespace QA
             if (action == "burst")
             {
                 // In the isolated QA scene, exercise overflow and reuse without relying on enemy AI.
-                var effect = health.GetType().Assembly.GetType("CubeRift.HeroAbilityEffect");
-                var spawnEffect = effect.GetMethod("Spawn", BindingFlags.Static | BindingFlags.Public);
+                var effect = typeof(CubeRift.HeroAbilityEffect);
                 var material = player.GetComponentInChildren<MeshRenderer>().sharedMaterial;
                 var audio = FindAll<MonoBehaviour>().First(x => x != null && x.GetType().Name == "DimensionAudioController");
                 var impact = audio.GetType().GetMethod("OnProjectileImpact", BindingFlags.Instance | BindingFlags.NonPublic);
@@ -637,7 +638,7 @@ namespace QA
                 for (int i = 0; i < 8; ++i)
                 {
                     Vector3 position = player.transform.position + Vector3.right * (i - 4);
-                    spawnEffect.Invoke(null, new object[] { position, 0.6f, material, Color.white, 0.25f });
+                    CubeRift.HeroAbilityEffect.Spawn(position, 0.6f, material, Color.white, 0.25f);
                     impact.Invoke(audio, new object[] { position, true });
                 }
                 var live = Resources.FindObjectsOfTypeAll(effect);
