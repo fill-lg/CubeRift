@@ -1,0 +1,130 @@
+{
+  "date": "2026-12-22",
+  "sourceCommit": "17d2c802991c0510a5cb8061d913ceb27b8683d3",
+  "platform": "macOS 27.3 arm64 / Apple M4 Pro",
+  "unity": "6000.6.12f1",
+  "build": {
+    "errors": 0,
+    "warnings": 0
+  },
+  "dotnetSaveSmoke": {
+    "passed": 10
+  },
+  "intentionalUnknownStep": {
+    "expectedErrors": 1,
+    "observedErrors": 1
+  },
+  "jobs": 2,
+  "playerCases": [
+    {
+      "case": "motion_test",
+      "exit": 0,
+      "seconds": 43.4
+    },
+    {
+      "case": "altar_test",
+      "exit": 0,
+      "seconds": 27.6
+    },
+    {
+      "case": "arena_seed_test",
+      "exit": 0,
+      "seconds": 12.0
+    },
+    {
+      "case": "balance_test routes",
+      "exit": 0,
+      "seconds": 27.6
+    },
+    {
+      "case": "balance_test risk",
+      "exit": 0,
+      "seconds": 21.2
+    },
+    {
+      "case": "balance_test results",
+      "exit": 0,
+      "seconds": 22.4
+    },
+    {
+      "case": "checkpoint_test",
+      "exit": 0,
+      "seconds": 47.4
+    },
+    {
+      "case": "chest_test",
+      "exit": 0,
+      "seconds": 23.6
+    },
+    {
+      "case": "class_balance_test",
+      "exit": 0,
+      "seconds": 43.9
+    },
+    {
+      "case": "forge_test",
+      "exit": 0,
+      "seconds": 22.3
+    },
+    {
+      "case": "impact_test",
+      "exit": 0,
+      "seconds": 14.9
+    },
+    {
+      "case": "legacy_market_test",
+      "exit": 0,
+      "seconds": 27.2
+    },
+    {
+      "case": "music_test",
+      "exit": 0,
+      "seconds": 28.2
+    },
+    {
+      "case": "rare_test",
+      "exit": 0,
+      "seconds": 29.7
+    },
+    {
+      "case": "room_events_test trial",
+      "exit": 0,
+      "seconds": 45.1
+    },
+    {
+      "case": "room_events_test chief",
+      "exit": 0,
+      "seconds": 15.9
+    },
+    {
+      "case": "room_events_test colossus",
+      "exit": 0,
+      "seconds": 30.1
+    },
+    {
+      "case": "rooms_test --memory",
+      "exit": 0,
+      "seconds": 74.1
+    },
+    {
+      "case": "save_recovery_test",
+      "exit": 0,
+      "seconds": 60.2
+    },
+    {
+      "case": "settings_test",
+      "exit": 0,
+      "seconds": 15.1
+    },
+    {
+      "case": "slowdown_test",
+      "exit": 0,
+      "seconds": 13.2
+    },
+    {
+      "case": "trade_test",
+      "exit": 0,
+      "seconds": 19.4
+    }
+  ]
+}
