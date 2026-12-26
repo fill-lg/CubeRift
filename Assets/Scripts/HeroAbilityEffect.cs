@@ -6,18 +6,48 @@ namespace CubeRift
     public sealed class HeroAbilityEffect : MonoBehaviour
     {
         private const int PoolCapacity = 6;
-        private const int RuneCount = 32;
         private const int ShardCount = 10;
         private static readonly List<HeroAbilityEffect> effects = new List<HeroAbilityEffect>(PoolCapacity);
-        private readonly MeshRenderer[] renderers = new MeshRenderer[RuneCount + ShardCount];
-        private int rendererCount;
-        private Transform ring;
+        private static Mesh shardMesh;
         private Transform shards;
+        private MeshRenderer shardRenderer;
         private AbilitySigil sigil;
-        private Light glow;
-        private float radius;
-        private float duration;
-        private float elapsed;
+        private float radius, duration, elapsed;
+
+        internal static void Prepare()
+        {
+            if (effects.Count == 0) Create();
+        }
+
+        // Combined fragments have a different vertex layout from individual
+        // cubes. Submit both material variants once, inside the hero at load.
+        internal static void PrimeFragments(Vector3 position, Material metal, Material magic)
+        {
+            if (shardMesh == null) return;
+            var at = Matrix4x4.TRS(position + Vector3.up, Quaternion.identity, Vector3.one * .0001f);
+            Prime(metal);
+            if (magic != metal) Prime(magic);
+
+            void Prime(Material material)
+            {
+                if (material == null) return;
+                var draw = new RenderParams(material)
+                {
+                    shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off, receiveShadows = false
+                };
+                Graphics.RenderMesh(draw, shardMesh, 0, at);
+            }
+        }
+
+        private static HeroAbilityEffect Create()
+        {
+            var root = new GameObject("HeroAbilityEffect");
+            var effect = root.AddComponent<HeroAbilityEffect>();
+            root.SetActive(false);
+            effect.Build();
+            effects.Add(effect);
+            return effect;
+        }
 
         public static void Spawn(Vector3 position, float effectRadius, Material material, Color color, float effectDuration, HeroClass? style = null)
         {
@@ -29,10 +59,7 @@ namespace CubeRift
             }
 
             // Never drop a boss warning. Extra simultaneous effects expire without being cached.
-            var effect = new GameObject("HeroAbilityEffect").AddComponent<HeroAbilityEffect>();
-            effect.Build();
-            effects.Add(effect);
-            effect.Play(position, effectRadius, material, color, effectDuration, style);
+            Create().Play(position, effectRadius, material, color, effectDuration, style);
         }
 
         internal static void ClearRoom()
@@ -41,7 +68,11 @@ namespace CubeRift
                 if (effects[i].gameObject.activeSelf) effects[i].Release();
         }
 
-        private void OnDestroy() => effects.Remove(this);
+        private void OnDestroy()
+        {
+            effects.Remove(this);
+            if (effects.Count == 0 && shardMesh != null) Destroy(shardMesh);
+        }
 
         private void Play(Vector3 position, float effectRadius, Material material, Color color, float effectDuration, HeroClass? style)
         {
@@ -49,17 +80,10 @@ namespace CubeRift
             elapsed = 0f;
             radius = effectRadius;
             duration = Mathf.Max(0.1f, effectDuration);
-            if (style.HasValue)
-            {
-                sigil ??= AbilitySigil.Create(transform);
-                sigil?.Show(style.Value, radius);
-            }
-            else sigil?.Hide();
-            ring.gameObject.SetActive(!style.HasValue || sigil == null);
-            foreach (var renderer in renderers) renderer.sharedMaterial = material;
-            ring.localRotation = shards.localRotation = Quaternion.identity;
-            glow.color = color;
-            glow.range = radius * 1.5f;
+            if (style.HasValue) sigil?.Show(style.Value, radius);
+            else sigil?.ShowPulse(radius, color);
+            shardRenderer.sharedMaterial = material;
+            shards.localRotation = Quaternion.identity;
             Animate(0f);
             gameObject.SetActive(true);
         }
@@ -67,7 +91,7 @@ namespace CubeRift
         private void Release()
         {
             gameObject.SetActive(false);
-            foreach (var renderer in renderers) renderer.sharedMaterial = null;
+            shardRenderer.sharedMaterial = null;
             if (effects.Count > PoolCapacity)
             {
                 effects.Remove(this);
@@ -77,41 +101,30 @@ namespace CubeRift
 
         private void Build()
         {
-            ring = new GameObject("ExpandingRuneRing").transform;
-            ring.SetParent(transform, false);
-            for (int i = 0; i < RuneCount; i++)
-            {
-                float angle = i * Mathf.PI * 2f / RuneCount;
-                GameObject cube = Cube($"Rune_{i}", ring);
-                cube.transform.localPosition = new Vector3(Mathf.Cos(angle), 0f, Mathf.Sin(angle));
-                cube.transform.localRotation = Quaternion.Euler(0f, -angle * Mathf.Rad2Deg, 0f);
-            }
-
+            // Fixed offsets: rotate all ten fragments as one mesh. Only one ground
+            // decal and one unshadowed renderer are submitted, even for the first cast.
+            sigil = AbilitySigil.Create(transform);
             shards = new GameObject("EnergyShards").transform;
             shards.SetParent(transform, false);
-            for (int i = 0; i < ShardCount; i++)
+            if (shardMesh == null)
             {
-                float angle = i * Mathf.PI * 2f / ShardCount;
-                GameObject cube = Cube($"Shard_{i}", shards);
-                cube.transform.localPosition = new Vector3(Mathf.Cos(angle) * 0.65f, 0.15f + (i % 3) * 0.14f, Mathf.Sin(angle) * 0.65f);
-                cube.transform.localRotation = Quaternion.Euler(25f, angle * Mathf.Rad2Deg, 35f);
-                cube.transform.localScale = new Vector3(0.12f, 0.34f, 0.12f);
+                var parts = new CombineInstance[ShardCount];
+                for (int i = 0; i < ShardCount; ++i)
+                {
+                    float angle = i * Mathf.PI * 2f / ShardCount;
+                    var point = new Vector3(Mathf.Cos(angle)*.65f, .15f+(i%3)*.14f, Mathf.Sin(angle)*.65f);
+                    parts[i].mesh = VoxelGeometry.Cube;
+                    parts[i].transform = Matrix4x4.TRS(point, Quaternion.Euler(25f,angle*Mathf.Rad2Deg,35f),
+                        new Vector3(.12f,.34f,.12f));
+                }
+                shardMesh = new Mesh { name = "Ability fragments" };
+                shardMesh.CombineMeshes(parts);
+                shardMesh.UploadMeshData(true);
             }
-
-            GameObject lightObject = new GameObject("AbilityGlow");
-            lightObject.transform.SetParent(transform, false);
-            lightObject.transform.localPosition = Vector3.up * 0.65f;
-            glow = lightObject.AddComponent<Light>();
-            glow.type = LightType.Point;
-        }
-
-        private GameObject Cube(string name, Transform parent)
-        {
-            GameObject cube = new GameObject(name);
-            cube.transform.SetParent(parent, false);
-            cube.AddComponent<MeshFilter>().sharedMesh = VoxelGeometry.Cube;
-            renderers[rendererCount++] = cube.AddComponent<MeshRenderer>();
-            return cube;
+            shards.gameObject.AddComponent<MeshFilter>().sharedMesh = shardMesh;
+            shardRenderer = shards.gameObject.AddComponent<MeshRenderer>();
+            shardRenderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            shardRenderer.receiveShadows = false;
         }
 
         private void Update()
@@ -126,19 +139,10 @@ namespace CubeRift
             elapsed += dt;
             float p = Mathf.Clamp01(elapsed / duration);
             sigil?.Draw(p);
-            float expansion = Mathf.SmoothStep(0.12f, radius, Mathf.Clamp01(p * 1.45f));
-            ring.localScale = new Vector3(expansion, 1f, expansion);
             float fade = 1f - Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(0.52f, 1f, p));
-            if (ring.gameObject.activeSelf)
-            {
-                for (int i = 0; i < ring.childCount; i++)
-                    ring.GetChild(i).localScale = new Vector3(i % 4 == 0 ? 0.085f : 0.042f, 0.04f, i % 4 == 0 ? 0.19f : 0.12f) * fade;
-                ring.Rotate(0f, 210f * dt, 0f, Space.Self);
-            }
             shards.Rotate(0f, -290f * dt, 0f, Space.Self);
             shards.localScale = Vector3.one * Mathf.Lerp(0.5f, radius * 0.75f, p) * Mathf.Sqrt(fade);
             shards.localPosition = Vector3.up * (Mathf.Sin(p * Mathf.PI) * 0.45f);
-            if (glow != null) glow.intensity = (GameSettings.Current.ReducedFlashes ? 0.5f : 1.9f) * (1f - p);
         }
     }
 }

@@ -32,6 +32,8 @@ namespace CubeRift
         private float pathTimer;
         private bool eliteModifiersApplied;
 
+        private RangedFootwork footwork;
+        private VolleyPlan volley;
         private bool IsCaster => unit.Archetype == EnemyArchetype.DemonCaster;
         private bool EliteCaster => unit.IsElite && IsCaster;
         private bool EliteBrute => unit.IsElite && unit.Archetype == EnemyArchetype.DemonBrute;
@@ -45,6 +47,11 @@ namespace CubeRift
             health.Changed += OnHealthChanged;
             indicatorBaseScale = attackIndicator.transform.localScale;
             attackIndicator.SetActive(false);
+            if (IsCaster)
+            {
+                footwork = new RangedFootwork(agent, playerHealth.transform);
+                volley = new VolleyPlan(health, playerHealth, false);
+            }
             animator.ConfigureClass(IsCaster ? HeroClass.Mage : HeroClass.Warrior);
         }
 
@@ -130,18 +137,20 @@ namespace CubeRift
                 return;
             }
 
-            agent.isStopped = false;
             pathTimer -= dt;
             if (pathTimer > 0f) return;
             pathTimer = RepathInterval;
-            Vector3 destination = playerHealth.transform.position;
-            if (IsCaster && distance < 7.5f)
+            if (IsCaster)
             {
-                Vector3 away = toPlayer.sqrMagnitude > 0.001f ? -toPlayer.normalized : -transform.forward;
-                Vector3 desired = transform.position + away * 4.5f;
-                if (NavMesh.SamplePosition(desired, out NavMeshHit hit, 4f, NavMesh.AllAreas)) destination = hit.position;
+                if (distance < 4.5f && HasLineOfSight())
+                {
+                    if (!footwork.CanRetreat || !footwork.Retreat(toPlayer)) BeginWindup();
+                }
+                else footwork.Approach();
+                return;
             }
-            agent.SetDestination(destination);
+            agent.isStopped = false;
+            agent.SetDestination(playerHealth.transform.position);
         }
 
         private void BeginWindup()
@@ -149,14 +158,16 @@ namespace CubeRift
             state = BrainState.Windup;
             timer = windupDuration;
             agent.isStopped = true;
-            attackIndicator.SetActive(true);
+            if (IsCaster) volley.Begin(EliteCaster ? 3 : 1, 10f, 11.5f, 24f);
+            else attackIndicator.SetActive(true);
             UpdateWarning(0f);
             animator.TriggerWindup(windupDuration);
         }
 
         private void UpdateWarning(float progress)
         {
-            if (warning != null)
+            if (IsCaster) volley.Update(timer, windupDuration);
+            else if (warning != null)
                 warning.Draw(transform.position, transform.rotation, EliteBrute ? SlamRadius : BruteReach,
                     EliteBrute ? -1f : BruteFacing, progress);
             else
@@ -176,7 +187,7 @@ namespace CubeRift
             animator.TriggerAttack();
             if (IsCaster)
             {
-                Cast(toPlayer, distance);
+                Cast(distance);
                 timer = 1.25f;
             }
             else
@@ -187,26 +198,13 @@ namespace CubeRift
             state = BrainState.Recover;
         }
 
-        private void Cast(Vector3 toPlayer, float distance)
+        private void Cast(float distance)
         {
-            if (!HasLineOfSight()) return;
-            Vector3 origin = transform.position + Vector3.up * 1.4f + transform.forward * 0.65f;
-            Vector3 direction = (playerHealth.transform.position + Vector3.up * 1.05f - origin).normalized;
-            if (EliteCaster)
+            volley.Fire(EliteCaster ? attackDamage * .8f : attackDamage, ProjectileStyle.Fire, projectileMaterial);
+            if (RunSaveSystem.IsQaIsolated)
             {
-                for (int i = -1; i <= 1; i++)
-                {
-                    Vector3 spreadDirection = Quaternion.Euler(0f, i * 10f, 0f) * direction;
-                    CombatProjectile.Spawn(health, false, origin, spreadDirection, 11.5f, attackDamage * 0.8f, 24f, 0f,
-                        ProjectileStyle.Fire, projectileMaterial);
-                }
-                Debug.Log($"ELITE TRIPLE CAST: count=3 damage={attackDamage * 0.8f:0.0} distance={distance:0.0} spread=10");
-            }
-            else
-            {
-                CombatProjectile.Spawn(health, false, origin, direction, 11.5f, attackDamage, 24f, 0f,
-                    ProjectileStyle.Fire, projectileMaterial);
-                Debug.Log($"DEMON CAST: damage={attackDamage:0} distance={distance:0.0}");
+                if (EliteCaster) Debug.Log($"ELITE TRIPLE CAST: count=3 damage={attackDamage * .8f:0.0} distance={distance:0.0} spread=10");
+                else Debug.Log($"DEMON CAST: damage={attackDamage:0} distance={distance:0.0}");
             }
         }
 
@@ -269,6 +267,7 @@ namespace CubeRift
         private void Die(Health deadHealth)
         {
             state = BrainState.Dead;
+            volley?.Hide();
             attackIndicator.SetActive(false);
             animator.enabled = false;
             visualRoot.localRotation = Quaternion.Euler(82f, 0f, 0f);
@@ -279,6 +278,7 @@ namespace CubeRift
 
         private void OnDestroy()
         {
+            volley?.Release();
             if (health != null)
             {
                 health.Died -= Die;

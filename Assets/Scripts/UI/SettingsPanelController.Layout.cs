@@ -34,7 +34,7 @@ namespace CubeRift
             overlay.GetComponent<Image>().color = new Color32(6,14,26,175);
             var title = card.Find("Title").GetComponent<TMP_Text>();
             font = title.font;
-            Style(title,128,22,810,68,44,Color.white);
+            Style(title,128,22,590,68,44,Color.white);
             var stripe = card.Find("Accent").GetComponent<Image>();
             Place(stripe.rectTransform,0,0,1440,5);
             stripe.color = Mint;

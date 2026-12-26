@@ -87,7 +87,7 @@ namespace CubeRift
             Block(Sword,"BladeEdge",steel,new Vector3(.082f,-.552f,0),new Vector3(.046f,.965f,.112f));
             Block(Sword,"Crossguard",trim,new Vector3(0,-.071f,.04f),new Vector3(.44f,.083f,.146f));
             Block(Sword,"Jewel",light,new Vector3(0,-.084f,.137f),new Vector3(.09f,.09f,.052f),45);
-            var shield = Joint(Left,"Buckler",new Vector3(-.119f,-.504f,.238f));
+            shield = Joint(leftElbow,"Buckler",Palm + new Vector3(-.065f,.07f,.157f));
             shield.localRotation = Quaternion.Euler(-4,-29,0);
             Block(shield,"Rim",trim,Vector3.zero,new Vector3(.54f,.56f,.127f));
             Block(shield,"Tip",trim,new Vector3(0,-.278f,0),new Vector3(.328f,.16f,.12f));

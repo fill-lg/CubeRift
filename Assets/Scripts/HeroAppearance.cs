@@ -91,6 +91,8 @@ namespace CubeRift
                 Block(side < 0 ? Left : Right,"Cuff",trim,new Vector3(0,-.55f,0),new Vector3(.33f,.055f,.37f));
             }
 
+            leftElbow = BendArm(Left, "Left", "-1");
+            rightElbow = BendArm(Right, "Right", "1");
             if (kind == HeroClass.Warrior)
             {
                 Sword = Right.Find("WarriorSword");
@@ -109,6 +111,13 @@ namespace CubeRift
                 }
                 plume = Neck.Find("HelmetPlume");
                 BladeAndBuckler();
+                Sword.SetParent(rightElbow, false);
+                // The wrist rotates the hilt. The guard sits ahead of the fist.
+                Sword.localPosition = Palm;
+                for (int i = 0; i < Sword.childCount; i++)
+                    Sword.GetChild(i).localPosition += Vector3.down * .19f;
+                Block(Sword,"Grip",dark,Vector3.zero,new Vector3(.105f,.4f,.1f));
+                Block(Sword,"Pommel",trim,Vector3.up*.193f,new Vector3(.14f,.104f,.145f), 45);
                 var old = Spine.Find("WarriorCape");
                 var clothMat = old.GetComponent<Renderer>().sharedMaterial;
                 old.gameObject.SetActive(false);
@@ -134,6 +143,8 @@ namespace CubeRift
             else if (kind == HeroClass.Archer)
             {
                 Bow = Left.Find("ArcherBow");
+                Bow.SetParent(leftElbow, false);
+                Bow.localPosition = Palm;
                 var cord = Bow.Find("BowString");
                 var stringMat = cord.GetComponent<Renderer>().sharedMaterial;
                 cord.gameObject.SetActive(false);
@@ -144,8 +155,8 @@ namespace CubeRift
                 arrowRest = Joint(Bow,"NockedArrow",Vector3.zero);
                 Block(arrowRest,"ArrowShaft",stringMat,new Vector3(0,0,.485f),new Vector3(.028f,.028f,.97f));
                 Block(arrowRest,"Tip",accent,new Vector3(0,0,.99f),new Vector3(.085f,.085f,.14f),45);
-                foreach (int side in new[]{-1,1})
-                    Block(Bow,"LimbTip",accent,new Vector3(0,side*.695f,-.132f),new Vector3(.13f,.106f,.135f));
+                upperTip = Block(Bow,"UpperTip",accent,Vector3.zero,new Vector3(.13f,.106f,.135f));
+                lowerTip = Block(Bow,"LowerTip",accent,Vector3.zero,new Vector3(.13f,.106f,.135f));
                 quiver = Joint(Spine,"QuiverMount",new Vector3(.25f,.33f,-.38f));
                 quiverRest = quiver.localPosition;
                 Block(Neck,"HoodBinding",trim,new Vector3(0,.27f,-.403f),new Vector3(.68f,.044f,.021f));
@@ -168,6 +179,12 @@ namespace CubeRift
             else
             {
                 Staff = Right.Find("MageStaff");
+                Staff.SetParent(rightElbow, false);
+                Staff.localPosition = Palm;
+                var shaft = Staff.Find("StaffShaft");
+                shaft.localPosition = Vector3.zero;
+                shaft.localScale = new Vector3(.12f,1.5f,.12f);
+                Block(Staff, "Grip", dark, Vector3.zero, new Vector3(.14f,.34f,.14f));
                 crystal = Staff.Find("StaffCrystal");
                 var glow = crystal.GetComponent<Renderer>().sharedMaterial;
                 crystal.GetComponent<Renderer>().sharedMaterial = light;
@@ -195,12 +212,15 @@ namespace CubeRift
             t.localScale = new Vector3(.016f,(tip-center).magnitude,.016f);
         }
 
-        internal void Animate(float dt, float stride, float movement, float dash, float draw, float cast, float spin)
+        internal void Animate(float dt, float stride, float movement, float dash, float draw, float cast, float spin, float ready, float release, float weight)
         {
             float t = GameFlow.Instance != null && GameFlow.Instance.State == GameState.Title
                 ? Time.unscaledTime : Time.time;
+            leftElbow.localRotation = Quaternion.Euler(-18f - (shield != null ? 14f : 0f) + weight*12f,0,0);
+            rightElbow.localRotation = Quaternion.Euler(-22f + weight*16f,0,0);
             if (Sword != null)
             {
+                shield.rotation = Spine.rotation * Quaternion.Euler(-4,-24+weight*20,0);
                 clothLift = Mathf.Lerp(clothLift, movement*22+dash*26+spin*20,1-Mathf.Exp(-11*dt));
                 float flutter = Mathf.Sin(t*4.2f)*1.6f + Mathf.Cos(stride*2)*movement*3;
                 cloth[0].localRotation = Quaternion.Euler(12+clothLift+flutter,spin*11,0);
@@ -210,21 +230,12 @@ namespace CubeRift
             }
             if (Bow != null)
             {
-                Bow.localRotation = Quaternion.Inverse(Left.localRotation) * Quaternion.Euler(0,-48+38*draw,-23+15*draw);
-                float bend = .29f + .045f*draw;
-                bowTop.localRotation = Quaternion.Euler(-18-16*draw,0,0);
-                bowBottom.localRotation = Quaternion.Euler(18+16*draw,0,0);
-                var center = new Vector3(0,0,-bend-.29f*draw);
-                arrowRest.localPosition = center;
-                arrowRest.localScale = Vector3.one * Mathf.Clamp01(draw*8);
-                Cord(stringTop,bowTop.localPosition+bowTop.localRotation*Vector3.up*.30f,center);
-                Cord(stringBottom,bowBottom.localPosition+bowBottom.localRotation*Vector3.down*.30f,center);
+                PoseBow(ready, draw, release);
                 quiver.localPosition = quiverRest + Vector3.up*(.03f*movement*Mathf.Cos(2*stride-.7f));
             }
             if (Staff != null)
             {
-                Staff.localRotation = Quaternion.Inverse(Right.localRotation)*Quaternion.Euler(12+cast*34,0,-15+cast*9);
-                Staff.localPosition = new Vector3(.12f,-.58f,.24f);
+                Staff.rotation = Root.rotation * Quaternion.Euler(12+cast*56+dash*26,0,-15+cast*10);
                 crystal.localRotation = Quaternion.Euler(0,t*62,36);
                 crystal.localPosition = Vector3.up*(1.105f+.035f*Mathf.Sin(3*t)+.12f*cast);
             }

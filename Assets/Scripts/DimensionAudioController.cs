@@ -69,16 +69,18 @@ namespace CubeRift
         private static AudioClip BuildAccent()
         {
             const int rate = 24000;
-            var samples = new float[rate * 14 / 100];
-            for (int i = 0; i < samples.Length; ++i)
+            const int frames = rate * 14 / 100;
+            var samples = new float[frames * 2];
+            for (int i = 0; i < frames; ++i)
             {
                 float t = (float)i / rate;
                 float phase = 2f * Mathf.PI * t;
-                float envelope = Mathf.Min(1f, t * 800f) * Mathf.Exp(-42f * t);
-                samples[i] = envelope * (.53f * Mathf.Sin(phase * 880f)
-                    + .24f * Mathf.Sin(phase * 1340f) + .21f * Mathf.Sin(phase * 220f));
+                float envelope = Mathf.Min(1f, t * 360f) * Mathf.Exp(-42f * t);
+                float body = .41f * Mathf.Sin(phase * 880f) + .24f * Mathf.Sin(phase * 220f);
+                samples[2*i] = envelope * (body + .14f * Mathf.Sin(phase * 1310f));
+                samples[2*i+1] = envelope * (body + .14f * Mathf.Sin(phase * 1330f));
             }
-            var clip = AudioClip.Create("Critical accent", samples.Length, 1, rate, false);
+            var clip = AudioClip.Create("Critical accent", frames, 2, rate, false);
             clip.SetData(samples, 0);
             return clip;
         }
@@ -88,7 +90,7 @@ namespace CubeRift
             if ((!critical && !target.Finisher) || lost <= 0f || userSfxVolume <= 0f) return;
             if (Time.unscaledTime < nextAccent) return;
             nextAccent = Time.unscaledTime + .11f;
-            PlayCombat(accent, .47f);
+            PlayCombat(accent, .32f, point: target.transform.position);
             accentCount++;
         }
         private float nextDeath;
@@ -112,17 +114,26 @@ namespace CubeRift
                 }
             }
 
-            public void Play(AudioClip clip, float volume)
+            public void Play(AudioClip clip, float volume, float pan = 0f)
             {
-                int slot = 0;
+                int slot = -1, oldest = 0, playing = 0;
                 for (int i = 0; i < channels.Length; ++i)
                 {
-                    if (!channels[i].isPlaying) { slot = i; break; }
-                    if (started[i] < started[slot]) slot = i;
+                    if (!channels[i].isPlaying)
+                    {
+                        if (slot < 0) slot = i;
+                        continue;
+                    }
+                    ++playing;
+                    if (started[i] < started[oldest]) oldest = i;
                 }
+                if (slot < 0) slot = oldest;
                 var source = channels[slot];
+                // Preserve the first impact, attenuate the tails piled on top of it.
+                volume /= Mathf.Sqrt(1f + .62f * playing);
                 started[slot] = Time.unscaledTime;
                 source.Stop();
+                source.panStereo = pan;
                 source.clip = clip;
                 source.volume = Mathf.Clamp01(volume);
                 source.Play();
@@ -157,8 +168,13 @@ namespace CubeRift
             userSfxVolume = Mathf.Clamp01(settings.SfxVolume);
         }
 
-        private float MixedAmbientVolume => ambientVolume * userMusicVolume / Mathf.Max(0.0001f, musicVolume);
-        private float MixedUiVolume => uiVolume * userSfxVolume / Mathf.Max(0.0001f, sfxVolume);
+        // Smooth gain curve leaves headroom for simultaneous transients. Both
+        // controls remain independent and monotonic; saved slider values never change.
+        private static float Gain(float knob) => knob / (1f + .5f * knob * knob);
+        private float MusicGain => Gain(userMusicVolume);
+        private float SfxGain => Gain(userSfxVolume);
+        private float MixedAmbientVolume => ambientVolume * MusicGain / Mathf.Max(0.0001f, musicVolume);
+        private float MixedUiVolume => uiVolume * SfxGain / Mathf.Max(0.0001f, sfxVolume);
 
         private AudioSource pulse;
         private AudioClip rhythm;
@@ -223,7 +239,7 @@ namespace CubeRift
                 if (!pulse.isPlaying) pulse.Play();
             }
             lastSample = sample;
-            pulse.volume = Mathf.Min(score.volume, userMusicVolume) * .32f * tension;
+            pulse.volume = Mathf.Min(score.volume, MusicGain) * .32f * tension;
         }
 
         private void OnDestroy()
@@ -283,8 +299,8 @@ namespace CubeRift
             float dt = Time.unscaledDeltaTime;
             float musicStep = dt * Mathf.Max(0.01f, musicVolume) / Mathf.Max(0.05f, crossfadeSeconds);
             float ambientStep = dt * Mathf.Max(0.01f, ambientVolume) / Mathf.Max(0.05f, crossfadeSeconds);
-            FadePair(musicSources, activeMusic, MusicTargetVolume, musicStep);
-            FadePair(ambientSources, activeAmbient, AmbientTargetVolume, ambientStep);
+            FadePair(musicSources, activeMusic, MusicTargetVolume * .82f, musicStep);
+            FadePair(ambientSources, activeAmbient, AmbientTargetVolume * .85f, ambientStep);
 
             MixRhythm(dt);
             if (Time.unscaledTime < nextPollTime) return;
@@ -399,7 +415,7 @@ namespace CubeRift
 
         private void OnBossPhase(int phase)
         {
-            PlayCombat(bossPhase, 0.95f, true);
+            PlayCombat(bossPhase, .88f, true, observedBoss?.transform.position);
             bossSfxCount++;
             Debug.Log($"AUDIO BOSS PHASE: phase={phase}", this);
         }
@@ -408,7 +424,7 @@ namespace CubeRift
         {
             string id = attack != null ? attack.ToLowerInvariant() : string.Empty;
             bool slam = id.Contains("slam") || id.Contains("melee") || id.Contains("smash") || id.Contains("eruption");
-            PlayCombat(slam ? bossSlam : bossVolley, 0.9f, true);
+            PlayCombat(slam ? bossSlam : bossVolley, .9f, true, observedBoss?.transform.position);
             bossSfxCount++;
         }
 
@@ -466,9 +482,9 @@ namespace CubeRift
         {
             AudioClip clip = heroClass == HeroClass.Warrior ? shieldCharge :
                 heroClass == HeroClass.Archer ? arrowRain : riftChain;
-            PlayCombat(clip, 0.9f);
+            PlayCombat(clip, .69f);
             secondarySfxCount++;
-            Debug.Log($"AUDIO SECONDARY: class={heroClass} name={abilityName} clip={ClipName(clip)}", this);
+            if (RunSaveSystem.IsQaIsolated) Debug.Log($"AUDIO SECONDARY: class={heroClass} name={abilityName} clip={ClipName(clip)}", this);
         }
 
         private void OnDodge() => PlayCombat(dodge, 0.62f);
@@ -484,14 +500,14 @@ namespace CubeRift
                 float distance = Vector3.Distance(point, mainCamera.transform.position);
                 distanceScale = Mathf.Lerp(1f, 0.25f, Mathf.Clamp01(distance / 45f));
             }
-            PlayCombat(projectileImpact, (hitTarget ? 0.72f : 0.38f) * distanceScale);
+            PlayCombat(projectileImpact, (hitTarget ? 0.72f : 0.38f) * distanceScale, point: point);
         }
 
         private void OnEnemyDied(Health enemy)
         {
             if (enemy.GetComponent<BossBrain>() != null)
             {
-                PlayCombat(bossDeath, 0.95f, true);
+                PlayCombat(bossDeath, .88f, true, enemy.transform.position);
                 bossSfxCount++;
                 UpdateBossPresence();
             }
@@ -499,14 +515,25 @@ namespace CubeRift
             {
                 if (Time.unscaledTime < nextDeath) { mergedSounds++; return; }
                 nextDeath = Time.unscaledTime + 0.075f;
-                PlayCombat(enemyDeath, 0.72f);
+                PlayCombat(enemyDeath, .66f, point: enemy.transform.position);
             }
         }
 
-        private void PlayCombat(AudioClip clip, float scale, bool boss = false)
+        private void PlayCombat(AudioClip clip, float scale, bool boss = false, Vector3? point = null)
         {
             if (clip == null || userSfxVolume <= 0f) return;
-            (boss ? bossVoices : combatVoices).Play(clip, userSfxVolume * scale);
+            float pan = 0f;
+            if (point.HasValue)
+            {
+                Camera view = Camera.main;
+                if (view != null)
+                {
+                    Vector3 local = view.transform.InverseTransformPoint(point.Value);
+                    // Screen-relative direction with a soft centre and no hard ear isolation.
+                    pan = Mathf.Clamp(local.x / Mathf.Max(4f, Mathf.Abs(local.z) * .75f), -.62f, .62f);
+                }
+            }
+            (boss ? bossVoices : combatVoices).Play(clip, SfxGain * scale, pan);
             combatSfxCount++;
         }
 
@@ -521,11 +548,11 @@ namespace CubeRift
         {
             get
             {
-                if (!hasState) return userMusicVolume;
-                if (lastState == GameState.Paused) return userMusicVolume * 0.3f;
-                if (lastState == GameState.Upgrade || lastState == GameState.RelicDraft || lastState == GameState.RouteChoice || lastState == GameState.Title) return userMusicVolume * 0.6f;
-                if (lastState == GameState.Defeat) return userMusicVolume * 0.45f;
-                return userMusicVolume;
+                if (!hasState) return MusicGain;
+                if (lastState == GameState.Paused) return MusicGain * 0.3f;
+                if (lastState == GameState.Upgrade || lastState == GameState.RelicDraft || lastState == GameState.RouteChoice || lastState == GameState.Title) return MusicGain * 0.6f;
+                if (lastState == GameState.Defeat) return MusicGain * 0.45f;
+                return MusicGain;
             }
         }
 

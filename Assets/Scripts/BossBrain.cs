@@ -32,6 +32,18 @@ namespace CubeRift
         private Vector3 indicatorBaseScale = Vector3.one;
         private Vector3 slamPosition;
         private MeleeWarning meleeWarning;
+        private VolleyPlan volley;
+        private MotionHistory motion;
+        private bool Ranged => currentAttack == AttackKind.AimedShot || currentAttack == AttackKind.Fan || currentAttack == AttackKind.Ring;
+        internal string WarningKey => state != BrainState.Telegraph ? null : currentAttack switch
+        {
+            AttackKind.Ring => "boss.ring",
+            AttackKind.Fan => volley.Count == 7 ? "boss.fan7" : "boss.fan5",
+            AttackKind.AimedShot => "boss.aim",
+            AttackKind.Slam => "boss.slam",
+            AttackKind.Eruption => "boss.eruption",
+            _ => "boss.cleave"
+        };
         private bool UseMeleeWarning => meleeWarning != null &&
             (currentAttack == AttackKind.Cleave || currentAttack == AttackKind.Slam);
         private float attackDamage = 24f;
@@ -50,7 +62,7 @@ namespace CubeRift
         internal void ConfigureWarning(Material material)
         {
             if (material == null) return;
-            // Keep the original marker available for projectiles and the ring.
+            // Keep the template marker as a fallback for melee.
             var plane = new GameObject("BossMeleeWarning", typeof(MeshFilter), typeof(MeshRenderer));
             plane.transform.SetParent(transform, false);
             meleeWarning = MeleeWarning.Attach(plane, material);
@@ -74,6 +86,8 @@ namespace CubeRift
             health = GetComponent<Health>();
             unit = GetComponent<EnemyUnit>();
             agent.updateRotation = false;
+            volley = new VolleyPlan(health, playerHealth, true);
+            motion = playerHealth.GetComponent<WarriorController>()?.Motion;
             health.Died += Die;
             health.Changed += OnHealthChanged;
             CacheIndicatorScale();
@@ -195,6 +209,8 @@ namespace CubeRift
         private bool TryBeginAttack(float distance)
         {
             int pattern = attackSequence;
+            bool circling = motion != null && motion.Consistency > .72f &&
+                motion.CutOff(playerHealth.transform.position - transform.position).sqrMagnitude > .92f;
             AttackKind nextAttack;
 
             if (IsColossus && pattern % 2 == 0)
@@ -207,7 +223,7 @@ namespace CubeRift
             }
             else if (distance <= 3.2f)
             {
-                nextAttack = pattern % 3 == 2 ? AttackKind.Slam : AttackKind.Cleave;
+                nextAttack = pattern % 3 == 2 || (circling && pattern % 3 == 0) ? AttackKind.Slam : AttackKind.Cleave;
             }
             else if (distance <= 4.1f && (pattern & 1) == 1)
             {
@@ -215,7 +231,7 @@ namespace CubeRift
             }
             else if (distance <= 20f && HasLineOfSight())
             {
-                nextAttack = phase >= 2 && (pattern & 1) == 1
+                nextAttack = phase >= 2 && ((pattern & 1) == 1 || (circling && pattern % 4 == 2))
                     ? AttackKind.Fan
                     : AttackKind.AimedShot;
             }
@@ -247,6 +263,13 @@ namespace CubeRift
             }
             if (attack == AttackKind.Eruption)
                 eruption.Mark(playerHealth.transform.position, transform.position, phase);
+            else if (Ranged)
+            {
+                if (attack == AttackKind.Ring) volley.Begin(16, 22.5f, 8.5f, 15f, true);
+                else if (attack == AttackKind.Fan) volley.Begin(phase >= 3 ? 7 : 5, phase >= 3 ? 10f : 12f, 12f, 22f);
+                else volley.Begin(1, 0, 13f, 24f);
+                volley.Update(timer, telegraphDuration);
+            }
             else if (UseMeleeWarning) UpdateIndicator();
             else ShowIndicator();
 
@@ -262,6 +285,7 @@ namespace CubeRift
             animator?.SetMove(0f);
             timer -= dt;
             if (currentAttack == AttackKind.Eruption) eruption.Warn(timer/telegraphDuration);
+            else if (Ranged) volley.Update(timer, telegraphDuration);
             else UpdateIndicator();
             if (timer <= 0f) EnterAttack();
         }
@@ -317,13 +341,10 @@ namespace CubeRift
                     ExecuteSlam();
                     break;
                 case AttackKind.AimedShot:
-                    FireAimedShot();
-                    break;
                 case AttackKind.Fan:
-                    FireFan();
-                    break;
                 case AttackKind.Ring:
-                    FireRing();
+                    float factor = currentAttack == AttackKind.Ring ? .65f : currentAttack == AttackKind.Fan ? .72f : .9f;
+                    volley.Fire(attackDamage * factor, ProjectileStyle.Fire, projectileMaterial);
                     break;
             }
         }
@@ -353,65 +374,6 @@ namespace CubeRift
                 DamagePlayer(damage, "Slam");
             else
                 Debug.Log($"BOSS ATTACK: attack=Slam missed distance={toPlayer.magnitude:0.00} radius={SlamRadius:0.0}");
-        }
-
-        private void FireAimedShot()
-        {
-            if (!HasLineOfSight())
-            {
-                Debug.Log("BOSS ATTACK: attack=AimedShot blocked");
-                return;
-            }
-
-            Vector3 origin = ProjectileOrigin();
-            Vector3 direction = AimDirection(origin);
-            CombatProjectile.Spawn(health, false, origin, direction, 13f, attackDamage * 0.9f, 24f, 0f,
-                ProjectileStyle.Fire, projectileMaterial);
-        }
-
-        private void FireFan()
-        {
-            if (!HasLineOfSight())
-            {
-                Debug.Log("BOSS ATTACK: attack=Fan blocked");
-                return;
-            }
-
-            Vector3 origin = ProjectileOrigin();
-            Vector3 direction = AimDirection(origin);
-            int count = phase >= 3 ? 7 : 5;
-            float spacing = phase >= 3 ? 10f : 12f;
-            for (int i = 0; i < count; i++)
-            {
-                float angle = (i - (count - 1) * 0.5f) * spacing;
-                Vector3 spreadDirection = Quaternion.AngleAxis(angle, Vector3.up) * direction;
-                CombatProjectile.Spawn(health, false, origin, spreadDirection, 12f, attackDamage * 0.72f, 22f, 0f,
-                    ProjectileStyle.Fire, projectileMaterial);
-            }
-        }
-
-        private void FireRing()
-        {
-            const int count = 16;
-            Vector3 origin = transform.position + Vector3.up * 1.35f;
-            float angleOffset = transform.eulerAngles.y;
-            for (int i = 0; i < count; i++)
-            {
-                float angle = angleOffset + i * (360f / count);
-                Vector3 direction = Quaternion.AngleAxis(angle, Vector3.up) * Vector3.forward;
-                CombatProjectile.Spawn(health, false, origin, direction, 8.5f, attackDamage * 0.65f, 15f, 0f,
-                    ProjectileStyle.Fire, projectileMaterial);
-            }
-        }
-
-        private Vector3 ProjectileOrigin() => transform.position + Vector3.up * 1.45f + transform.forward * 0.65f;
-
-        private Vector3 AimDirection(Vector3 origin)
-        {
-            Vector3 targetPoint = playerHealth.transform.position + Vector3.up * 1.05f;
-            Vector3 offset = targetPoint - origin;
-            if (offset.sqrMagnitude > 0.000001f) return offset.normalized;
-            return transform.forward.sqrMagnitude > 0.000001f ? transform.forward.normalized : Vector3.forward;
         }
 
         private static Vector3 FlatDirection(Vector3 value, Vector3 fallback)
@@ -453,6 +415,8 @@ namespace CubeRift
                     duration = phase == 3 ? 0.60f : 0.75f;
                     break;
             }
+            if (motion != null && motion.RepeatingDodge && attack != AttackKind.Eruption)
+                duration += .16f;
             return Mathf.Max(MinimumTelegraph, duration);
         }
 
@@ -541,6 +505,7 @@ namespace CubeRift
         private void HideIndicator()
         {
             meleeWarning?.Hide();
+            volley?.Hide();
             if (attackIndicator == null) return;
             attackIndicator.SetActive(false);
             attackIndicator.transform.localScale = indicatorBaseScale;
@@ -602,6 +567,7 @@ namespace CubeRift
             }
             PhaseChanged = null;
             AttackTelegraphed = null;
+            volley?.Release();
             HideIndicator();
         }
 

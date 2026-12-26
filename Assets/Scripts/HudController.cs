@@ -136,6 +136,7 @@ namespace CubeRift
             dodgeNotice.rectTransform.pivot = Vector2.one * .5f;
             dodgeNotice.enabled = false;
             combatNumbers = CombatNumbers.Create(hudScreen.transform, heroLabel.font);
+            LockMarker.Create(combatNumbers.transform, warrior.GetComponent<TargetLockController>());
             BindStaticLocalization();
             SelectClass(selectedClass, false);
         }
@@ -219,7 +220,20 @@ namespace CubeRift
             titleSettings.onClick.AddListener(ShowSettings);
             BindText(titleSettings.transform, "QuitButtonLabel", "menu.settings");
 
-            Button pauseSettings = CloneButton(pauseMenuButton, "PauseSettingsButton", new Vector2(0f, -400f), 360f);
+            var menuRect = (RectTransform)pauseMenuButton.transform;
+            Button pauseSettings = CloneButton(pauseMenuButton, "PauseSettingsButton", menuRect.anchoredPosition, menuRect.sizeDelta.x);
+            menuRect.anchoredPosition = new Vector2(menuRect.anchoredPosition.x, -400f);
+            pauseSettings.transform.SetSiblingIndex(menuRect.GetSiblingIndex());
+            Button[] order = {resumeButton, restartButton, pauseSettings, pauseMenuButton};
+            for (int i = 0; i < order.Length; ++i)
+            {
+                order[i].navigation = new Navigation
+                {
+                    mode = Navigation.Mode.Explicit,
+                    selectOnUp = order[(i + order.Length - 1) % order.Length],
+                    selectOnDown = order[(i + 1) % order.Length]
+                };
+            }
             pauseSettings.onClick.RemoveAllListeners();
             pauseSettings.onClick.AddListener(ShowSettings);
             BindText(pauseSettings.transform, "PauseMenuButtonLabel", "pause.settings");
@@ -335,6 +349,9 @@ namespace CubeRift
         private Image healthEcho;
         private TMP_Text points, dodgeNotice, rankLabel, potions;
         private Image dodgeFill;
+        private const float SkillWidth = 278f;
+        private Canvas skillCanvas;
+        private float skillPixels = SkillWidth;
         private RectTransform gateArrow;
         private Camera hudCamera;
         private TMP_Text[] skillStates;
@@ -472,7 +489,9 @@ namespace CubeRift
                 foreach (var pip in eventPips) pip.gameObject.SetActive(false);
                 var hp = chief.Life;
                 eventTitle.text = Localization.T("enemy.ash_chieftain");
-                eventStatus.text = $"{Mathf.CeilToInt(hp.Current)} / {Mathf.CeilToInt(hp.Maximum)}";
+                string value = $"{Mathf.CeilToInt(hp.Current)} / {Mathf.CeilToInt(hp.Maximum)}";
+                eventStatus.text = hp.CurrentShield > 0
+                    ? $"{value}  +{Mathf.CeilToInt(hp.CurrentShield)} {Localization.T("enemy.shield")}" : value;
                 eventLine.fillAmount = hp.Current / hp.Maximum;
                 eventLine.color = new Color32(255,123,74,255);
                 eventAction.text = chief.Attacking
@@ -589,11 +608,12 @@ namespace CubeRift
                 skillStates[i] = Caption(root,"Readiness");
                 Style(skillStates[i],311,y,73,29,18,Gold,TextAlignmentOptions.MidlineRight);
             }
-            var back = Panel(root,"DodgeTrack",106,138,278,4,Track);
-            dodgeFill = Panel(back.transform,"DodgeFill",0,0,278,4,Gold);
-            Bar(dodgeFill,106,138,278,4,Gold);
-            Bar(abilityFill,106,182,278,4,Violet);
-            Bar(secondaryAbilityFill,106,226,278,4,Mint);
+            skillCanvas = abilityFill.GetComponentInParent<Canvas>(true).rootCanvas;
+            var back = Panel(root,"DodgeTrack",106,138,SkillWidth,4,Track);
+            dodgeFill = Panel(back.transform,"DodgeFill",0,0,SkillWidth,4,Gold);
+            Bar(dodgeFill,106,138,SkillWidth,4,Gold);
+            Bar(abilityFill,106,182,SkillWidth,4,Violet);
+            Bar(secondaryAbilityFill,106,226,SkillWidth,4,Mint);
 
             BuildEventCard();
             BuildChestCard();
@@ -648,9 +668,22 @@ namespace CubeRift
                     gateArrow.localRotation = Quaternion.Euler(0,0,-angle);
                 }
             }
-            dodgeFill.fillAmount = 1f - Mathf.Clamp01(warrior.DodgeCooldown / warrior.DodgeCooldownDuration);
-            abilityFill.fillAmount = 1f - Mathf.Clamp01(warrior.AbilityCooldown / warrior.AbilityCooldownDuration);
-            secondaryAbilityFill.fillAmount = 1f - Mathf.Clamp01(warrior.SecondaryAbilityCooldown / warrior.SecondaryAbilityCooldownDuration);
+            UpdateCooldown(dodgeFill, warrior.DodgeCooldown, warrior.DodgeCooldownDuration);
+            UpdateCooldown(abilityFill, warrior.AbilityCooldown, warrior.AbilityCooldownDuration);
+            UpdateCooldown(secondaryAbilityFill, warrior.SecondaryAbilityCooldown, warrior.SecondaryAbilityCooldownDuration);
+        }
+
+        // Tiny changes to Image.fillAmount rebuild UI geometry. Move the edge
+        // in screen pixels and reserve the last pixel for an actually ready skill.
+        private void UpdateCooldown(Image bar, float remaining, float duration)
+        {
+            float fill = 1f;
+            if (remaining > 0f && duration > 0f)
+            {
+                float progress = 1f - Mathf.Clamp01(remaining / duration);
+                fill = Mathf.Floor(progress * skillPixels) / skillPixels;
+            }
+            if (bar.fillAmount != fill) bar.fillAmount = fill;
         }
 
         private void OnDestroy()
@@ -664,9 +697,16 @@ namespace CubeRift
             if (barTexture != null) Destroy(barTexture);
         }
 
+        private void LateUpdate()
+        {
+            if (eventCard != null && eventCard.gameObject.activeInHierarchy)
+                EnemyTargetDisplay.ReserveOverlay(eventCard.rectTransform);
+        }
+
         private void RefreshHud()
         {
             if (points == null) return;
+            skillPixels = Mathf.Max(1f, Mathf.Round(SkillWidth * skillCanvas.scaleFactor));
             bool ru = Localization.CurrentLanguage == Localization.Russian;
             var hp = flow.PlayerHealth;
             points.text = $"{Mathf.CeilToInt(hp.Current)} / {Mathf.CeilToInt(hp.Maximum)}";

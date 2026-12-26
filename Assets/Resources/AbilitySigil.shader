@@ -1,6 +1,10 @@
 Shader "CubeRift/AbilitySigil"
 {
-    Properties { _Cast ("Class, progress, intensity", Vector) = (0,0,1,0) }
+    Properties
+    {
+        _Cast ("Class, progress, intensity", Vector) = (0,0,1,0)
+        _Tint ("Pulse tint", Color) = (1,1,1,1)
+    }
     SubShader
     {
         // Draw before hostile telegraphs. Opaque characters occlude both.
@@ -14,6 +18,7 @@ Shader "CubeRift/AbilitySigil"
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
             CBUFFER_START(UnityPerMaterial)
                 float4 _Cast;
+                float4 _Tint;
             CBUFFER_END
             struct Varyings { float4 position : SV_POSITION; float2 uv : TEXCOORD0; };
             Varyings vert(float3 p : POSITION)
@@ -41,7 +46,16 @@ Shader "CubeRift/AbilitySigil"
                 float ring = stroke(r-.973,.008,aa);
                 float opacity;
                 half3 tint;
-                if (_Cast.x < .5)
+                if (_Cast.x < 0)
+                {
+                    float radius = .11 + .85*smoothstep(0,.69,t);
+                    float wave = stroke(r-radius,.022,aa);
+                    float tick = frac(atan2(p.y,p.x+.00001)*16/PI + 8*t);
+                    float split = smoothstep(.18,.24,tick)*(1-smoothstep(.78,.84,tick));
+                    tint = lerp(_Tint.rgb,half3(1,1,1),.23*split);
+                    opacity = fade*(wave*(.31+.62*split)+.1*saturate(1-abs(r-radius)*7));
+                }
+                else if (_Cast.x < .5)
                 {
                     // Twin crescent blades. A single sweep tapers into two fine trails.
                     float angle = atan2(p.y, p.x + .00001);
@@ -86,6 +100,8 @@ Shader "CubeRift/AbilitySigil"
                     opacity = fade * max(max(.48*ring,gem), max(.69*stroke(lattice,.009,aa),
                         pulse*.86+glow*.24));
                 }
+                // Local floor glow instead of enabling a realtime point light on every cast.
+                opacity += .085 * fade * (1-smoothstep(.05,.94,r)) * (1-t);
                 return half4(tint, saturate(opacity)*_Cast.z*(1-smoothstep(.993,1,r)));
             }
             ENDHLSL

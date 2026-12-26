@@ -10,6 +10,7 @@ import time
 
 CASES = {"balance": [("routes",), ("risk",), ("results",)],
          "room_events": [("trial",), ("chief",), ("colossus",)],
+         "feedback": [(), ("--ai",), ("--elite",)],
          "rooms": [("--memory",)]}
 
 
