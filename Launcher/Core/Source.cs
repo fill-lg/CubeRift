@@ -1,5 +1,6 @@
 using System.Net;
-using System.Text.Json;
+using System.Xml;
+using System.Xml.Linq;
 using System.Security.Cryptography;
 
 namespace CubeRift.Launcher;
@@ -62,34 +63,42 @@ public sealed class Source
         }
     }
 
-    /// The public list includes previews. A source-only tag or an older standalone ZIP
-    /// is not an update. A release must still pass the same signature checks as a local feed.
-    public static async Task<Source?> Published(string platform, CancellationToken token)
+    // GitHub's public Atom feed includes prereleases and does not use a shared
+    // unauthenticated REST quota. Only tag names are read from this document.
+    public static async Task<IReadOnlyList<Source>> Published(CancellationToken token)
     {
-        const string repository = "fill-lg/CubeRift";
-        using var response = await Get(new Uri($"https://api.github.com/repos/{repository}/releases?per_page=20"), token);
+        const string repository = "https://github.com/fill-lg/CubeRift";
+        const string tagPrefix = repository + "/releases/tag/";
+        using var response = await Get(new Uri(repository + "/releases.atom"), token);
         response.EnsureSuccessStatusCode();
-        await response.Content.LoadIntoBufferAsync(2 * 1024 * 1024, token);
-        using var releases = JsonDocument.Parse(await response.Content.ReadAsByteArrayAsync(token));
-        if (releases.RootElement.ValueKind != JsonValueKind.Array)
-            throw new InvalidDataException("Не удалось прочитать список выпусков.");
-        var game = Release.Index("game", platform);
-        foreach (var item in releases.RootElement.EnumerateArray())
+        const int limit = 2 * 1024 * 1024;
+        await response.Content.LoadIntoBufferAsync(limit, token);
+        await using var input = await response.Content.ReadAsStreamAsync(token);
+        using var reader = XmlReader.Create(input, new XmlReaderSettings
         {
-            if (item.ValueKind != JsonValueKind.Object ||
-                !item.TryGetProperty("draft", out var draft) || draft.ValueKind != JsonValueKind.False ||
-                !item.TryGetProperty("tag_name", out var name) || name.ValueKind != JsonValueKind.String ||
-                !item.TryGetProperty("assets", out var assets) || assets.ValueKind != JsonValueKind.Array) continue;
-            var tag = name.GetString()!;
+            DtdProcessing = DtdProcessing.Prohibit,
+            XmlResolver = null,
+            MaxCharactersInDocument = limit
+        });
+        XDocument document;
+        try { document = XDocument.Load(reader); }
+        catch (XmlException ex) { throw new InvalidDataException("Не удалось прочитать список выпусков.", ex); }
+        XNamespace atom = "http://www.w3.org/2005/Atom";
+        if (document.Root?.Name != atom + "feed")
+            throw new InvalidDataException("Не удалось прочитать список выпусков.");
+        var feeds = new List<Source>();
+        var seen = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var entry in document.Root.Elements(atom + "entry").Take(20))
+        {
+            var href = entry.Elements(atom + "link")
+                .FirstOrDefault(link => (string?)link.Attribute("rel") == "alternate")?.Attribute("href")?.Value;
+            if (href == null || !href.StartsWith(tagPrefix, StringComparison.Ordinal)) continue;
+            var tag = href[tagPrefix.Length..];
             if (tag.Length is 0 or > 96 || !char.IsAsciiLetterOrDigit(tag[0]) ||
-                !tag.All(c => char.IsAsciiLetterOrDigit(c) || c is '.' or '-' or '_')) continue;
-            bool HasIndex(JsonElement asset) => asset.ValueKind == JsonValueKind.Object &&
-                asset.TryGetProperty("name", out var n) && n.ValueKind == JsonValueKind.String && n.GetString() == game &&
-                asset.TryGetProperty("state", out var state) && state.ValueKind == JsonValueKind.String && state.GetString() == "uploaded";
-            if (assets.EnumerateArray().Any(HasIndex))
-                return new Source($"https://github.com/{repository}/releases/download/{tag}/");
+                !tag.All(c => char.IsAsciiLetterOrDigit(c) || c is '.' or '-' or '_') || !seen.Add(tag)) continue;
+            feeds.Add(new Source($"{repository}/releases/download/{tag}/"));
         }
-        return null;
+        return feeds;
     }
 
     private async Task Transfer(string name, long? expected, Stream output,

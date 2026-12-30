@@ -150,8 +150,15 @@ public sealed class GameHub
             timeout.CancelAfter(TimeSpan.FromSeconds(8));
             try
             {
-                var github=await Source.Published(App.Platform,timeout.Token);
-                if (github!=null) await ReadChannel(github,timeout.Token);
+                Source? github=null;
+                foreach (var release in await Source.Published(timeout.Token))
+                {
+                    // Older standalone builds and releases for another platform have no index.
+                    try { await ReadChannel(release,timeout.Token); }
+                    catch (FileNotFoundException) { continue; }
+                    github=release;
+                    break;
+                }
                 CheckedGitHub=true;
                 App.Log(github==null ? "На GitHub пока нет подписанных пакетов." : "Проверен выпуск "+github.Location);
             }
