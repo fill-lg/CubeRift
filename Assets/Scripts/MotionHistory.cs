@@ -11,6 +11,21 @@ namespace CubeRift
         private bool repeated;
         internal bool RepeatingDodge => repeated && Time.time - rollAt < 5f;
 
+        // The Colossus reads a single world-space heading at wind-up. Keep it
+        // briefly through key releases, even when a wall stops physical travel.
+        private Vector3 intent;
+        private float intentUntil;
+
+        internal void RecordIntent(Vector3 direction)
+        {
+            if (direction.sqrMagnitude < .01f) return;
+            intent = direction.normalized;
+            intentUntil = Time.time + .32f;
+        }
+
+        internal Vector3 TravelDirection(Vector3 facing) =>
+            Time.time < intentUntil ? intent : recent.sqrMagnitude > .64f ? recent.normalized : facing;
+
         internal void CompletedDodge(Vector3 displacement)
         {
             displacement.y = 0;
@@ -25,6 +40,7 @@ namespace CubeRift
         internal void Reset()
         {
             recent = sustained = Vector3.zero;
+            intentUntil = 0f;
             Consistency = 0;
             repeated = false;
             rollAt = -10f;

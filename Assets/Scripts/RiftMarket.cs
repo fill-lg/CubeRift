@@ -2,12 +2,41 @@ using UnityEngine;
 
 namespace CubeRift
 {
+    internal enum MarketStation { None, Merchant, Forge, Camp }
+
     // Room-owned market props. The run owns materials and the save owns rewards.
     public sealed class RiftMarket : MonoBehaviour
     {
         private GameFlow flow;
         private Transform player, vendor, head, lantern, chest, lid, coin;
         private float age, opening;
+
+        // Use the working edges, not the NPC pivot. Keep a clear lane between the stalls.
+        private const float Reach = 2.1f;
+        private Transform counterEdge, anvilEdge;
+
+        internal MarketStation NearestStation
+        {
+            get
+            {
+                if (player == null || !isActiveAndEnabled) return MarketStation.None;
+                float counter = DistanceSquared(counterEdge);
+                float forge = DistanceSquared(anvilEdge);
+                float camp = flow.RoomEvent?.CampDistanceSquared ?? float.PositiveInfinity;
+                float closest = Mathf.Min(counter, forge);
+                if (camp <= 2.55f * 2.55f && (camp <= closest || closest > Reach * Reach))
+                    return MarketStation.Camp;
+                if (closest > Reach * Reach) return MarketStation.None;
+                return counter <= forge ? MarketStation.Merchant : MarketStation.Forge;
+            }
+        }
+
+        private float DistanceSquared(Transform edge)
+        {
+            if (edge == null || !edge.gameObject.activeInHierarchy) return float.PositiveInfinity;
+            Vector3 offset = player.position - edge.position;
+            return offset.x * offset.x + offset.z * offset.z;
+        }
 
         internal static Transform Part(Transform parent, string name, Vector3 position, Vector3 size, Material material)
         {
@@ -35,7 +64,7 @@ namespace CubeRift
             vendor = Joint(transform,"Merchant",new Vector3(3.55f,.08f,-8.7f));
             head = Joint(vendor,"Hood",Vector3.up*1.72f);
             Part(vendor,"Cloak",new Vector3(0,.78f,0),new Vector3(.9f,1.42f,.68f),robe);
-            Part(vendor,"Collar",new Vector3(0,1.35f,0),new Vector3(1.07f,.13f,.8f),gold);
+            Part(vendor,"Collar",new Vector3(0,1.35f,0),new Vector3(1.07f,.17f,.8f),gold);
             Part(head,"Cowl",Vector3.zero,new Vector3(.94f,.87f,.88f),robe);
             Part(head,"Mask",new Vector3(0,-.04f,.43f),new Vector3(.77f,.56f,.08f),ink);
             Part(head,"Brim",new Vector3(0,.31f,.08f),new Vector3(1.12f,.15f,1.1f),ink);
@@ -44,6 +73,7 @@ namespace CubeRift
                 Part(head,"Eye",new Vector3(side*.16f,.02f,.49f),new Vector3(.094f,.13f,.04f),light);
                 Part(vendor,"Sleeve",new Vector3(side*.55f,1.04f,.27f),new Vector3(.29f,.49f,.41f),robe);
             }
+            counterEdge = Joint(vendor,"CounterEdge",Vector3.forward * 1.19f);
             Part(vendor,"Counter",new Vector3(0,.44f,.83f),new Vector3(1.84f,.88f,.72f),ink);
             Part(vendor,"Inlay",new Vector3(0,.79f,.84f),new Vector3(1.91f,.07f,.75f),gold);
             for (int i=0;i<3;i++)
@@ -71,6 +101,7 @@ namespace CubeRift
             if (flow.RoomInLocation == 3)
             {
                 var forge = Joint(transform, "Forge", new Vector3(-3.55f,.08f,-8.7f));
+                anvilEdge = Joint(forge,"AnvilEdge",Vector3.forward * .60f);
                 forgeBlock = Block(forge, Vector3.up*.62f, new Vector3(1.7f,1.24f,1.2f));
                 Part(forge,"Plinth",Vector3.up*.32f,new Vector3(1.56f,.64f,1.2f),ink);
                 Part(forge,"Rim",Vector3.up*.68f,new Vector3(1.62f,.1f,1.22f),gold);

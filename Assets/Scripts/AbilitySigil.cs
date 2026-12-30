@@ -54,7 +54,9 @@ namespace CubeRift
 
         internal static void ReleaseMaterial()
         {
+            // The resumed scene can prepare a new effect before deferred destruction.
             if (shared != null) Object.Destroy(shared);
+            shared = null;
         }
 
         internal void Hide() => renderer.enabled = false;

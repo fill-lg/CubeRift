@@ -16,11 +16,29 @@ namespace CubeRift
 
         private Vector3 surfaceBaseScale = Vector3.one;
         private float activation;
+        internal WorldLandmark Landmark { private get; set; }
 
         public bool IsActive { get; private set; }
 
+        // The serialized ring segments overlap at their inner corners. Alternate the
+        // relief, keeping the child runes and the trigger in their own local frames.
+        private static void Relief(Transform parent, string prefix, float depth)
+        {
+            if (parent == null) return;
+            foreach (Transform segment in parent)
+            {
+                if (!segment.name.StartsWith(prefix, System.StringComparison.Ordinal) ||
+                    !int.TryParse(segment.name.Substring(prefix.Length), out int index) || index % 2 == 0) continue;
+                var size = segment.localScale;
+                size.z = depth;
+                segment.localScale = size;
+            }
+        }
+
         private void Awake()
         {
+            Relief(ring,"OuterStone_",.59f);
+            Relief(innerRing,"InnerRune_",.185f);
             if (glow != null)
             {
                 surfaceBaseScale = glow.transform.localScale;
@@ -35,10 +53,17 @@ namespace CubeRift
             run = targetRun;
         }
 
+        internal void UseOrbit()
+        {
+            if (ring != null && (glow == null || !glow.transform.IsChildOf(ring))) ring.gameObject.SetActive(false);
+            if (innerRing != null && (glow == null || !glow.transform.IsChildOf(innerRing))) innerRing.gameObject.SetActive(false);
+        }
+
         public void Activate()
         {
             if (IsActive) return;
             IsActive = true;
+            Landmark?.Open();
             activation = 0f;
             if (glow != null)
             {

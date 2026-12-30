@@ -5,7 +5,7 @@ using UnityEngine.UI;
 namespace CubeRift
 {
     // Project the point of contact after camera follow. A hit can outlive its enemy.
-    [DefaultExecutionOrder(500)]
+    [DefaultExecutionOrder(510)]
     public sealed class CombatNumbers : MonoBehaviour
     {
         private const float MergeWindow = 0.11f;
@@ -22,7 +22,7 @@ namespace CubeRift
             public TextMeshProUGUI Value, Caption;
             public Health Target;
             public Vector3 Point;
-            public float Age, Hp, Shield, Side;
+            public float Age, Hp, Shield, Side, Width;
             public bool Active, Critical, Boss;
             public int Hits;
         }
@@ -194,8 +194,12 @@ namespace CubeRift
                 e.Caption.text = (ru ? "КОМБО" : "COMBO") + (e.Critical ? "  " + crit : "");
             }
             e.Plate.enabled = e.Caption.enabled;
+            e.Width = Mathf.Max(70f, e.Value.preferredWidth + 10f);
             if (e.Plate.enabled)
+            {
                 e.Plate.rectTransform.sizeDelta = new Vector2(e.Caption.preferredWidth + 18f, 30f);
+                e.Width = Mathf.Max(e.Width, e.Plate.rectTransform.sizeDelta.x);
+            }
         }
 
         private static int Display(float amount) => Mathf.Max(1, Mathf.FloorToInt(amount + 0.5f));
@@ -222,14 +226,11 @@ namespace CubeRift
                 float ceiling = size.y / 2f - 185f;
                 if (pos.x < 492f - size.x / 2f) ceiling -= 140f;
                 pos.y = Mathf.Clamp(pos.y, 135f - size.y / 2f, ceiling);
-                for (int j = 0; j < i; ++j)
-                {
-                    if (!entries[j].Active) continue;
-                    Vector2 other = entries[j].Root.anchoredPosition;
-                    if (Mathf.Abs(pos.x - other.x) < 158f && Mathf.Abs(pos.y - other.y) < 90f)
-                        pos.y = other.y + 94f <= ceiling ? other.y + 94f : other.y - 94f;
-                }
-                e.Root.anchoredPosition = pos;
+                // Resolve hits after the world-space bars and crowns, even when the target has died.
+                float pad = e.Critical ? 1.19f : 1.11f;
+                var box = new Rect(pos.x - e.Width * pad * .5f, pos.y - 30f * pad,
+                    e.Width * pad, (e.Plate.enabled ? 90f : 60f) * pad);
+                e.Root.anchoredPosition = pos + EnemyTargetDisplay.PlaceHit(layer, box);
                 float pop = reduced ? 0f : Mathf.Sin(Mathf.PI * Mathf.Clamp01(t * 4f));
                 e.Root.localScale = Vector3.one * (1f + pop * (e.Critical ? 0.19f : 0.11f));
                 float alpha = 1f - Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(0.58f, 1f, t));

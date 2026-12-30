@@ -40,7 +40,7 @@ namespace CubeRift
 
         private string EnemyName()
         {
-            if (unit.IsColossus || unit.IsChieftain) return unit.DisplayName;
+            if (unit.IsColossus || unit.IsSerpent || unit.IsChieftain) return unit.DisplayName;
             string key = unit.Archetype switch
             {
                 EnemyArchetype.OrcGuard => "enemy.guard",
@@ -100,7 +100,7 @@ namespace CubeRift
             // The chieftain has a persistent event bar, including his shield.
             bool pinned = unit != null && unit.IsChieftain && GameFlow.Instance != null &&
                           GameFlow.Instance.State == GameState.Playing;
-            bool visible = !boss && !pinned && (locked || age < Hold + Fade) && !health.IsDead &&
+            bool visible = !boss && !pinned && (locked || health.CurrentShield > 0f || age < Hold + Fade) && !health.IsDead &&
                            GameFlow.Instance != null &&
                            (GameFlow.Instance.State == GameState.Playing || GameFlow.Instance.State == GameState.Paused);
             if (displayRoot.activeSelf != visible) displayRoot.SetActive(visible);
@@ -114,7 +114,7 @@ namespace CubeRift
                 frame.sizeDelta = locked ? new Vector2(frameSize.x, 122f) : new Vector2(frameSize.x, 74f);
                 bar.anchoredPosition = locked ? barPosition : new Vector2(0, 19);
             }
-            visibility.alpha = locked ? 1f : 1f - Mathf.SmoothStep(0f, 1f, (age - Hold) / Fade);
+            visibility.alpha = locked || health.CurrentShield > 0f ? 1f : 1f - Mathf.SmoothStep(0f, 1f, (age - Hold) / Fade);
             float ratio = Mathf.Clamp01(health.Current / health.Maximum);
             healthFill.fillAmount = ratio;
             int currentHealth = Mathf.CeilToInt(health.Current);
@@ -179,6 +179,31 @@ namespace CubeRift
             Vector2 min = overlay.TransformPoint(overlay.rect.min);
             Vector2 max = overlay.TransformPoint(overlay.rect.max);
             occupied.Add(Rect.MinMaxRect(min.x, min.y, max.x, max.y));
+        }
+
+        // Floating numbers rise until they touch a higher priority card. Work in the same
+        // pixel coordinates as the projected cards and reserve each result for the next hit.
+        internal static Vector2 PlaceHit(RectTransform layer, Rect local)
+        {
+            BeginFrame();
+            Vector2 start = layer.TransformPoint(local.min);
+            Vector2 end = layer.TransformPoint(local.max);
+            Rect origin = Rect.MinMaxRect(start.x, start.y, end.x, end.y);
+            Rect box = origin;
+            float gap = Mathf.Max(3f, Screen.height / 180f);
+            for (int pass = 0; pass < occupied.Count; pass++)
+            {
+                float y = box.y;
+                foreach (var other in occupied)
+                    if (box.Overlaps(other)) box.y = other.yMin - box.height - gap;
+                if (box.y == y) break;
+            }
+            var screen = new Rect(0, 0, Screen.width, Screen.height);
+            if (box.yMin < screen.height * .15f || origin.y - box.y > box.height * 1.8f)
+                box = FreeSlot(origin, screen, gap);
+            box.x = Mathf.Clamp(box.x, gap, screen.width - gap - box.width);
+            occupied.Add(box);
+            return (Vector2)layer.InverseTransformVector(box.position - origin.position);
         }
 
         // Reserve all crowns first, including unselected neighbours in a crowd.

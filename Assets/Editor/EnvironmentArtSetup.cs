@@ -23,34 +23,12 @@ public static class EnvironmentArtSetup
             EditorSceneManager.OpenScene("Assets/Scenes/Main.unity", OpenSceneMode.Single);
 
         string volumeReport = "volume=missing";
-        Volume volume = Object.FindFirstObjectByType<Volume>();
+        Volume volume = Object.FindAnyObjectByType<Volume>();
         if (volume != null && volume.sharedProfile != null)
         {
             VolumeProfile profile = volume.sharedProfile;
             volumeReport = $"volume={AssetDatabase.GetAssetPath(profile)} components_before={profile.components.Count}";
-            Tonemapping tone = EnsureVolumeComponent<Tonemapping>(profile);
-            tone.mode.overrideState = true;
-            tone.mode.value = TonemappingMode.Neutral;
-            Bloom bloom = EnsureVolumeComponent<Bloom>(profile);
-            bloom.threshold.overrideState = true;
-            bloom.threshold.value = 1.05f;
-            bloom.intensity.overrideState = true;
-            bloom.intensity.value = 0.34f;
-            bloom.scatter.overrideState = true;
-            bloom.scatter.value = 0.62f;
-            ColorAdjustments color = EnsureVolumeComponent<ColorAdjustments>(profile);
-            color.postExposure.overrideState = true;
-            color.postExposure.value = 0f;
-            color.contrast.overrideState = true;
-            color.contrast.value = 7f;
-            color.saturation.overrideState = true;
-            color.saturation.value = 5f;
-            Vignette vignette = EnsureVolumeComponent<Vignette>(profile);
-            vignette.intensity.overrideState = true;
-            vignette.intensity.value = 0.12f;
-            vignette.smoothness.overrideState = true;
-            vignette.smoothness.value = 0.38f;
-            EditorUtility.SetDirty(profile);
+            ConfigureMainVolume(profile);
             volumeReport += $" components_after={profile.components.Count}";
         }
 
@@ -60,11 +38,40 @@ public static class EnvironmentArtSetup
         return "ENVIRONMENT ART READY stone=Rock064 floor=Ground111 uv=world-scale " + volumeReport;
     }
 
+    // Keep the profile and all its overrides in one asset. Add<T>() alone creates
+    // transient components which are lost on the next import of the scene.
+    public static void ConfigureMainVolume(VolumeProfile profile)
+    {
+        profile.components.RemoveAll(c => c == null);
+        var tone = EnsureVolumeComponent<Tonemapping>(profile);
+        tone.mode.Override(TonemappingMode.Neutral);
+
+        var bloom = EnsureVolumeComponent<Bloom>(profile);
+        bloom.threshold.Override(1.12f);
+        bloom.intensity.Override(.18f);
+        bloom.scatter.Override(.52f);
+
+        var color = EnsureVolumeComponent<ColorAdjustments>(profile);
+        color.contrast.Override(6f);
+        color.saturation.Override(4f);
+
+        var vignette = EnsureVolumeComponent<Vignette>(profile);
+        vignette.intensity.Override(.125f);
+        vignette.smoothness.Override(.35f);
+
+        foreach (var component in profile.components) EditorUtility.SetDirty(component);
+        EditorUtility.SetDirty(profile);
+        AssetDatabase.SaveAssetIfDirty(profile);
+    }
+
     private static T EnsureVolumeComponent<T>(VolumeProfile profile) where T : VolumeComponent
     {
-        if (!profile.TryGet(out T component))
+        if (!profile.TryGet(out T component)) component = profile.Add<T>();
+        component.active = true;
+        if (!AssetDatabase.Contains(component))
         {
-            component = profile.Add<T>();
+            component.name = typeof(T).Name;
+            component.hideFlags = HideFlags.HideInHierarchy | HideFlags.HideInInspector;
             AssetDatabase.AddObjectToAsset(component, profile);
         }
         return component;

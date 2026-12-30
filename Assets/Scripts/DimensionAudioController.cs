@@ -63,7 +63,7 @@ namespace CubeRift
         private Voices bossVoices;
         private Voices uiVoices;
         private float nextImpact, nextAccent;
-        private AudioClip accent;
+        private AudioClip accent, gongImpact;
         private int accentCount;
 
         private static AudioClip BuildAccent()
@@ -83,6 +83,30 @@ namespace CubeRift
             var clip = AudioClip.Create("Critical accent", frames, 2, rate, false);
             clip.SetData(samples, 0);
             return clip;
+        }
+
+        // A single metal impact, routed through the same mute, pan and effects
+        // controls as the other combat cues. No audio source attached to the room.
+        private void OnGong(Vector3 point)
+        {
+            if (userSfxVolume <= 0f) return;
+            if (gongImpact == null)
+            {
+                const int rate = 24000;
+                var data = new float[rate];
+                for (int i = 0; i < data.Length; ++i)
+                {
+                    float t = (float)i / rate;
+                    float a = t * Mathf.PI * 2f;
+                    float decay = Mathf.Exp(-4.3f * t);
+                    float body = .36f*Mathf.Sin(171f*a) + .25f*Mathf.Sin(175.5f*a);
+                    float rim = .22f*Mathf.Sin(477f*a) + .15f*Mathf.Sin(802f*a) + .10f*Mathf.Sin(1341f*a);
+                    data[i] = Mathf.Clamp01(Mathf.Min(450f*t,32f*(1f-t))) * decay * (body + decay*rim);
+                }
+                gongImpact = AudioClip.Create("Bronze strike", data.Length, 1, rate, false);
+                gongImpact.SetData(data, 0);
+            }
+            PlayCombat(gongImpact, .73f, point: point);
         }
 
         private void OnHeroHit(Health target, float lost, float absorbed, bool critical, bool boss)
@@ -246,6 +270,7 @@ namespace CubeRift
         {
             if (rhythm != null) Destroy(rhythm);
             if (accent != null) Destroy(accent);
+            if (gongImpact != null) Destroy(gongImpact);
         }
 
         private void Awake()
@@ -273,6 +298,7 @@ namespace CubeRift
             HeroSecondaryAbility.Performed += OnSecondaryAbility;
             CombatProjectile.ImpactOccurred += OnProjectileImpact;
             Health.HeroHit += OnHeroHit;
+            OldGong.Struck += OnGong;
             nextPollTime = 0f;
             BindFlow();
             if (!dimensionInitialized) SetDimension(Dimension.Overworld);
@@ -289,6 +315,7 @@ namespace CubeRift
             HeroSecondaryAbility.Performed -= OnSecondaryAbility;
             CombatProjectile.ImpactOccurred -= OnProjectileImpact;
             Health.HeroHit -= OnHeroHit;
+            OldGong.Struck -= OnGong;
             UnbindFlow();
             UnbindBoss();
             StopSources();

@@ -36,8 +36,8 @@ namespace CubeRift
         public int RewardCount => rewardedProps.Count;
         public float TotalHealingApplied { get; private set; }
 
-        public static DestructibleArenaSystem Build(Transform parent, string dimensionName, int seed,
-            Material stoneSource, Material crystalSource)
+        internal static DestructibleArenaSystem Build(Transform parent, string dimensionName, int seed,
+            Material stoneSource, Material crystalSource, ArenaLayout layout)
         {
             if (parent == null) throw new ArgumentNullException(nameof(parent));
 
@@ -45,7 +45,7 @@ namespace CubeRift
             root.transform.SetParent(parent, false);
             DestructibleArenaSystem system = root.AddComponent<DestructibleArenaSystem>();
             system.dimensionName = string.IsNullOrWhiteSpace(dimensionName) ? "UNKNOWN" : dimensionName;
-            system.Populate(seed, stoneSource, crystalSource);
+            system.Populate(seed, stoneSource, crystalSource, layout);
             return system;
         }
 
@@ -62,10 +62,24 @@ namespace CubeRift
             $"broken={BrokenCount} count={Count} reward={RewardCount} reward_kind=heal_4hp " +
             $"heal_applied={TotalHealingApplied:0.0}";
 
-        private void Populate(int seed, Material stoneSource, Material crystalSource)
+        // Half the diagonal of the freely rotated 1.05 by 1.0 m box.
+        internal bool Clear(Vector3 point, float radius)
+        {
+            foreach (var prop in props)
+                if (FlatDistance(point,prop.transform.localPosition) < radius+.73f) return false;
+            return true;
+        }
+
+        private void Populate(int seed, Material stoneSource, Material crystalSource, ArenaLayout layout)
         {
             System.Random random = new System.Random(seed);
             Vector3[] positions = (Vector3[])CandidatePositions.Clone();
+            if (layout.Expanded)
+            {
+                // Keep the side caches on the perimeter, outside the new running lanes.
+                for (int i=0; i<4; ++i) positions[i].x += Mathf.Sign(positions[i].x)*layout.Extension;
+                positions[3].z = 5.55f;
+            }
             for (int i = 0; i < positions.Length; i++)
             {
                 int other = random.Next(i, positions.Length);
@@ -76,6 +90,7 @@ namespace CubeRift
             for (int i = 0; i < positions.Length && props.Count < desiredCount; i++)
             {
                 if (!IsAllowedPosition(positions[i])) continue;
+                if (layout.Expanded && !layout.Clear(positions[i],2f)) continue;
                 CreateCache(positions[i], random, stoneSource, crystalSource);
             }
 

@@ -1,0 +1,87 @@
+# RU Капитан каравана
+# EN Caravan Captain
+# Hide HelmetPlume CrownLine Crest Jewel HelmetNose SpineStripe WeaponTip
+# CubeRift - Z-up. The first word is the joint, weapons are displayed beside the body.
+units("m")
+def cloth(piece) = piece | color(0.054902,0.372549,0.431373)
+def plate(piece) = piece | color(0.596078,0.32549,0.188235)
+def trim(piece) = piece | color(0.94902,0.733333,0.345098)
+def shade(piece) = piece | color(0.219608,0.133333,0.2)
+def glow(piece) = piece | color(0.435294,1,0.941176)
+def lining(piece) = piece | color(0.133333,0.603922,0.588235)
+def steel(piece) = piece | color(0.960784,0.87451,0.67451)
+
+Neck_Turban = cloth(box(0.697,0.644,0.258,at=(0,0.032,2.112)))
+Neck_Knot = lining(box(0.484,0.506,0.114,at=(0,0.05,2.268)))
+Neck_FoldL = lining(box(0.403,0.687,0.116,at=(-0.193,-0.003,2.102),rot=(0,16,0)))
+Neck_FoldR = lining(box(0.403,0.687,0.116,at=(0.193,-0.003,2.102),rot=(0,-16,0)))
+Neck_FoldL2 = steel(box(0.403,0.702,0.071,at=(-0.193,-0.009,2.19),rot=(0,12,0)))
+Neck_FoldR2 = steel(box(0.403,0.702,0.071,at=(0.193,-0.009,2.19),rot=(0,-12,0)))
+Neck_Setting = trim(box(0.163,0.064,0.163,at=(0,-0.377,2.128),rot=(0,-45,0)))
+Neck_Jade = glow(box(0.091,0.035,0.091,at=(0,-0.414,2.128),rot=(0,-45,0)))
+Neck_Plume = plate(box(0.099,0.116,0.39,at=(-0.157,0.109,2.316),rot=(0,-31,0)))
+Neck_PlumeTip = trim(box(0.097,0.13,0.129,at=(-0.251,0.108,2.474),rot=(0,-29,0)))
+Neck_DropL = trim(box(0.052,0.077,0.188,at=(-0.332,-0.122,1.694)))
+Neck_DropR = trim(box(0.052,0.077,0.188,at=(0.332,-0.122,1.694)))
+Neck_EarringL = glow(box(0.072,0.084,0.072,at=(-0.333,-0.129,1.598),rot=(0,45,0)))
+Neck_EarringR = glow(box(0.072,0.084,0.072,at=(0.333,-0.129,1.598),rot=(0,-45,0)))
+Neck_Scarf = lining(box(0.568,0.092,0.164,at=(0,-0.341,1.62),rot=(0,-4,0)))
+Neck_Border = trim(box(0.493,0.037,0.023,at=(0,-0.404,1.674),rot=(0,-4,0)))
+
+Body_MantleL = cloth(box(0.461,0.603,0.128,at=(-0.523,0.036,1.553),rot=(0,-6,0)))
+Body_MantleR = cloth(box(0.461,0.603,0.128,at=(0.523,0.036,1.553),rot=(0,6,0)))
+Body_SashL = lining(box(0.364,0.126,0.071,at=(-0.566,-0.26,1.525),rot=(0,-6,0)))
+Body_SashR = lining(box(0.364,0.126,0.071,at=(0.566,-0.26,1.525),rot=(0,6,0)))
+Body_CoinL = trim(box(0.061,0.055,0.084,at=(-0.427,-0.327,1.393),rot=(0,14,0)))
+Body_CoinR = trim(box(0.061,0.055,0.084,at=(0.427,-0.327,1.393),rot=(0,-14,0)))
+
+Hem_CoinL = steel(box(0.053,0.034,0.053,at=(-0.1,0.397,0.525),rot=(0,45,0)))
+Hem_CoinR = steel(box(0.053,0.034,0.053,at=(0.1,0.397,0.525),rot=(0,-45,0)))
+
+Body_CoinL2 = trim(box(0.061,0.055,0.084,at=(-0.525,-0.327,1.384),rot=(0,14,0)))
+Body_CoinR2 = trim(box(0.061,0.055,0.084,at=(0.525,-0.327,1.384),rot=(0,-14,0)))
+
+Hem_CoinL2 = steel(box(0.053,0.034,0.053,at=(-0.189,0.397,0.506),rot=(0,45,0)))
+Hem_CoinR2 = steel(box(0.053,0.034,0.053,at=(0.189,0.397,0.506),rot=(0,-45,0)))
+
+Body_CoinL3 = trim(box(0.061,0.055,0.084,at=(-0.623,-0.327,1.375),rot=(0,14,0)))
+Body_CoinR3 = trim(box(0.061,0.055,0.084,at=(0.623,-0.327,1.375),rot=(0,-14,0)))
+
+Hem_CoinL3 = steel(box(0.053,0.034,0.053,at=(-0.278,0.397,0.487),rot=(0,45,0)))
+Hem_CoinR3 = steel(box(0.053,0.034,0.053,at=(0.278,0.397,0.487),rot=(0,-45,0)))
+
+Body_Sash = lining(box(0.148,0.055,0.739,at=(0.03,-0.381,1.152),rot=(0,-53,0)))
+Body_Brooch = trim(box(0.121,0.037,0.121,at=(-0.048,-0.419,1.206),rot=(0,-45,0)))
+Body_Inlay = glow(box(0.067,0.036,0.067,at=(-0.048,-0.453,1.206),rot=(0,-45,0)))
+
+Cape_ClothL = steel(box(0.044,0.04,0.331,at=(-0.218,0.386,1.265),rot=(0,29,0)))
+Cape_ClothR = steel(box(0.044,0.04,0.331,at=(0.218,0.386,1.265),rot=(0,-29,0)))
+
+Sword_Loop = trim(box(0.072,0.101,0.368,at=(1.532,0,1.388)))
+Sword_Return = trim(box(0.215,0.104,0.056,at=(1.47,0,1.58),rot=(0,-28,0)))
+Sword_Gem = glow(box(0.064,0.041,0.063,at=(1.501,-0.058,1.544),rot=(0,-45,0)))
+Sword_Guard = steel(box(0.108,0.121,0.169,at=(1.088,0,1.159),rot=(0,37,0)))
+Sword_Curve = steel(box(0.084,0.133,0.641,at=(1.208,0,0.572),rot=(0,5,0)))
+Sword_Tip = trim(box(0.081,0.103,0.16,at=(1.131,0,0.267),rot=(0,39,0)))
+
+Shield_Border = lining(box(0.321,0.047,0.318,at=(-1.3,-0.111,1.05),rot=(0,-45,0)))
+Shield_Compass = trim(box(0.049,0.047,0.305,at=(-1.3,-0.149,1.05)))
+Shield_Compass2 = steel(box(0.308,0.045,0.046,at=(-1.3,-0.154,1.05)))
+Shield_Compass3 = trim(box(0.049,0.047,0.305,at=(-1.3,-0.194,1.05),rot=(0,-45,0)))
+Shield_Compass4 = steel(box(0.308,0.045,0.046,at=(-1.3,-0.199,1.05),rot=(0,-45,0)))
+Shield_Pivot = glow(box(0.099,0.073,0.099,at=(-1.3,-0.237,1.05),rot=(0,-45,0)))
+# Backwork
+
+Neck_TurbanTail = cloth(box(0.197,0.089,0.476,at=(-0.2,0.352,1.872),rot=(0,18,0)))
+Neck_Wrap = lining(box(0.613,0.065,0.118,at=(0,0.363,1.885),rot=(0,5,0)))
+Neck_Border = trim(box(0.606,0.027,0.033,at=(0,0.399,1.831),rot=(0,5,0)))
+Neck_Knot = steel(box(0.157,0.079,0.154,at=(-0.16,0.432,1.936),rot=(0,-45,0)))
+
+Middle_Compass = steel(box(0.047,0.026,0.251,at=(0,0.382,0.921)))
+Middle_Compass2 = trim(box(0.281,0.028,0.041,at=(0,0.385,0.921)))
+Middle_Compass3 = steel(box(0.047,0.026,0.251,at=(0,0.397,0.921),rot=(0,-45,0)))
+Middle_Compass4 = trim(box(0.281,0.028,0.041,at=(0,0.4,0.921),rot=(0,-45,0)))
+Middle_Pivot = shade(box(0.098,0.053,0.098,at=(0,0.427,0.921),rot=(0,-45,0)))
+Middle_Dot = glow(box(0.054,0.029,0.054,at=(0,0.462,0.921),rot=(0,-45,0)))
+
+Sword_Point = steel(box(0.207,0.11,0.132,at=(1.221,0,0.255),rot=(0,12,0)))

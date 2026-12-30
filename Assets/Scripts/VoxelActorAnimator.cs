@@ -30,15 +30,17 @@ namespace CubeRift
         private bool spinAttack, charging;
         private Vector3 leftHip, rightHip;
         private float clock;
-        private float strideSpeed;
+        private Vector3 previousPosition;
+        private bool havePosition, heavy;
         private Vector3 previousForward;
         private float turnLean;
 
         private void Awake()
         {
             VoxelGeometry.EnhanceActors(visualRoot);
-            if (rightArm != null && TryGetComponent<EnemyUnit>(out _))
+            if (rightArm != null && TryGetComponent<EnemyUnit>(out var unit))
             {
+                heavy = unit.Archetype == EnemyArchetype.OrcBrute || unit.Archetype == EnemyArchetype.DemonBrute;
                 enemyBlade = rightArm.Find("OrcCleaver");
                 enemyStaff = rightArm.Find("DemonStaff");
                 if (enemyStaff != null)
@@ -83,7 +85,9 @@ namespace CubeRift
         public void ResetPose()
         {
             attackTime = -1;
-            windupTime = dodgeTime = hitTime = moveAmount = moveTarget = strideSpeed = 0;
+            windupTime = dodgeTime = hitTime = moveAmount = moveTarget = 0;
+            havePosition = charging = false;
+            phase = 0;
             if (weaponTrail != null)
             {
                 weaponTrail.emitting = false;
@@ -98,6 +102,11 @@ namespace CubeRift
         {
             attackTime = -1;
             dodgeTime = .25f;
+            if (weaponTrail != null)
+            {
+                weaponTrail.emitting = false;
+                weaponTrail.Clear();
+            }
         }
 
         public void TriggerWindup(float seconds)
@@ -151,13 +160,23 @@ namespace CubeRift
         {
             if (visualRoot == null || leftArm == null || rightArm == null || leftLeg == null || rightLeg == null) return;
             float dt = Time.deltaTime;
+            if (visualRoot.gameObject.activeInHierarchy) VoxelGeometry.DrawContact(transform);
             bool title = hero != null && GameFlow.Instance != null && GameFlow.Instance.State == GameState.Title;
             if (title) dt = Time.unscaledDeltaTime;
             clock += dt;
             bool actor = hero != null;
             moveAmount = Mathf.Lerp(moveAmount, moveTarget, 1-Mathf.Exp(-16*dt));
-            strideSpeed = Mathf.Lerp(strideSpeed,moveTarget,1-Mathf.Exp(-24*dt));
-            phase = Mathf.Repeat(phase + dt * (actor ? 13.4f : 10.8f)*strideSpeed, Mathf.PI*2);
+            // Distance, not the configured maximum speed, drives each boot cycle.
+            // Ignore discontinuities when the actor changes rooms or dashes.
+            Vector3 step = transform.position - previousPosition;
+            previousPosition = transform.position;
+            step.y = 0;
+            if (havePosition && dt > 0 && step.sqrMagnitude < 1f && dodgeTime <= 0 && !charging)
+            {
+                float strideLength = (actor ? 2.54f : heavy ? 2.39f : 2.12f) * transform.lossyScale.y;
+                phase = Mathf.Repeat(phase + step.magnitude * (2*Mathf.PI/strideLength), Mathf.PI*2);
+            }
+            havePosition = true;
             float m = moveAmount;
             float turn = dt > .0001f && previousForward.sqrMagnitude > .5f
                 ? Vector3.SignedAngle(previousForward, transform.forward, Vector3.up) / dt : 0f;
@@ -177,12 +196,18 @@ namespace CubeRift
             // Keep the tip outside the planted foot during the backswing.
             float wrist = -53 - Mathf.Max(0, right)*.86f, wristYaw = 0;
             bool trail = false;
-            float ready = 0, recoil = 0, actionWeight = 0;
+            float ready = 0, recoil = 0, actionWeight = 0, plant = 0;
 
             if (actor && heroClass == HeroClass.Archer)
             {
                 left = -24f - swing * .38f + breath;
                 leftOut = -19f;
+            }
+            else if (actor && heroClass == HeroClass.Mage)
+            {
+                // Shorter swing on the staff side clears the front boot.
+                right = -16f + swing*.38f - breath;
+                rightOut = 15f;
             }
             if (enemyBlade != null || enemyStaff != null)
                 right = -23f + .32f * swing - breath;
@@ -196,6 +221,13 @@ namespace CubeRift
                 left -= 43*anticipation;
                 yaw = 32*anticipation - 40*strike;
                 lean = -7*anticipation + 15*strike;
+                if (heavy)
+                {
+                    lean += -6*anticipation + 10*strike;
+                    rightOut += 11*anticipation;
+                    reach = -.105f*anticipation + .26f*strike;
+                    plant = anticipation;
+                }
                 trail = strike > .1f;
                 windupTime = Mathf.Max(0,windupTime-dt);
             }
@@ -214,15 +246,15 @@ namespace CubeRift
                 if (heroClass == HeroClass.Archer)
                 {
                     ready = Ease(pre*2.9f) * recover;
-                    draw = Ease((pre-.26f)/.74f) * (1-release);
-                    recoil = release;
+                    draw = Ease((pre-.25f)/.58f) * (1-release);
+                    recoil = release*recover;
                     twist = (10f + 44f*(draw + .92f*release))*ready;
                     left = Mathf.Lerp(left,-90+release*16,weight);
                     leftYaw = 10*weight;
                     leftOut -= 12*weight;
                     right = Mathf.Lerp(right, -81+draw*25+release*52,weight);
                     rightYaw = -49*load + release*25*recover;
-                    rightOut += 24*release*recover;
+                    rightOut += 24*recoil;
                     lean = -5*draw+4*release*recover;
                 }
                 else if (heroClass == HeroClass.Mage)
@@ -244,7 +276,7 @@ namespace CubeRift
                     left = Mathf.Lerp(left,-38,weight);
                     rightOut += 51*weight;
                     leftOut -= 35*weight;
-                    wrist = Mathf.Lerp(wrist,-13,weight);
+                    wrist = Mathf.Lerp(wrist,-32,weight);
                     wristYaw = 48*weight;
                     lean = 8*spin;
                     trail = p > .16f && p < .8f;
@@ -256,35 +288,63 @@ namespace CubeRift
                     left = Mathf.Lerp(left,-82,weight);
                     right = Mathf.Lerp(right,33,weight);
                     rightOut += 31*load;
-                    wrist = Mathf.Lerp(wrist, 39, weight);
+                    // Carry the sword out to the side during a shield rush.
+                    // Bending the wrist backwards buries the pommel in the cuff.
+                    wrist = Mathf.Lerp(wrist,-35,weight);
+                    wristYaw = 46*weight;
                     reach = .21f*load;
                 }
                 else
                 {
                     float strike = Ease((pre-.53f)/.47f);
-                    float finish = Ease(post/.29f);
+                    // Brief deceleration after contact, then follow through and recover.
+                    float finish = Ease(Mathf.InverseLerp(.08f,.48f,post));
                     float arc = (30 - 40*strike - 25*finish)*weight;
                     yaw = arc;
-                    right = Mathf.Lerp(right,-147+55*strike+39*finish,weight);
+                    float arcPitch = actor ? -140+68*strike : -147+55*strike;
+                    right = Mathf.Lerp(right,arcPitch+39*finish,weight);
                     rightYaw = (30-38*strike-27*finish)*weight;
                     rightOut += 21*weight;
                     left = Mathf.Lerp(left,-54+67*strike,weight);
                     leftOut -= 9*weight;
-                    wrist = Mathf.Lerp(wrist,-22+21*strike,weight);
+                    wrist = Mathf.Lerp(wrist,-29+9*strike,weight);
                     lean = (-7+17*strike)*weight;
-                    reach = .15f*strike*recover;
+                    plant = Ease(pre*1.35f)*recover;
+                    reach = (heavy ? .18f : .115f)*strike*recover;
+                    twist += (19 - 32*strike - 9*finish)*weight;
                     trail = pre > .57f && post < .38f;
                 }
-                if (p >= 1) attackTime = -1;
+                if (p >= 1)
+                {
+                    charging = false;
+                    attackTime = -1;
+                }
             }
 
-            if (weaponTrail != null) weaponTrail.emitting = trail && heroClass == HeroClass.Warrior;
-            if (hero?.Sword != null) hero.Sword.localRotation = Quaternion.Euler(wrist,wristYaw,Mathf.Lerp(38,15,actionWeight));
+            if (weaponTrail != null)
+                weaponTrail.emitting = trail && heroClass == HeroClass.Warrior && dodgeTime <= 0;
+            if (hero?.Sword != null)
+            {
+                rightOut += 6*(1-actionWeight);
+                // Rest the tip in the space below the gauntlet, clear of the menu buttons.
+                hero.Sword.localRotation = title ? Quaternion.Euler(-44,-11,19) :
+                    Quaternion.Euler(wrist,wristYaw,Mathf.Lerp(38,charging ? 55 : 15,actionWeight));
+            }
             float bob = -.037f*sway+.015f*m;
             Leg(leftLeg,leftHip,Mathf.Lerp(swing,43,dash),Mathf.Max(0,lift),dash);
             Leg(rightLeg,rightHip,Mathf.Lerp(-swing,-53,dash),Mathf.Max(0,-lift),dash);
-            leftArm.localRotation = Quaternion.Euler(Mathf.Lerp(left,30,dash),leftYaw,leftOut-15*dash);
-            rightArm.localRotation = Quaternion.Euler(Mathf.Lerp(right,27,dash),rightYaw,rightOut+15*dash);
+            if (plant > 0)
+            {
+                float weight = plant*(1-.65f*m);
+                leftLeg.localPosition += Vector3.forward*(.17f*weight);
+                rightLeg.localPosition -= Vector3.forward*(.09f*weight);
+                bob -= .045f*weight;
+            }
+            // Tuck the shield in front and lift the weapon while dodging.
+            float leftDodge = hero?.Sword != null ? -20 : 30;
+            float rightDodge = hero?.Sword != null ? -38 : hero?.Staff != null ? -87 : 27;
+            leftArm.localRotation = Quaternion.Euler(Mathf.Lerp(left,leftDodge,dash),leftYaw,leftOut-15*dash);
+            rightArm.localRotation = Quaternion.Euler(Mathf.Lerp(right,rightDodge,dash),rightYaw,rightOut+15*dash);
             if (enemyBlade != null)
             {
                 // Keep the guard outside the fist and the point above the floor

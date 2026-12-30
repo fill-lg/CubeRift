@@ -80,7 +80,7 @@ namespace CubeRift
             MenuButton(quitButton,253,buttonY,165,60,21);
 
             Panel(menuRight,"Crown",0,0,628,5,Mint);
-            Style(menuRight.Find("ClassTitle").GetComponent<TMP_Text>(),34,26,560,47,30,Color.white);
+            Style(menuRight.Find("ClassTitle").GetComponent<TMP_Text>(),34,26,280,47,28,Color.white);
             Button[] tabs = {warriorButton,archerButton,mageButton};
             for (int i=0; i<tabs.Length; ++i)
             {
@@ -90,23 +90,34 @@ namespace CubeRift
                 icon.sprite = portraits[i];
                 Place(tab.GetComponentInChildren<TMP_Text>(true).rectTransform,5,79,168,34);
             }
-            titleStats = Label(menuRight,"Stats",34,219,560,39,23,Gold);
+            heroDetails = new GameObject("HeroDetails",typeof(RectTransform)).GetComponent<RectTransform>();
+            heroDetails.SetParent(menuRight,false);
+            Place(heroDetails,0,0,628,754);
+            classDescription.transform.SetParent(heroDetails,false);
+            classMetaText.transform.SetParent(heroDetails,false);
+            classMetaFill.transform.parent.SetParent(heroDetails,false);
+            secondaryDefaultButton.transform.SetParent(heroDetails,false);
+            secondaryAlternateButton.transform.SetParent(heroDetails,false);
+            menuRight.Find("ClassHint").SetParent(heroDetails,false);
+            titleStats = Label(heroDetails,"Stats",34,219,560,39,23,Gold);
             Style(classDescription,34,263,560,63,23,Color.white);
             classDescription.textWrappingMode = TextWrappingModes.Normal;
-            primaryName = Label(menuRight,"Primary",34,328,460,38,22,Mint);
-            primaryTime = Label(menuRight,"PrimaryTime",490,328,104,38,21,Mist,TextAlignmentOptions.MidlineRight);
-            Panel(menuRight,"SkillRule",34,382,560,2,Track);
-            Style(menuRight.Find("ClassHint").GetComponent<TMP_Text>(),34,397,466,36,22,Mint);
-            secondaryTime = Label(menuRight,"SecondaryTime",490,397,104,36,21,Mist,TextAlignmentOptions.MidlineRight);
+            primaryName = Label(heroDetails,"Primary",34,328,460,38,22,Mint);
+            primaryTime = Label(heroDetails,"PrimaryTime",490,328,104,38,21,Mist,TextAlignmentOptions.MidlineRight);
+            Panel(heroDetails,"SkillRule",34,382,560,2,Track);
+            Style(heroDetails.Find("ClassHint").GetComponent<TMP_Text>(),34,397,466,36,22,Mint);
+            secondaryTime = Label(heroDetails,"SecondaryTime",490,397,104,36,21,Mist,TextAlignmentOptions.MidlineRight);
             MenuButton(secondaryDefaultButton,34,449,273,58,21);
             MenuButton(secondaryAlternateButton,321,449,273,58,21);
-            skillSummary = Label(menuRight,"Description",34,517,560,59,22,Color.white);
+            skillSummary = Label(heroDetails,"Description",34,517,560,59,22,Color.white);
             skillSummary.textWrappingMode = TextWrappingModes.Normal;
-            Panel(menuRight,"MetaRule",34,591,560,2,Track);
-            rankProgress = Label(menuRight,"Progress",34,605,560,32,20,Gold);
-            Bar(classMetaFill,34,647,560,7,Gold);
-            Style(classMetaText,34,663,560,74,19,Mist);
-            classMetaText.textWrappingMode = TextWrappingModes.Normal;
+            Panel(heroDetails,"MetaRule",34,591,560,2,Track);
+            rankProgress = Label(heroDetails,"Progress",34,605,240,32,21,Gold);
+            BuildRankPips(heroDetails,299,612);
+            rankXp = Label(heroDetails,"RankXp",429,605,165,32,20,Mist,TextAlignmentOptions.MidlineRight);
+            Bar(classMetaFill,34,646,560,7,Gold);
+            rankGoal = Label(heroDetails,"RankGoal",34,663,560,33,20,Mint);
+            Style(classMetaText,34,696,560,33,20,Color.white);
             root.Find("ControlsPlate").gameObject.SetActive(false);
             controls = (RectTransform)root.Find("Controls");
             var controlsLabel = controls.GetComponent<TMP_Text>();
@@ -118,6 +129,7 @@ namespace CubeRift
             hintRect.anchorMin = hintRect.anchorMax = new Vector2(.446f,.143f);
             hintRect.pivot = new Vector2(.5f,.5f);
             hintRect.anchoredPosition = Vector2.zero;
+            BuildWardrobe();
             FitTitle();
         }
 
@@ -126,6 +138,7 @@ namespace CubeRift
             Vector2 size = ((RectTransform)titleScreen.transform).rect.size;
             if (size == lastCanvasSize || size.x < 1 || size.y < 1) return;
             lastCanvasSize = size;
+            flow?.FitTitleCamera();
             float scale = Mathf.Min(1f,Mathf.Min(size.x/1900f,size.y/986f));
             menuLeft.localScale = menuRight.localScale = Vector3.one * scale;
             controls.sizeDelta = new Vector2(Mathf.Min(1560,size.x-96f),71);

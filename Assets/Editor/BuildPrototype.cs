@@ -208,16 +208,14 @@ public static class BuildPrototype
         GameObject volumeObject = new GameObject("PostProcessing");
         Volume volume = volumeObject.AddComponent<Volume>();
         volume.isGlobal = true;
-        VolumeProfile profile = ScriptableObject.CreateInstance<VolumeProfile>();
-        AssetDatabase.CreateAsset(profile, "Assets/Art/MainVolume.asset");
-        Tonemapping tone = profile.Add<Tonemapping>();
-        tone.mode.overrideState = true;
-        tone.mode.value = TonemappingMode.Neutral;
-        Bloom bloom = profile.Add<Bloom>();
-        bloom.intensity.overrideState = true;
-        bloom.intensity.value = 0.28f;
-        bloom.threshold.overrideState = true;
-        bloom.threshold.value = 1.1f;
+        const string profilePath = "Assets/Art/MainVolume.asset";
+        var profile = AssetDatabase.LoadAssetAtPath<VolumeProfile>(profilePath);
+        if (profile == null)
+        {
+            profile = ScriptableObject.CreateInstance<VolumeProfile>();
+            AssetDatabase.CreateAsset(profile, profilePath);
+        }
+        EnvironmentArtSetup.ConfigureMainVolume(profile);
         volume.sharedProfile = profile;
     }
 

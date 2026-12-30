@@ -16,8 +16,11 @@ namespace CubeRift
         public GameState Stage;
         public float Elapsed;
         public int MetaXP;
+        public string RunId;
+        public int StartingRank; // Zero in older v2 saves. The report then shows only the known rank.
         public bool HasRecord, IncompleteHistory;
         public int Kills, Bosses, Strikes, ClearedRisks, RiskDepth;
+        public int RiftCharge; // Old v2 checkpoints start at zero.
         public float BestCritical;
         public List<string> FoundRelics = new List<string>();
         public int Gold;
@@ -33,6 +36,9 @@ namespace CubeRift
         public int RoomInLocation;
         public int RoomsInLocation;
         public int RunSeed;
+        // A missing revision means the old shared random sequence, for the rest of that run.
+        public int PlanVersion;
+        public int ArenaId, SquadId;
         public string Dimension = "OVERWORLD";
         public float PlayerHP;
         public float PlayerMaxHP;
@@ -41,6 +47,8 @@ namespace CubeRift
         public int PendingChoices;
         public int SecondaryVariant;
         public List<string> ActiveRelics = new List<string>();
+        // An older v2 draft has no saved cards. Reconstruct it with its original six-item pool.
+        public List<string> OfferedRelics = new List<string>();
         public List<string> VisitedMapNodes = new List<string>();
         public string CurrentMapNode;
         public int CurrentRoute = 0; // (int)RoomRouteType

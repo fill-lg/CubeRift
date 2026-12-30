@@ -34,14 +34,14 @@ namespace CubeRift
             Record.RestoreFrom(data);
             RunTime = data.Elapsed;
             opening = data.Stage != GameState.Playing;
-            if (data.Stage == GameState.Playing) SetState(GameState.Playing);
+            if (data.Stage == GameState.Playing) StartEncounter();
             else if (data.Stage == GameState.RiftOpen) CompleteRoomClear();
             else if (Progression.PendingChoices > 0)
             {
                 Progression.PrepareDraft();
                 SetState(GameState.Upgrade);
             }
-            else ContinueAfterUpgrades();
+            else ContinueAfterUpgrades(data.Stage == GameState.RelicDraft ? data : null);
             Debug.Log($"RUN RESUMED: stage={State} depth={RoomDepth} {warrior.QaTel()}");
         }
 
@@ -67,10 +67,12 @@ namespace CubeRift
         public GameState State { get; private set; } = GameState.Title;
         public float RunTime { get; private set; }
         internal RunRecord Record { get; } = new RunRecord();
-        internal bool CanChooseRisk => State == GameState.RiftOpen && RoomInLocation == 1;
+        internal bool CanChooseRisk => State == GameState.RiftOpen && RoomInLocation + 1 < RoomsInLocation;
         internal bool RiskQueued => Record.RiskDepth == RoomDepth + 1;
-        internal bool RiskActive => State == GameState.Playing && RoomInLocation == 2 && Record.RiskDepth == RoomDepth;
+        internal bool RiskActive => State == GameState.Playing && Record.RiskDepth == RoomDepth && !IsFinalRoom;
+        internal int ActiveRisk => RiskActive ? Record.NextRisk : 0;
         internal int RiskPayout { get; private set; }
+        internal int BossSparks { get; private set; }
         public Health PlayerHealth => playerHealth;
         internal Vector3 GateDirection
         {
@@ -112,6 +114,8 @@ namespace CubeRift
         public RoomRouteOption[] CurrentRouteDraft { get; private set; }
         public RoomRouteType CurrentRoute => run != null ? run.CurrentRoute : RoomRouteType.Battle;
         public bool SanctuaryAvailable => run != null && run.SanctuaryAvailable;
+        internal SquadKind PreviewSquad(RoomRouteType route) =>
+            run != null ? run.PreviewSquad(route) : SquadKind.Patrol;
         public bool MapAwaitingSelection => mapAwaitingSelection;
 
         public event Action<GameState> StateChanged;
@@ -147,6 +151,7 @@ namespace CubeRift
         }
 
         internal AshChieftain Chief => run != null ? run.Chief : null;
+        internal OldGong Gong => run != null ? run.Gong : null;
         internal RiftEvent RoomEvent => run != null ? run.RoomEvent : null;
 
         internal void SaveRoomEvent()
@@ -156,6 +161,9 @@ namespace CubeRift
         }
 
         internal bool ConfirmOffering { get; private set; }
+        internal MarketStation NearbyStation =>
+            State == GameState.RiftOpen && run != null && !playerHealth.IsDead && !hud.SettingsOwnInput
+                ? run.NearbyStation : MarketStation.None;
 
         private void Update()
         {
@@ -174,6 +182,7 @@ namespace CubeRift
 
             if (IsControllable && !playerHealth.IsDead)
             {
+                MarketStation station = NearbyStation;
                 string result = null;
                 if (CanChooseRisk && PlayControls.Pressed(PlayKey.Risk))
                 {
@@ -183,10 +192,12 @@ namespace CubeRift
                     SaveRoomEvent();
                     Debug.Log($"INSTABILITY queued={RiskQueued} target={Record.RiskDepth}");
                 }
+                else if (State == GameState.Playing && Gong != null && PlayControls.Pressed(PlayKey.Runes))
+                    Gong.TryStrike();
                 else if (PlayControls.Pressed(PlayKey.Drink)) result = Progression.Drink(playerHealth);
-                else if (State == GameState.RiftOpen && (PlayControls.Pressed(PlayKey.Buy) || PlayControls.Pressed(PlayKey.Vitality)))
+                else if (station == MarketStation.Merchant && (PlayControls.Pressed(PlayKey.Buy) || PlayControls.Pressed(PlayKey.Vitality)))
                     result = Progression.Trade(PlayControls.Pressed(PlayKey.Buy));
-                else if (State == GameState.RiftOpen && RoomInLocation == 3 && PlayControls.Pressed(PlayKey.Forge))
+                else if (station == MarketStation.Forge && PlayControls.Pressed(PlayKey.Forge))
                     result = Progression.Forge(RoomDepth);
                 else if (State == GameState.RiftOpen && RoomInLocation == 1 && Progression.LastAltarDepth < RoomDepth)
                 {
@@ -282,9 +293,17 @@ namespace CubeRift
         }
 
         public void PrepareTransition() => SetState(GameState.Transitioning);
-        public void BeginGeneratedRoom()
+        private void StartEncounter()
         {
             SetState(GameState.Playing);
+            if (RiskActive) run.BeginRisk(ActiveRisk);
+        }
+
+        public void BeginGeneratedRoom()
+        {
+            // Loading a mid-fight checkpoint must not cool the rift a second time.
+            if (RoomInLocation > 1 && !IsFinalRoom) Record.EnterOrdinaryRoom();
+            StartEncounter();
             RunSaveSystem.SaveRun(run?.CaptureRunSaveData());
         }
 
@@ -292,7 +311,8 @@ namespace CubeRift
         {
             if (State != GameState.Title) return;
             RunTime = 0f;
-            Progression.Relics.ResetRun();
+            Progression.BeginRun();
+            warrior.PreviewOutfit(HeroMetaProgression.Equipped(warrior.Class));
             playerHealth.transform.rotation = Quaternion.Euler(0f, 180f, 0f);
 
             RunSaveSystem.DeleteRun();
@@ -349,6 +369,7 @@ namespace CubeRift
             int experience = 30;
             if (boss != null)
             {
+                BossSparks = HeroMetaProgression.PayBoss(Record.RunId, LocationDepth, CurrentRoute);
                 experience = 300 + (RoomDepth - 1) * 25;
                 float recovery = playerHealth.Maximum * 0.25f;
                 playerHealth.Heal(recovery);
@@ -373,12 +394,15 @@ namespace CubeRift
                 gold = AshChieftain.Bounty;
                 Debug.Log($"CHIEFTAIN defeated bounty={gold}");
             }
-            Progression.AwardGold(gold);
+            Progression.Relics.OnKill();
+            Progression.AwardGold(gold + Progression.Relics.KillGold);
             experience = ScaleRoomReward(experience);
             float xpBonus = warrior != null ? warrior.ConsumeXPBonus() : 1f;
             experience = Mathf.Max(1, Mathf.RoundToInt(experience * xpBonus));
+            int rankXP = experience;
+            experience = Progression.Relics.KillXP(experience);
             Progression.AddExperience(experience);
-            Progression.RecordKill(experience);
+            Progression.RecordKill(rankXP);
             float killHealing = Progression.KillHealing;
             if (killHealing > 0f)
             {
@@ -407,12 +431,13 @@ namespace CubeRift
                 opening = false;
                 yield break;
             }
+            int prize = Record.RiskGold;
             if (Record.FinishRisk(RoomDepth))
             {
                 int before = Progression.Gold;
-                Progression.AwardGold(RunRecord.RiskGold);
+                Progression.AwardGold(prize);
                 RiskPayout = Progression.Gold - before;
-                Debug.Log($"INSTABILITY cleared depth={RoomDepth} reward={RiskPayout} gold={Progression.Gold}");
+                Debug.Log($"INSTABILITY cleared depth={RoomDepth} reward={RiskPayout} gold={Progression.Gold} charge={Record.Charge}");
             }
             int roomBonus = ScaleRoomReward(20 + (RoomDepth - 1) * 5);
             Progression.AddExperience(roomBonus);
@@ -438,11 +463,11 @@ namespace CubeRift
             else ContinueAfterUpgrades();
         }
 
-        private void ContinueAfterUpgrades()
+        private void ContinueAfterUpgrades(RunSaveData savedDraft = null)
         {
             if (IsFinalRoom)
             {
-                if (Progression.Relics.PrepareDraft(RoomDepth))
+                if (Progression.Relics.PrepareDraft(RoomDepth, CombatSeed, savedDraft))
                 {
                     SetState(GameState.RelicDraft);
                     return;
@@ -565,12 +590,20 @@ namespace CubeRift
                 Vector3 p = playerHealth.transform.position;
                 titleCamera.transform.position = p + new Vector3(2.26f,2.18f,6.42f);
                 titleCamera.transform.LookAt(p + new Vector3(-.39f,1.14f,.13f));
-                titleCamera.Lens.FieldOfView = 35f;
+                FitTitleCamera();
             }
             titleCamera.Priority = next == GameState.Title ? 30 : 0;
             gameplayCamera.Priority = next == GameState.Title ? 0 : 20;
             if (hud != null) hud.RefreshState(next);
             StateChanged?.Invoke(next);
+        }
+
+        internal void FitTitleCamera()
+        {
+            // Reserve enough room between the title cards to turn the full silhouette.
+            if (titleCamera == null) return;
+            float aspect = (float)Screen.width / Mathf.Max(1, Screen.height);
+            titleCamera.Lens.FieldOfView = 35f * Mathf.Clamp(1.63f / aspect, 1f, 1.24f);
         }
 
         private void OnDestroy()

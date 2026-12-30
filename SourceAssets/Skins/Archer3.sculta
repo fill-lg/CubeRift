@@ -1,0 +1,83 @@
+# RU Ночная птица
+# EN Night Owl
+# Hide Feather FeatherTip Fold CowlEdge
+# CubeRift - Z-up. The first word is the joint, weapons are displayed beside the body.
+units("m")
+def cloth(piece) = piece | color(0.133333,0.168627,0.329412)
+def plate(piece) = piece | color(0.203922,0.27451,0.45098)
+def trim(piece) = piece | color(0.721569,0.854902,1)
+def shade(piece) = piece | color(0.098039,0.094118,0.2)
+def glow(piece) = piece | color(0.439216,0.862745,1)
+def lining(piece) = piece | color(0.435294,0.419608,0.796078)
+def steel(piece) = piece | color(0.905882,0.94902,1)
+
+Neck_EarL = plate(box(0.163,0.253,0.372,at=(-0.338,0.026,2.197),rot=(0,-25,0)))
+Neck_EarR = plate(box(0.163,0.253,0.372,at=(0.338,0.026,2.197),rot=(0,25,0)))
+Neck_TipL = steel(box(0.052,0.25,0.158,at=(-0.412,0.011,2.333),rot=(0,-25,0)))
+Neck_TipR = steel(box(0.052,0.25,0.158,at=(0.412,0.011,2.333),rot=(0,25,0)))
+Neck_FaceL = lining(box(0.079,0.094,0.213,at=(-0.272,-0.339,1.804),rot=(0,-8,0)))
+Neck_FaceR = lining(box(0.079,0.094,0.213,at=(0.272,-0.339,1.804),rot=(0,8,0)))
+Neck_EyeRimL = steel(box(0.247,0.114,0.083,at=(-0.156,-0.347,1.91),rot=(0,26,0)))
+Neck_EyeRimR = steel(box(0.247,0.114,0.083,at=(0.156,-0.347,1.91),rot=(0,-26,0)))
+Neck_CheekL = trim(box(0.197,0.098,0.072,at=(-0.158,-0.329,1.704),rot=(0,-31,0)))
+Neck_CheekR = trim(box(0.197,0.098,0.072,at=(0.158,-0.329,1.704),rot=(0,31,0)))
+Neck_TuftL = plate(box(0.079,0.109,0.166,at=(-0.092,-0.314,2.092),rot=(0,-24,0)))
+Neck_TuftR = plate(box(0.079,0.109,0.166,at=(0.092,-0.314,2.092),rot=(0,24,0)))
+Neck_HingeL = trim(box(0.075,0.343,0.268,at=(-0.385,-0.016,1.834),rot=(0,-14,0)))
+Neck_HingeR = trim(box(0.075,0.343,0.268,at=(0.385,-0.016,1.834),rot=(0,14,0)))
+Neck_Beak = steel(box(0.101,0.091,0.098,at=(0,-0.368,1.765),rot=(0,-45,0)))
+Neck_Feather = lining(box(0.066,0.704,0.268,at=(0,0.003,2.178)))
+Neck_Moon = glow(box(0.082,0.038,0.082,at=(0,-0.364,2.071),rot=(0,-45,0)))
+
+Body_WingL = lining(box(0.379,0.641,0.095,at=(-0.56,0.028,1.592),rot=(0,27,0)))
+Body_WingR = lining(box(0.379,0.641,0.095,at=(0.56,0.028,1.592),rot=(0,-27,0)))
+
+Neck_FeathersL = lining(box(0.115,0.119,0.239,at=(-0.184,0.394,1.971),rot=(0,-32,0)))
+Neck_FeathersR = lining(box(0.115,0.119,0.239,at=(0.184,0.394,1.971),rot=(0,32,0)))
+
+Body_WingL2 = plate(box(0.353,0.617,0.095,at=(-0.616,0.028,1.52),rot=(0,23,0)))
+Body_WingR2 = plate(box(0.353,0.617,0.095,at=(0.616,0.028,1.52),rot=(0,-23,0)))
+
+Neck_FeathersL2 = plate(box(0.115,0.135,0.239,at=(-0.228,0.394,1.869),rot=(0,-32,0)))
+Neck_FeathersR2 = plate(box(0.115,0.135,0.239,at=(0.228,0.394,1.869),rot=(0,32,0)))
+
+Body_WingL3 = steel(box(0.327,0.593,0.095,at=(-0.672,0.028,1.448),rot=(0,19,0)))
+Body_WingR3 = steel(box(0.327,0.593,0.095,at=(0.672,0.028,1.448),rot=(0,-19,0)))
+
+Neck_FeathersL3 = trim(box(0.115,0.119,0.239,at=(-0.272,0.394,1.767),rot=(0,-32,0)))
+Neck_FeathersR3 = trim(box(0.115,0.119,0.239,at=(0.272,0.394,1.767),rot=(0,32,0)))
+
+Body_NightL = glow(box(0.079,0.018,0.079,at=(-0.544,-0.313,1.538),rot=(0,45,0)))
+Body_NightR = glow(box(0.079,0.018,0.079,at=(0.544,-0.313,1.538),rot=(0,-45,0)))
+Body_PinionL = trim(box(0.08,0.061,0.254,at=(-0.213,-0.317,1.252),rot=(0,-22,0)))
+Body_PinionR = trim(box(0.08,0.061,0.254,at=(0.213,-0.317,1.252),rot=(0,22,0)))
+
+Quiver_Belt = lining(box(0.248,0.059,0.434,at=(0.25,0.516,1.15),rot=(0,16,0)))
+Quiver_Star = glow(box(0.044,0.018,0.145,at=(0.25,0.562,1.15)))
+Quiver_StarRay = glow(box(0.116,0.029,0.044,at=(0.25,0.561,1.15)))
+Quiver_Rim = trim(box(0.317,0.026,0.031,at=(0.164,0.535,0.87),rot=(0,16,0)))
+Quiver_Rim2 = trim(box(0.317,0.026,0.031,at=(0.336,0.535,1.43),rot=(0,16,0)))
+
+Upper_Talon = steel(box(0.104,0.101,0.181,at=(-1.3,-0.006,1.839),rot=(0,-6,0)))
+
+Lower_Talon = steel(box(0.104,0.101,0.181,at=(-1.3,-0.006,0.281),rot=(0,6,0)))
+
+Upper_Moon = glow(box(0.06,0.076,0.092,at=(-1.303,-0.047,1.895),rot=(0,-15,0)))
+
+Lower_Moon = glow(box(0.06,0.076,0.092,at=(-1.303,-0.047,0.225),rot=(0,15,0)))
+
+Upper_Flight = lining(box(0.047,0.076,0.177,at=(-1.339,-0.024,1.644),rot=(0,-41,0)))
+
+Lower_Flight = lining(box(0.047,0.076,0.177,at=(-1.339,-0.024,0.476),rot=(0,41,0)))
+
+Upper_Flight2 = trim(box(0.047,0.088,0.177,at=(-1.368,-0.024,1.697),rot=(0,-41,0)))
+
+Lower_Flight2 = trim(box(0.047,0.088,0.177,at=(-1.368,-0.024,0.423),rot=(0,41,0)))
+
+Upper_Flight3 = steel(box(0.047,0.1,0.177,at=(-1.397,-0.024,1.75),rot=(0,-41,0)))
+
+Lower_Flight3 = steel(box(0.047,0.1,0.177,at=(-1.397,-0.024,0.37),rot=(0,41,0)))
+# Backwork
+
+Neck_Moon = lining(box(0.141,0.044,0.141,at=(-0.032,0.427,1.781),rot=(0,-45,0)))
+Neck_Inlay = trim(box(0.067,0.037,0.067,at=(-0.032,0.46,1.781),rot=(0,-45,0)))

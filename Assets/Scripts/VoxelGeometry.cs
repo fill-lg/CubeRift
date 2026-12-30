@@ -6,8 +6,14 @@ namespace CubeRift
     /// <summary>Shared flat-shaded bevelled cube used by actors and modular architecture.</summary>
     public static class VoxelGeometry
     {
+        // Geometry QA needs the source meshes and their individual transforms.
+        internal static readonly bool InspectSurfaces = RunSaveSystem.IsQaIsolated &&
+            System.Array.IndexOf(System.Environment.GetCommandLineArgs(), "-qaSurfaces") >= 0;
+
         private static Mesh beveledCube;
         private static Mesh groundQuad;
+        private static Mesh crystal;
+        private static Material contact;
         private static Dictionary<Vector3Int, Mesh> scaledCubes = new Dictionary<Vector3Int, Mesh>();
 
         private static Dictionary<Vector3Int, Mesh> previousRoom = new Dictionary<Vector3Int, Mesh>();
@@ -26,6 +32,34 @@ namespace CubeRift
             ReleaseMeshes(previousRoom);
             ReleaseMeshes(scaledCubes);
             if (groundQuad != null) UnityEngine.Object.Destroy(groundQuad);
+            if (crystal != null) UnityEngine.Object.Destroy(crystal);
+            // On a scene reload Awake can run before end-of-frame Destroy has completed.
+            // Do not hand a doomed mesh to the next room or a freshly built effect.
+            if (contact != null) Object.Destroy(contact);
+            contact = null;
+            groundQuad = null;
+            crystal = null;
+        }
+
+        // The floor is flat in all rooms. Share one small quad, with no physics or extra shadow map.
+        internal static void DrawContact(Transform actor)
+        {
+            if (contact == null)
+            {
+                var shader = Resources.Load<Shader>("ActorContact");
+                if (shader == null || !shader.isSupported) return;
+                contact = new Material(shader);
+            }
+            var p = actor.position;
+            if (p.y > .45f) return;
+            p.y = .045f;
+            float size = actor.lossyScale.x;
+            var draw = new RenderParams(contact)
+            {
+                shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off, receiveShadows = false
+            };
+            Graphics.RenderMesh(draw, GroundQuad, 0,
+                Matrix4x4.TRS(p, actor.rotation, new Vector3(.69f*size, 1, .49f*size)));
         }
 
         // The edges lie one unit from the origin. A local scale of R produces
@@ -60,6 +94,35 @@ namespace CubeRift
             {
                 if (beveledCube == null) beveledCube = CreateBeveledCube(0.055f);
                 return beveledCube;
+            }
+        }
+
+        internal static Mesh Crystal
+        {
+            get
+            {
+                if (crystal != null) return crystal;
+                var points = new List<Vector3>();
+                var uv = new List<Vector2>();
+                var indices = new List<int>();
+                // Flat faces, four chamfered corners and a single pointed crown.
+                var rim = new[] { new Vector3(.3f,0,.5f), new Vector3(.5f,0,.3f) };
+                Vector3 Edge(int i) => Quaternion.Euler(0,90*(i/2),0) * rim[i%2];
+                for (int i=0;i<8;i++)
+                {
+                    Vector3 a=Edge(i), b=Edge(i+1), n=a+b;
+                    Vector3 lo=Vector3.down*.31f, hi=Vector3.up*.21f;
+                    Quad(points,uv,indices,a+lo,b+lo,b+hi,a+hi,n);
+                    Triangle(points,uv,indices,a+hi,b+hi,Vector3.up*.5f,n+Vector3.up);
+                    Triangle(points,uv,indices,a+lo,b+lo,Vector3.down*.5f,n-Vector3.up);
+                }
+                crystal = new Mesh { name="CubeRift_FacetedCrystal" };
+                crystal.SetVertices(points);
+                crystal.SetUVs(0,uv);
+                crystal.SetTriangles(indices,0);
+                crystal.RecalculateNormals();
+                crystal.RecalculateTangents();
+                return crystal;
             }
         }
 

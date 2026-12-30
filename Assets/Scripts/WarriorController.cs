@@ -48,6 +48,7 @@ namespace CubeRift
         {
             if (perfectUsed || dodgeTime < 0.13f || GameFlow.Instance.State != GameState.Playing) return;
             perfectUsed = true;
+            progression.Relics.OnPerfectDodge();
             HitStop.PerfectDodge();
             Debug.Log("PERFECT DODGE");
         }
@@ -129,6 +130,9 @@ namespace CubeRift
         private void Awake()
         {
             controller = GetComponent<CharacterController>();
+            // Rooms have a flat foundation. Keep a little tolerance for seams, but
+            // don't let the capsule round up onto cover during rolls or charges.
+            controller.stepOffset = .04f;
             HitStop.Prepare();
             HeroAbilityEffect.Prepare();
             CombatProjectile.Prepare(ProjectileStyle.Arrow, arrowMaterial, 7, true);
@@ -200,6 +204,12 @@ namespace CubeRift
             Debug.Log($"HERO SECONDARY VARIANT: class={Class} variant={variantIndex} name={SecondaryAbilityName}");
         }
 
+        internal int OutfitId => appearance != null ? appearance.OutfitId(Class) : 0;
+        internal void PreviewOutfit(int id)
+        {
+            if (appearance != null) appearance.Preview(Class, id);
+        }
+
         public void ConfigureClass(HeroClass nextClass)
         {
             buffered = CombatInput.None;
@@ -239,7 +249,8 @@ namespace CubeRift
         public void ApplyProgression(HeroStatModifiers modifiers, bool restoreHealth, float healAmount)
         {
             moveSpeed = classStats.MoveSpeed * modifiers.MoveMultiplier;
-            attackDuration = classStats.AttackDuration * modifiers.AttackDurationMultiplier;
+            // Very fast stacks still need to reach their release frame.
+            attackDuration = Mathf.Max(classStats.AttackHitTime+.012f,classStats.AttackDuration * modifiers.AttackDurationMultiplier);
             attackDamage = classStats.AttackDamage * modifiers.DamageMultiplier;
             attackRange = classStats.AttackRange + modifiers.RangeBonus;
             meleeRadius = classStats.MeleeRadius + modifiers.MeleeRadiusBonus;
@@ -295,6 +306,8 @@ namespace CubeRift
                 DodgePerformed?.Invoke();
             }
 
+            Motion.RecordIntent(dodgeTime > 0f ? dodgeDirection : wishDirection);
+
             // Remember one press near the end of an animation. Hit-stop freezes
             // this timer with the action. Dodging, menus and changing rooms clear it.
             CombatInput pressed = CombatInput.None;
@@ -337,6 +350,7 @@ namespace CubeRift
                 abilityTime = 0f;
                 abilityHit = false;
                 abilityCooldown = AbilityCooldownDuration;
+                if (GameFlow.Instance.State == GameState.Playing) progression.Relics.OnPrimary();
                 abilityUses++;
                 FaceTargetForAttack();
                 animator.BeginAction(0.5f, 0.2f, true);
@@ -346,6 +360,7 @@ namespace CubeRift
 
             else if (action == CombatInput.Secondary && secondary != null && secondary.TryCast())
             {
+                if (GameFlow.Instance.State == GameState.Playing) progression.Relics.OnSecondary();
                 FaceTargetForSecondaryAbility();
                 animator.BeginSecondary(SecondaryAbilityVariant);
                 secondaryCasting = true;
@@ -456,6 +471,8 @@ namespace CubeRift
 
         private void PerformAttack()
         {
+            // Resolve once on release so every target of this swing or splash shares one charge.
+            float basicDamage = progression.Relics.BeginBasicAttack(AttackDamage);
             if (Class != HeroClass.Warrior)
             {
                 Health target = AimTarget();
@@ -464,10 +481,10 @@ namespace CubeRift
                 if (target != null && (target.transform.position - transform.position).sqrMagnitude <= attackRange * attackRange)
                     direction = (target.transform.position + Vector3.up * 1.05f - origin).normalized;
                 CombatProjectile.Spawn(health, true, origin, direction,
-                    projectileSpeed, AttackDamage, attackRange, splashRadius,
+                    projectileSpeed, basicDamage, attackRange, splashRadius,
                     Class == HeroClass.Archer ? ProjectileStyle.Arrow : ProjectileStyle.Arcane,
                     Class == HeroClass.Archer ? arrowMaterial : magicMaterial, true);
-                if (RunSaveSystem.IsQaIsolated) Debug.Log($"HERO PROJECTILE: class={Class} damage={AttackDamage:0.0} speed={projectileSpeed:0.0} range={attackRange:0.0} splash={splashRadius:0.00}");
+                if (RunSaveSystem.IsQaIsolated) Debug.Log($"HERO PROJECTILE: class={Class} damage={basicDamage:0.0} speed={projectileSpeed:0.0} range={attackRange:0.0} splash={splashRadius:0.00}");
                 return;
             }
 
@@ -481,7 +498,7 @@ namespace CubeRift
                 Vector3 toTarget = target.transform.position - transform.position;
                 toTarget.y = 0f;
                 if (Vector3.Dot(transform.forward, toTarget.normalized) < 0.1f) continue;
-                float applied = target.TakeHeroDamage(AttackDamage, true);
+                float applied = target.TakeHeroDamage(basicDamage, true);
                 target.GetComponent<VoxelActorAnimator>()?.TriggerHit();
                 HitStop.Trigger(0.05f);
                 if (RunSaveSystem.IsQaIsolated) Debug.Log($"PLAYER HIT: target={target.name} hp={target.Current} damage={applied:0.0}");
@@ -545,8 +562,17 @@ namespace CubeRift
             }
         }
 
+        internal void ShortenCooldowns(float primary, float secondary)
+        {
+            abilityCooldown = Mathf.Max(0,abilityCooldown-primary);
+            if (secondary > 0) CurrentSecondary?.ShortenCooldown(secondary);
+            if (RunSaveSystem.IsQaIsolated)
+                Debug.Log($"RELIC REFUND primary={primary:0.##} secondary={secondary:0.##} left={abilityCooldown:0.##}/{SecondaryAbilityCooldown:0.##}");
+        }
+
         public void ResetForNextRoom()
         {
+            progression.Relics.ResetEncounter();
             buffered = CombatInput.None;
             Motion.Reset();
             health.ResetMeleeWindow();

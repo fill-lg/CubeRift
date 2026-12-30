@@ -1,12 +1,39 @@
 namespace CubeRift
 {
+    internal enum RelicRarity { Common, Uncommon, Rare, Epic, Legendary }
+
     public enum BossRelicId
     {
         RiftAmplifier,
         WardenHeart,
         WindstepPrism,
         RiftReach,
-        BloodedgeCube
+        BloodedgeCube,
+        Echo,
+        SwiftCog,
+        Hourglass,
+        HareToken,
+        LongArm,
+        TrueSight,
+        DeepCuts,
+        Finisher,
+        Giantsbane,
+        Breacher,
+        Duel,
+        FullMoon,
+        Reckoning,
+        TollBell,
+        Atlas,
+        Flask,
+        FirstBrace,
+        WarDrum,
+        Opener,
+        Watchspring,
+        Relay,
+        Oath,
+        RiskRune,
+        Footwork,
+        Stitch
     }
 
     /// <summary>UI-ready, immutable view of a relic in a draft or active loadout.</summary>

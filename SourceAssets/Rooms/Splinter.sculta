@@ -1,0 +1,10 @@
+# CubeRift / Rift splinter. Z-up. The hot glass spine is wrapped by two broken stone plates.
+units("m")
+Shoe0 = box(0.52,0.44,0.17,z0=0) | color(0.19,0.12,0.30)
+Glass0 = box(0.34,0.32,0.56,z0=0.17) | color(0.68,0.26,0.94)
+Shoe1 = box(0.13,0.37,0.43,at=(-0.235,0,0.385)) | color(0.19,0.12,0.30)
+Shade0 = box(0.12,0.36,0.29,at=(0.23,0,0.315)) | color(0.35,0.19,0.58)
+Shade1 = box(0.34,0.055,0.23,at=(0,-0.1875,0.285)) | color(0.35,0.19,0.58)
+Glow0 = box(0.09,0.035,0.33,at=(0,-0.1775,0.565)) | color(1,0.78,0.37)
+Tip0 = box(0.22,0.23,0.19,z0=0.73) | color(0.94,0.59,1)
+Glow1 = box(0.116,0.132,0.12,z0=0.92) | color(1,0.87,0.66)

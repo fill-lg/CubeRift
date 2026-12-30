@@ -70,7 +70,7 @@ namespace CubeRift
                 for (int i = -1; i <= 1; ++i)
                     Cube("Vent", head, new Vector3(.18f*i,-.24f,.67f), new Vector3(.06f,.18f,.04f), brass);
             }
-            Cube("Kiln",decor,new Vector3(0,1.18f,.18f),new Vector3(1.06f,.93f,.68f),armor);
+            Cube("Kiln",decor,new Vector3(0,1.18f,.18f),new Vector3(1.06f,.93f,.74f),armor);
             Cube("MoltenCore",decor,new Vector3(0,1.22f,.536f),new Vector3(.74f,.60f,.10f),glow);
             for (int i=-1; i<=1; ++i)
                 Cube("Grate",decor,new Vector3(.21f*i,1.22f,.61f),new Vector3(.08f,.65f,.085f),armor);
@@ -81,7 +81,7 @@ namespace CubeRift
                 Cube("Shaft",stack,Vector3.up*.55f,new Vector3(.45f,1.26f,.48f),armor);
                 Cube("Rim",stack,Vector3.up*1.1f,new Vector3(.55f,.17f,.56f),brass);
                 Cube("Mouth",stack,Vector3.up*1.23f,new Vector3(.36f,.15f,.38f),glow);
-                Cube("Shoulder",decor,new Vector3(side*.78f,1.55f,0),new Vector3(.81f,.5f,.92f),armor);
+                Cube("Shoulder",decor,new Vector3(side*.78f,1.55f,0),new Vector3(.81f,.54f,.92f),armor);
                 Cube("HotSeam",decor,new Vector3(side*.78f,1.49f,0),new Vector3(.84f,.07f,.95f),glow);
                 Cube("Guard",decor,new Vector3(side*.78f,1.84f,0),new Vector3(.72f,.13f,.82f),brass);
                 Cube("Belt",decor,new Vector3(0,1.22f+.34f*side,.61f),new Vector3(.97f,.11f,.13f),brass);

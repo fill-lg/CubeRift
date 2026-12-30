@@ -31,7 +31,8 @@ namespace CubeRift
         private bool eliteModifiersApplied;
 
         private bool EliteGuard => unit.IsElite && unit.Archetype == EnemyArchetype.OrcGuard;
-        private bool EliteBrute => unit.IsElite && unit.Archetype == EnemyArchetype.OrcBrute;
+        private bool Brute => unit.Archetype == EnemyArchetype.OrcBrute;
+        private bool EliteBrute => unit.IsElite && Brute;
 
         private void Awake()
         {
@@ -96,12 +97,7 @@ namespace CubeRift
 
         private void Update()
         {
-            if (state == BrainState.Dead)
-            {
-                visualRoot.localRotation = Quaternion.Lerp(visualRoot.localRotation,
-                    Quaternion.Euler(82f, 0f, 0f), 8f * Time.deltaTime);
-                return;
-            }
+            if (state == BrainState.Dead) return;
 
             if (GameFlow.Instance == null || GameFlow.Instance.State != GameState.Playing || playerHealth.IsDead)
             {
@@ -158,7 +154,8 @@ namespace CubeRift
                     if (chief.Advance(dt, playerHealth, attackDamage, animator))
                     {
                         state = BrainState.Recover;
-                        timer = 1.1f;
+                        // The wave has already travelled and its impact animation has finished.
+                        timer = .46f;
                     }
                     break;
                 case BrainState.Windup:
@@ -170,7 +167,12 @@ namespace CubeRift
                 case BrainState.Recover:
                     animator.SetMove(0f);
                     timer -= dt;
-                    if (timer <= 0f) state = BrainState.Chase;
+                    // A missed swing should not leave a heavy frozen at the old destination.
+                    if (timer <= 0f || (Brute && distance > (EliteBrute ? SlamRadius : Reach) && timer <= .4f))
+                    {
+                        if (Brute) pathTimer = 0f;
+                        state = BrainState.Chase;
+                    }
                     break;
             }
         }
@@ -212,7 +214,7 @@ namespace CubeRift
                 }
                 else Debug.Log($"ELITE ORC SLAM: missed distance={distance:0.0} damage={slamDamage:0.0} radius=3.4");
                 state = BrainState.Recover;
-                timer = 1.15f;
+                timer = .87f;
                 return;
             }
 
@@ -231,7 +233,7 @@ namespace CubeRift
             else
             {
                 state = BrainState.Recover;
-                timer = 1f;
+                timer = Brute ? .8f : 1f;
             }
         }
 
@@ -271,7 +273,6 @@ namespace CubeRift
             if (chief != null) chief.Cancel();
             attackIndicator.SetActive(false);
             animator.enabled = false;
-            visualRoot.localRotation = Quaternion.Euler(82f, 0f, 0f);
             if (agent.isOnNavMesh) agent.isStopped = true;
             agent.enabled = false;
             foreach (Collider collider in GetComponents<Collider>()) collider.enabled = false;

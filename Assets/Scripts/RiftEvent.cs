@@ -12,7 +12,8 @@ namespace CubeRift
         internal Stage State { get; private set; }
         internal float Remaining { get; private set; }
         internal int Count { get; private set; }
-        internal bool NearCamp { get; private set; }
+        internal float CampDistanceSquared => camp == null ? float.PositiveInfinity : Direction(camp).sqrMagnitude;
+        internal bool NearCamp => flow.NearbyStation == MarketStation.Camp;
         internal bool Brewed { get; private set; }
         internal int Award { get; private set; }
         internal float Notice { get; private set; }
@@ -100,7 +101,7 @@ namespace CubeRift
             flames = new Transform[5];
             for (int i=0; i<flames.Length; ++i)
             {
-                var angle = Quaternion.Euler(0,90*i,0);
+                var angle = Quaternion.Euler(0,i == 0 ? 15f : 90f*i,0);
                 var pos = angle*Vector3.forward*(i == 0 ? 0f : .31f);
                 flames[i] = Part(camp,"Flame",pos,Vector3.one*.25f,i == 0 ? gold : fire);
                 flames[i].localRotation = angle*Quaternion.Euler(10,0,0);
@@ -142,7 +143,6 @@ namespace CubeRift
             if (camp != null)
             {
                 AnimateFire();
-                NearCamp = Direction(camp).sqrMagnitude <= 2.55f*2.55f;
                 if (State != Stage.Camp || keyboard == null || !NearCamp) return;
                 bool brew = PlayControls.Pressed(PlayKey.Brew);
                 if (!brew && !PlayControls.Pressed(PlayKey.Heal)) return;

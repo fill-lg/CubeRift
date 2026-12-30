@@ -79,17 +79,21 @@ namespace CubeRift
                 MakeCube($"StoneCorner_{x}_{z}", visualRoot, new Vector3(x * 0.33f, 0.29f, z * 0.29f),
                     new Vector3(0.22f, 0.18f, 0.22f), stoneSource);
 
-            GameObject mainCrystal = MakeCube("CrystalMain", visualRoot, new Vector3(0f, 0.71f, 0f),
-                new Vector3(0.38f, 0.82f, 0.38f), crystalSource);
-            mainCrystal.transform.localRotation = Quaternion.Euler(0f, 35f, 7f);
-            GameObject leftCrystal = MakeCube("CrystalLeft", visualRoot, new Vector3(-0.29f, 0.54f, 0.05f),
-                new Vector3(0.22f, 0.52f, 0.22f), crystalSource);
-            leftCrystal.transform.localRotation = Quaternion.Euler(-8f, 15f, -14f);
-            GameObject rightCrystal = MakeCube("CrystalRight", visualRoot, new Vector3(0.28f, 0.5f, -0.09f),
-                new Vector3(0.2f, 0.44f, 0.2f), crystalSource);
-            rightCrystal.transform.localRotation = Quaternion.Euler(10f, 60f, 16f);
-            MakeCube("CrystalRear", visualRoot, new Vector3(0.06f, 0.47f, 0.28f),
-                new Vector3(0.18f, 0.38f, 0.18f), crystalSource);
+            // The dark, oblique seam separates a sheared tip from the main shard.
+            var broken = RiftMarket.Joint(visualRoot,"Fracture",new Vector3(0,.73f,0));
+            broken.localRotation=Quaternion.Euler(-6,35,12);
+            MakeCube("ShardBase",broken,Vector3.down*.2f,new Vector3(.48f,.54f,.48f),crystalSource);
+            MakeCube("Fault",broken,new Vector3(0,.081f,0),new Vector3(.52f,.091f,.52f),stoneSource);
+            MakeCube("BrokenTip",broken,new Vector3(.045f,.337f,0),
+                new Vector3(.4f,.42f,.39f),crystalSource).transform.localRotation=Quaternion.Euler(0,0,-12);
+            for (int i=0;i<4;i++)
+            {
+                var heading = Quaternion.Euler(0,i*90+15,0);
+                var shard = RiftMarket.Part(visualRoot, "CacheShard", heading*new Vector3(0,.56f,.34f),
+                    new Vector3(.23f,.69f+i*.084f,.25f),crystalSource);
+                shard.localRotation = heading*Quaternion.Euler(27,0,0);
+                shard.GetComponent<MeshFilter>().sharedMesh = VoxelGeometry.Crystal;
+            }
         }
 
         private void SpawnFragments()

@@ -1,0 +1,90 @@
+# RU Лесной дозор
+# EN Forest Watch
+# Hide Feather FeatherTip
+# CubeRift - Z-up. The first word is the joint, weapons are displayed beside the body.
+units("m")
+def cloth(piece) = piece | color(0.086275,0.380392,0.313725)
+def plate(piece) = piece | color(0.443137,0.25098,0.152941)
+def trim(piece) = piece | color(0.870588,0.705882,0.439216)
+def shade(piece) = piece | color(0.227451,0.145098,0.12549)
+def glow(piece) = piece | color(1,0.682353,0.388235)
+def lining(piece) = piece | color(0.447059,0.662745,0.235294)
+def steel(piece) = piece | color(0.921569,0.890196,0.682353)
+
+Neck_LeafL = lining(box(0.149,0.478,0.26,at=(-0.34,0.003,2.046),rot=(0,-51,0)))
+Neck_LeafR = lining(box(0.149,0.478,0.26,at=(0.34,0.003,2.046),rot=(0,51,0)))
+Neck_VeinL = trim(box(0.031,0.041,0.205,at=(-0.34,-0.236,2.054),rot=(0,-51,0)))
+Neck_VeinR = trim(box(0.031,0.041,0.205,at=(0.34,-0.236,2.054),rot=(0,51,0)))
+Neck_LeafL2 = steel(box(0.149,0.5,0.26,at=(-0.234,0.003,2.133),rot=(0,-37,0)))
+Neck_LeafR2 = steel(box(0.149,0.5,0.26,at=(0.234,0.003,2.133),rot=(0,37,0)))
+Neck_VeinL2 = trim(box(0.031,0.041,0.205,at=(-0.234,-0.236,2.141),rot=(0,-37,0)))
+Neck_VeinR2 = trim(box(0.031,0.041,0.205,at=(0.234,-0.236,2.141),rot=(0,37,0)))
+Neck_LeafL3 = lining(box(0.149,0.478,0.26,at=(-0.11,0.003,2.228),rot=(0,-23,0)))
+Neck_LeafR3 = lining(box(0.149,0.478,0.26,at=(0.11,0.003,2.228),rot=(0,23,0)))
+Neck_VeinL3 = trim(box(0.031,0.041,0.205,at=(-0.11,-0.236,2.236),rot=(0,-23,0)))
+Neck_VeinR3 = trim(box(0.031,0.041,0.205,at=(0.11,-0.236,2.236),rot=(0,23,0)))
+Neck_FlapL = lining(box(0.198,0.258,0.312,at=(-0.337,0.062,1.745),rot=(0,-11,0)))
+Neck_FlapR = lining(box(0.198,0.258,0.312,at=(0.337,0.062,1.745),rot=(0,11,0)))
+Neck_FlapTipL = steel(box(0.102,0.238,0.181,at=(-0.376,0.032,1.633),rot=(0,-12,0)))
+Neck_FlapTipR = steel(box(0.102,0.238,0.181,at=(0.376,0.032,1.633),rot=(0,12,0)))
+Neck_TwigL = plate(box(0.048,0.046,0.416,at=(-0.129,-0.107,2.215),rot=(0,-28,0)))
+Neck_TwigR = plate(box(0.048,0.046,0.416,at=(0.129,-0.107,2.215),rot=(0,28,0)))
+Neck_BranchL = plate(box(0.038,0.046,0.172,at=(-0.264,-0.106,2.293),rot=(0,-60,0)))
+Neck_BranchR = plate(box(0.038,0.046,0.172,at=(0.264,-0.106,2.293),rot=(0,60,0)))
+Neck_BudL = lining(box(0.129,0.086,0.067,at=(-0.321,-0.101,2.344),rot=(0,20,0)))
+Neck_BudR = lining(box(0.129,0.086,0.067,at=(0.321,-0.101,2.344),rot=(0,-20,0)))
+Neck_BerryL = glow(box(0.075,0.059,0.077,at=(-0.254,-0.161,2.287),rot=(0,45,0)))
+Neck_BerryR = glow(box(0.075,0.059,0.077,at=(0.254,-0.161,2.287),rot=(0,-45,0)))
+Neck_Clasp = trim(box(0.154,0.081,0.154,at=(0,-0.348,2.013),rot=(0,-45,0)))
+Neck_Seed = glow(box(0.079,0.039,0.079,at=(0,-0.395,2.014),rot=(0,-45,0)))
+
+Body_PauldronL = lining(box(0.435,0.633,0.081,at=(-0.524,0,1.576),rot=(0,8,0)))
+Body_PauldronR = lining(box(0.435,0.633,0.081,at=(0.524,0,1.576),rot=(0,-8,0)))
+Body_FrondL = cloth(box(0.113,0.073,0.179,at=(-0.423,-0.301,1.487),rot=(0,-31,0)))
+Body_FrondR = cloth(box(0.113,0.073,0.179,at=(0.423,-0.301,1.487),rot=(0,31,0)))
+Body_FrondL2 = lining(box(0.113,0.073,0.179,at=(-0.539,-0.313,1.47),rot=(0,-31,0)))
+Body_FrondR2 = lining(box(0.113,0.073,0.179,at=(0.539,-0.313,1.47),rot=(0,31,0)))
+Body_FrondL3 = cloth(box(0.113,0.073,0.179,at=(-0.655,-0.325,1.453),rot=(0,-31,0)))
+Body_FrondR3 = cloth(box(0.113,0.073,0.179,at=(0.655,-0.325,1.453),rot=(0,31,0)))
+Body_PinL = glow(box(0.055,0.018,0.055,at=(-0.452,-0.352,1.514),rot=(0,45,0)))
+Body_PinR = glow(box(0.055,0.018,0.055,at=(0.452,-0.352,1.514),rot=(0,-45,0)))
+
+Quiver_Birch = steel(box(0.333,0.252,0.835,at=(0.25,0.408,1.15),rot=(0,16,0)))
+Quiver_BirchKnot = plate(box(0.118,0.02,0.027,at=(0.268,0.54,0.96),rot=(0,16,0)))
+Quiver_BirchKnot2 = plate(box(0.118,0.02,0.027,at=(0.145,0.54,1.055),rot=(0,16,0)))
+Quiver_BirchKnot3 = plate(box(0.118,0.02,0.027,at=(0.326,0.54,1.15),rot=(0,16,0)))
+Quiver_BirchKnot4 = plate(box(0.118,0.02,0.027,at=(0.203,0.54,1.245),rot=(0,16,0)))
+Quiver_BirchKnot5 = plate(box(0.118,0.02,0.027,at=(0.384,0.54,1.34),rot=(0,16,0)))
+Quiver_Rim = trim(box(0.317,0.026,0.031,at=(0.164,0.535,0.87),rot=(0,16,0)))
+Quiver_Rim2 = trim(box(0.317,0.026,0.031,at=(0.336,0.535,1.43),rot=(0,16,0)))
+
+Upper_BudBase = plate(box(0.137,0.135,0.264,at=(-1.3,-0.006,1.723),rot=(0,6,0)))
+
+Lower_BudBase = plate(box(0.137,0.135,0.264,at=(-1.3,-0.006,0.397),rot=(0,-6,0)))
+
+Upper_Bud = lining(box(0.101,0.128,0.169,at=(-1.3,-0.011,1.871),rot=(0,-11,0)))
+
+Lower_Bud = lining(box(0.101,0.128,0.169,at=(-1.3,-0.011,0.249),rot=(0,11,0)))
+
+Upper_Leaf = steel(box(0.059,0.094,0.167,at=(-1.366,-0.047,1.799),rot=(0,-43,0)))
+
+Lower_Leaf = steel(box(0.059,0.094,0.167,at=(-1.366,-0.047,0.321),rot=(0,43,0)))
+
+Upper_Berry = glow(box(0.069,0.043,0.069,at=(-1.296,-0.07,1.901),rot=(0,-45,0)))
+
+Lower_Berry = glow(box(0.069,0.043,0.069,at=(-1.296,-0.07,0.219),rot=(0,45,0)))
+
+Upper_Twig = trim(box(0.148,0.152,0.034,at=(-1.3,0,1.682)))
+
+Lower_Twig = trim(box(0.148,0.152,0.034,at=(-1.3,0,0.438)))
+
+Body_BeltLoopL = trim(box(0.04,0.041,0.113,at=(-0.239,-0.247,0.828)))
+Body_BeltLoopR = trim(box(0.04,0.041,0.113,at=(0.239,-0.247,0.828)))
+# Backwork
+
+Neck_LeafTailL = lining(box(0.141,0.075,0.303,at=(-0.22,0.371,1.954),rot=(0,-27,0)))
+Neck_LeafTailR = lining(box(0.141,0.075,0.303,at=(0.22,0.371,1.954),rot=(0,27,0)))
+Neck_LeafGrainL = steel(box(0.031,0.028,0.244,at=(-0.232,0.419,1.971),rot=(0,-27,0)))
+Neck_LeafGrainR = steel(box(0.031,0.028,0.244,at=(0.232,0.419,1.971),rot=(0,27,0)))
+Neck_Clasp = trim(box(0.121,0.047,0.121,at=(-0.047,0.419,1.786),rot=(0,-45,0)))
+Neck_Berry = glow(box(0.066,0.037,0.066,at=(-0.048,0.455,1.783),rot=(0,-45,0)))

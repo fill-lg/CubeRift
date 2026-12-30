@@ -18,7 +18,7 @@ MonoBehaviour:
     ObjectName: DemonBrute
     MaximumHealth: 180
     AttackDamage: 28
-    MoveSpeed: 2.65
+    MoveSpeed: 3.45
     WindupDuration: 1.15
-    MaximumMoveSpeed: 3.5
+    MaximumMoveSpeed: 4.6
     VisualScale: 1

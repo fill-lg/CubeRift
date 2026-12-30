@@ -8,7 +8,7 @@ namespace CubeRift
     public sealed class BossBrain : MonoBehaviour
     {
         private enum BrainState { Pursuit, Telegraph, Attack, Recover, Dead }
-        private enum AttackKind { Cleave, Slam, AimedShot, Fan, Ring, Eruption }
+        private enum AttackKind { Cleave, Slam, AimedShot, Fan, Ring, Eruption, Lunge }
 
         private const float RepathInterval = 0.14f;
         private const float MeleeRange = 3.35f;
@@ -35,13 +35,15 @@ namespace CubeRift
         private VolleyPlan volley;
         private MotionHistory motion;
         private bool Ranged => currentAttack == AttackKind.AimedShot || currentAttack == AttackKind.Fan || currentAttack == AttackKind.Ring;
-        internal string WarningKey => state != BrainState.Telegraph ? null : currentAttack switch
+        internal string WarningKey => serpent != null && serpent.Exposed ? "boss.exposed" :
+            state != BrainState.Telegraph ? null : currentAttack switch
         {
             AttackKind.Ring => "boss.ring",
             AttackKind.Fan => volley.Count == 7 ? "boss.fan7" : "boss.fan5",
             AttackKind.AimedShot => "boss.aim",
             AttackKind.Slam => "boss.slam",
             AttackKind.Eruption => "boss.eruption",
+            AttackKind.Lunge => "boss.lunge",
             _ => "boss.cleave"
         };
         private bool UseMeleeWarning => meleeWarning != null &&
@@ -54,6 +56,16 @@ namespace CubeRift
         private int phase = 1;
         private int attackSequence;
         private int encounterDepth = 1;
+
+        private VoidSerpent serpent;
+        internal string NameKey => serpent != null ? "boss.serpent" : IsColossus ? "boss.colossus" : "boss.name";
+
+        internal void ConfigureSerpent(VoidSerpent rig)
+        {
+            serpent = rig;
+            // Flight is scripted. Keep a single damageable head on the boss root.
+            agent.enabled = false;
+        }
 
         private InfernalEruption eruption;
         internal bool IsColossus => eruption != null;
@@ -142,15 +154,7 @@ namespace CubeRift
         private void Update()
         {
             float dt = Time.deltaTime;
-            if (state == BrainState.Dead)
-            {
-                if (visualRoot != null)
-                {
-                    visualRoot.localRotation = Quaternion.Lerp(visualRoot.localRotation,
-                        Quaternion.Euler(82f, 0f, 0f), Mathf.Clamp01(8f * dt));
-                }
-                return;
-            }
+            if (state == BrainState.Dead) return;
 
             if (playerHealth == null && GameFlow.Instance != null)
                 playerHealth = GameFlow.Instance.PlayerHealth;
@@ -163,7 +167,7 @@ namespace CubeRift
                 return;
             }
 
-            if (!AgentReady)
+            if (serpent == null && !AgentReady)
             {
                 animator?.SetMove(0f);
                 return;
@@ -190,10 +194,22 @@ namespace CubeRift
                     UpdateRecover(toPlayer, dt);
                     break;
             }
+            serpent?.Pose(dt);
         }
 
         private void UpdatePursuit(Vector3 toPlayer, float distance, float dt)
         {
+            if (serpent != null)
+            {
+                bool ready = serpent.Approach(playerHealth.transform.position,dt);
+                FacePlayer(playerHealth.transform.position-transform.position,dt,300f);
+                if (!ready) return;
+                bool dive = (attackSequence & 1) == 0 && serpent.CanStrike(playerHealth.transform.position);
+                if (dive || (attackSequence & 1) == 1) attackSequence++;
+                BeginTelegraph(dive ? AttackKind.Lunge :
+                    phase == 1 ? AttackKind.AimedShot : phase == 2 ? AttackKind.Fan : AttackKind.Ring);
+                return;
+            }
             FacePlayer(toPlayer, dt, 300f);
             if (TryBeginAttack(distance)) return;
 
@@ -261,8 +277,13 @@ namespace CubeRift
                     HeroAbilityEffect.Spawn(slamPosition, SlamRadius, EffectMaterial,
                         new Color(1f, 0.24f, 0.06f), telegraphDuration + 0.35f);
             }
-            if (attack == AttackKind.Eruption)
-                eruption.Mark(playerHealth.transform.position, transform.position, phase);
+            if (attack == AttackKind.Lunge)
+                serpent.Mark(playerHealth.transform.position);
+            else if (attack == AttackKind.Eruption)
+            {
+                Transform hero = playerHealth.transform;
+                eruption.Mark(hero.position, motion?.TravelDirection(hero.forward) ?? hero.forward, phase);
+            }
             else if (Ranged)
             {
                 if (attack == AttackKind.Ring) volley.Begin(16, 22.5f, 8.5f, 15f, true);
@@ -281,10 +302,11 @@ namespace CubeRift
         private void UpdateTelegraph(Vector3 toPlayer, float dt)
         {
             StopAgent();
-            FacePlayer(toPlayer, dt, 420f);
+            if (currentAttack != AttackKind.Lunge) FacePlayer(toPlayer, dt, 420f);
             animator?.SetMove(0f);
             timer -= dt;
-            if (currentAttack == AttackKind.Eruption) eruption.Warn(timer/telegraphDuration);
+            if (currentAttack == AttackKind.Lunge) serpent.Warn(timer,telegraphDuration);
+            else if (currentAttack == AttackKind.Eruption) eruption.Warn(timer/telegraphDuration);
             else if (Ranged) volley.Update(timer, telegraphDuration);
             else UpdateIndicator();
             if (timer <= 0f) EnterAttack();
@@ -317,11 +339,13 @@ namespace CubeRift
         private void UpdateRecover(Vector3 toPlayer, float dt)
         {
             StopAgent();
-            FacePlayer(toPlayer, dt, 220f);
+            if (currentAttack != AttackKind.Lunge) FacePlayer(toPlayer, dt, 220f);
             animator?.SetMove(0f);
             timer -= dt;
             if (timer > 0f) return;
 
+            if (serpent != null && (currentAttack == AttackKind.Lunge || !serpent.CanStrike(playerHealth.transform.position)))
+                serpent.Retreat();
             state = BrainState.Pursuit;
             pathTimer = 0f;
         }
@@ -330,6 +354,9 @@ namespace CubeRift
         {
             switch (currentAttack)
             {
+                case AttackKind.Lunge:
+                    if (serpent.Strike(playerHealth.transform.position)) DamagePlayer(attackDamage,"Lunge");
+                    break;
                 case AttackKind.Eruption:
                     if (eruption.Erupt(playerHealth.transform.position)) DamagePlayer(attackDamage,"Eruption");
                     else Debug.Log("COLOSSUS eruption avoided");
@@ -396,6 +423,9 @@ namespace CubeRift
             float duration;
             switch (attack)
             {
+                case AttackKind.Lunge:
+                    duration = phase == 1 ? 1.55f : phase == 2 ? 1.39f : 1.24f;
+                    break;
                 case AttackKind.Eruption:
                     duration = phase == 1 ? 1.55f : phase == 2 ? 1.35f : 1.2f;
                     break;
@@ -422,6 +452,7 @@ namespace CubeRift
 
         private float GetRecoveryDuration(AttackKind attack)
         {
+            if (attack == AttackKind.Lunge) return 2.3f;
             if (attack == AttackKind.Eruption) return 1.15f;
             float phaseScale = phase == 3 ? 0.62f : phase == 2 ? 0.82f : 1f;
             float baseRecovery = attack == AttackKind.Slam || attack == AttackKind.Ring ? 1.15f : 0.95f;
@@ -432,6 +463,7 @@ namespace CubeRift
         {
             switch (attack)
             {
+                case AttackKind.Lunge: return "Lunge";
                 case AttackKind.Eruption: return "Eruption";
                 case AttackKind.Cleave: return "Cleave";
                 case AttackKind.Slam: return "Slam";
@@ -519,7 +551,11 @@ namespace CubeRift
         private void OnHealthChanged(float current, float maximum)
         {
             if (health == null || health.IsDead || state == BrainState.Dead || current <= 0f) return;
-            if (current < maximum) animator?.TriggerHit();
+            if (current < maximum)
+            {
+                animator?.TriggerHit();
+                serpent?.Hit();
+            }
             UpdatePhase(current, maximum);
         }
 
@@ -543,6 +579,7 @@ namespace CubeRift
             if (state == BrainState.Dead) return;
             state = BrainState.Dead;
             eruption?.Clear();
+            serpent?.Hide();
             HideIndicator();
             StopAgent();
 
@@ -551,7 +588,6 @@ namespace CubeRift
                 animator.SetMove(0f);
                 animator.enabled = false;
             }
-            if (visualRoot != null) visualRoot.localRotation = Quaternion.Euler(82f, 0f, 0f);
             if (agent != null) agent.enabled = false;
             Collider[] colliders = GetComponentsInChildren<Collider>(true);
             for (int i = 0; i < colliders.Length; i++) colliders[i].enabled = false;

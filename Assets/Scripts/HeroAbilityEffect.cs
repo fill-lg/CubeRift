@@ -49,17 +49,28 @@ namespace CubeRift
             return effect;
         }
 
-        public static void Spawn(Vector3 position, float effectRadius, Material material, Color color, float effectDuration, HeroClass? style = null)
+        private Object warningSource;
+
+        public static void Spawn(Vector3 position, float effectRadius, Material material, Color color,
+            float effectDuration, HeroClass? style = null, Object source = null)
         {
+            HeroAbilityEffect effect = null;
             foreach (var idle in effects)
             {
                 if (idle.gameObject.activeSelf) continue;
-                idle.Play(position, effectRadius, material, color, effectDuration, style);
-                return;
+                effect = idle;
+                break;
             }
-
             // Never drop a boss warning. Extra simultaneous effects expire without being cached.
-            Create().Play(position, effectRadius, material, color, effectDuration, style);
+            if (effect == null) effect = Create();
+            effect.warningSource = source;
+            effect.Play(position, effectRadius, material, color, effectDuration, style);
+        }
+
+        internal static void CancelWarning(Object source)
+        {
+            for (int i = effects.Count-1; i >= 0; --i)
+                if (effects[i].warningSource == source) effects[i].Release();
         }
 
         internal static void ClearRoom()
@@ -83,6 +94,7 @@ namespace CubeRift
             if (style.HasValue) sigil?.Show(style.Value, radius);
             else sigil?.ShowPulse(radius, color);
             shardRenderer.sharedMaterial = material;
+            shardRenderer.enabled = !GameSettings.Current.ReducedFlashes;
             shards.localRotation = Quaternion.identity;
             Animate(0f);
             gameObject.SetActive(true);
@@ -91,6 +103,7 @@ namespace CubeRift
         private void Release()
         {
             gameObject.SetActive(false);
+            warningSource = null;
             shardRenderer.sharedMaterial = null;
             if (effects.Count > PoolCapacity)
             {
@@ -141,7 +154,7 @@ namespace CubeRift
             sigil?.Draw(p);
             float fade = 1f - Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(0.52f, 1f, p));
             shards.Rotate(0f, -290f * dt, 0f, Space.Self);
-            shards.localScale = Vector3.one * Mathf.Lerp(0.5f, radius * 0.75f, p) * Mathf.Sqrt(fade);
+            shards.localScale = Vector3.one * Mathf.Lerp(.4f, Mathf.Min(1.7f, radius*.57f), p) * Mathf.Sqrt(fade);
             shards.localPosition = Vector3.up * (Mathf.Sin(p * Mathf.PI) * 0.45f);
         }
     }

@@ -124,13 +124,7 @@ namespace CubeRift
         private void Update()
         {
             float dt = Time.deltaTime;
-            if (state == BrainState.Dead)
-            {
-                if (visualRoot != null)
-                    visualRoot.localRotation = Quaternion.Lerp(visualRoot.localRotation,
-                        Quaternion.Euler(82f, 0f, 0f), Mathf.Clamp01(8f * dt));
-                return;
-            }
+            if (state == BrainState.Dead) return;
 
             if (playerHealth == null && GameFlow.Instance != null)
                 playerHealth = GameFlow.Instance.PlayerHealth;
@@ -290,12 +284,23 @@ namespace CubeRift
             ReleaseSpecial();
             shieldCooldown = ShieldCooldownDuration;
 
-            target.AddShield(shieldAmount, ShieldDuration);
+            if (target.AddShield(shieldAmount, ShieldDuration))
+                target.GetComponent<EnemyUnit>()?.ShowShield(shieldMaterial);
             ShieldsGranted++;
             animator?.TriggerAttack();
             HeroAbilityEffect.Spawn(target.transform.position + Vector3.up * 0.06f, 1.55f,
                 shieldMaterial, ShieldCyan, 0.55f);
             Debug.Log($"SUPPORT SHIELD: granted target={targetName} amount={shieldAmount:0} duration={ShieldDuration:0} total={ShieldsGranted}", this);
+        }
+
+        internal void BreakChannel(float recovery)
+        {
+            if (!IsChanneling) return;
+            CancelChannel("gong");
+            animator?.ResetPose();
+            animator?.TriggerHit();
+            state = BrainState.AttackRecover;
+            timer = recovery;
         }
 
         private void CancelChannel(string reason)
@@ -486,7 +491,6 @@ namespace CubeRift
                 animator?.SetMove(0f);
                 animator.enabled = false;
             }
-            if (visualRoot != null) visualRoot.localRotation = Quaternion.Euler(82f, 0f, 0f);
             if (agent != null) agent.enabled = false;
             Collider[] colliders = GetComponentsInChildren<Collider>(true);
             for (int i = 0; i < colliders.Length; i++) colliders[i].enabled = false;

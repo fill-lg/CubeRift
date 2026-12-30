@@ -1,0 +1,19 @@
+# Unity ignores generated projects. These four are maintained launcher sources.
+!Boot/Boot.csproj
+!Client/Client.csproj
+!Core/Core.csproj
+/Checks/
+/Client/Exercise.cs
+/qa_*.py
+/check_dist.py
+/build_windows.py
+!Pack/Pack.csproj
+bin/
+obj/
+.avalonia-build-tasks/
+out/
+local/
+*.pem
+*.pfx
+*.key
+.DS_Store

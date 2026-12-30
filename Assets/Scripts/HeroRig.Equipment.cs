@@ -5,14 +5,22 @@ namespace CubeRift
     internal sealed partial class HeroRig
     {
         private Material light, shadow;
-        internal void ReleaseMaterials()
+        internal void ReleaseResources()
         {
+            ClearOutfit();
             if (light != null) Object.Destroy(light);
             if (shadow != null) Object.Destroy(shadow);
+            if (gloveLeather != null) Object.Destroy(gloveLeather);
+            if (mainFingers != null) Object.Destroy(mainFingers);
+            if (shieldFingers != null) Object.Destroy(shieldFingers);
         }
 
         private void FitEquipment(HeroClass hero)
         {
+            // The same leg meshes are shared by all three class templates.
+            // Seat the greave inside the boot, with a solid heel behind it.
+            FitBoot(Root.Find("LeftLegPivot"), "Left", "Boot_-1");
+            FitBoot(Root.Find("RightLegPivot"), "Right", "Boot_1");
             Transform head = Neck.Find("Head");
             Transform torso = Spine.Find("Torso");
             Transform helm = VoxelGeometry.FitAttachments(head);
@@ -63,10 +71,20 @@ namespace CubeRift
             }
         }
 
+        private static void FitBoot(Transform hip, string side, string bootName)
+        {
+            Transform leg = hip.Find(side + "Leg");
+            Transform boot = hip.Find(bootName);
+            leg.localPosition = new Vector3(0,-.3f,0);
+            leg.localScale = new Vector3(.3f,.6f,.34f);
+            boot.localPosition = new Vector3(0,-.67f,.045f);
+            boot.localScale = new Vector3(.36f,.24f,.49f);
+        }
+
         private void FitVisor(Material plate)
         {
             Block(Neck,"HelmBack",plate,new Vector3(0,.223f,-.265f),new Vector3(.62f,.47f,.106f));
-            Block(Neck,"CrownLine",trim,new Vector3(0,.477f,0),new Vector3(.66f,.052f,.65f));
+            Block(Neck,"CrownLine",trim,new Vector3(0,.477f,0),new Vector3(.682f,.052f,.65f));
             Block(Neck,"Chin",plate,new Vector3(0,.078f,.292f),new Vector3(.45f,.156f,.088f));
             Block(Neck,"Crest",trim,new Vector3(0,.5f,.346f),new Vector3(.144f,.143f,.084f),45);
             Block(Neck,"Jewel",light,new Vector3(0,.5f,.394f),new Vector3(.077f,.077f,.021f),45);
@@ -87,14 +105,17 @@ namespace CubeRift
             Block(Sword,"BladeEdge",steel,new Vector3(.082f,-.552f,0),new Vector3(.046f,.965f,.112f));
             Block(Sword,"Crossguard",trim,new Vector3(0,-.071f,.04f),new Vector3(.44f,.083f,.146f));
             Block(Sword,"Jewel",light,new Vector3(0,-.084f,.137f),new Vector3(.09f,.09f,.052f),45);
-            shield = Joint(leftElbow,"Buckler",Palm + new Vector3(-.065f,.07f,.157f));
-            shield.localRotation = Quaternion.Euler(-4,-29,0);
-            Block(shield,"Rim",trim,Vector3.zero,new Vector3(.54f,.56f,.127f));
-            Block(shield,"Tip",trim,new Vector3(0,-.278f,0),new Vector3(.328f,.16f,.12f));
-            Block(shield,"Face",steel,new Vector3(0,0,.056f),new Vector3(.468f,.483f,.083f));
-            Block(shield,"Core",shadow,new Vector3(0,0,.104f),new Vector3(.225f,.225f,.045f),45);
-            Block(shield,"Sun",trim,new Vector3(0,0,.136f),new Vector3(.16f,.16f,.03f),45);
-            Block(shield,"Jewel",light,new Vector3(0,0,.164f),new Vector3(.08f,.08f,.026f),45);
+            shield = Joint(leftElbow,"ShieldHand",Palm);
+            Block(shield,"Grip",dark,Vector3.zero,new Vector3(.10f,.354f,.10f));
+            for (int end=-1; end<=1; end+=2)
+                Block(shield,"HandleMount",steel,new Vector3(0,end*.167f,.079f),new Vector3(.122f,.073f,.205f));
+            Transform face = Joint(shield,"Buckler",Vector3.forward*.215f);
+            Block(face,"Rim",trim,Vector3.zero,new Vector3(.54f,.56f,.127f));
+            Block(face,"Tip",trim,new Vector3(0,-.278f,0),new Vector3(.328f,.16f,.12f));
+            Block(face,"Face",steel,new Vector3(0,0,.056f),new Vector3(.468f,.483f,.083f));
+            Block(face,"Core",shadow,new Vector3(0,0,.104f),new Vector3(.225f,.225f,.045f),45);
+            Block(face,"Sun",trim,new Vector3(0,0,.136f),new Vector3(.16f,.16f,.03f),45);
+            Block(face,"Jewel",light,new Vector3(0,0,.164f),new Vector3(.08f,.08f,.026f),45);
         }
 
         private void FitCowl(Material cloth,Material leather)

@@ -3,11 +3,13 @@ using UnityEngine.AI;
 
 namespace CubeRift
 {
-    // Bounded retreats on the floor of the 25 m courtyard. A wide NavMesh sample
+    // Bound retreats to this room. A wide NavMesh sample
     // near the exit used to snap a retreat to the far side of the scenery.
     internal sealed class RangedFootwork
     {
-        private const float SafeExtent = 11.35f;
+        private const float WallClearance = 1.15f;
+        private const float SafeDepth = 12.5f - WallClearance;
+        private readonly float safeWidth;
         private static readonly float[] Turns = { 0, 40, -40, 76, -76 };
         private readonly NavMeshPath path = new NavMeshPath();
         private readonly RaycastHit[] obstacles = new RaycastHit[24];
@@ -19,6 +21,7 @@ namespace CubeRift
         internal RangedFootwork(NavMeshAgent actor, Transform player)
         {
             agent = actor;
+            safeWidth = actor.GetComponent<EnemyUnit>().ArenaHalfWidth - WallClearance;
             hero = player;
         }
 
@@ -39,8 +42,8 @@ namespace CubeRift
             foreach (float angle in Turns)
             {
                 Vector3 desired = from + Quaternion.Euler(0, angle * side, 0) * away * 2.85f;
-                desired.x = Mathf.Clamp(desired.x, -SafeExtent, SafeExtent);
-                desired.z = Mathf.Clamp(desired.z, -SafeExtent, SafeExtent);
+                desired.x = Mathf.Clamp(desired.x, -safeWidth, safeWidth);
+                desired.z = Mathf.Clamp(desired.z, -SafeDepth, SafeDepth);
                 if (!TryFloor(desired, out var end) || Vector3.Dot(end-from, away) < .24f) continue;
                 if (agent.Raycast(end, out _) || !Clear(from, end) || !VisibleFrom(end)) continue;
                 if (Follow(end)) return true;
@@ -53,8 +56,8 @@ namespace CubeRift
         internal void Approach()
         {
             Vector3 center = hero.position;
-            center.x = Mathf.Clamp(center.x, -SafeExtent, SafeExtent);
-            center.z = Mathf.Clamp(center.z, -SafeExtent, SafeExtent);
+            center.x = Mathf.Clamp(center.x, -safeWidth, safeWidth);
+            center.z = Mathf.Clamp(center.z, -SafeDepth, SafeDepth);
             if (TryFloor(center, out var end) && Follow(end)) return;
             Vector3 near = Vector3.MoveTowards(center, agent.transform.position, 1.6f);
             if (TryFloor(near, out end) && Follow(end)) return;
@@ -66,8 +69,8 @@ namespace CubeRift
         {
             bool found = NavMesh.SamplePosition(desired, out var hit, .65f, agent.areaMask);
             end = hit.position;
-            return found && Mathf.Abs(end.y) < .38f && Mathf.Abs(end.x) <= SafeExtent &&
-                Mathf.Abs(end.z) <= SafeExtent;
+            return found && Mathf.Abs(end.y) < .38f && Mathf.Abs(end.x) <= safeWidth &&
+                Mathf.Abs(end.z) <= SafeDepth;
         }
 
         private bool Clear(Vector3 from, Vector3 end)

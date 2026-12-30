@@ -48,7 +48,7 @@ namespace CubeRift
             Heading("settings.sound",Left,130);
             Heading("settings.display",Right,130);
             Heading("settings.camera",Left,453);
-            Heading("settings.combat",Right,453);
+            Heading("settings.combat",Right,509);
 
             musicValue = SliderRow(musicSlider,"MusicLabel",174);
             sfxValue = SliderRow(sfxSlider,"SfxLabel",267);
@@ -57,15 +57,19 @@ namespace CubeRift
             invert = ExtraToggle("InvertYToggle","settings.invert_y",Left,593,GameSettings.SetInvertY);
             ToggleRow(cameraShakeToggle,Left,672);
 
-            Style(card.Find("FpsLimitLabel").GetComponent<TMP_Text>(),Right+19,179,308,64,26,Color.white);
-            StyleButton(fpsLimitButton,Right+334,179,316,64,false);
+            Style(card.Find("FpsLimitLabel").GetComponent<TMP_Text>(),Right+19,244,308,64,26,Color.white);
+            StyleButton(fpsLimitButton,Right+334,244,316,64,false);
             fpsLimitValueLabel.color = Gold;
-            ToggleRow(fullscreenToggle,Right,269);
-            fps = ExtraToggle("ShowFpsToggle","settings.show_fps",Right,359,GameSettings.SetShowFps);
-            numbers = ExtraToggle("DamageNumbersToggle","settings.numbers",Right,504,GameSettings.SetDamageNumbers);
-            ToggleRow(reducedFlashesToggle,Right,593);
+            DisplayCaption(card,"settings.graphics",Right+19,311,308,64,26,Color.white);
+            graphicsButton = DisplayButton(card,"GraphicsButton","",Right+334,311,316,CycleGraphics);
+            graphicsLabel = graphicsButton.GetComponentInChildren<TMP_Text>(true);
+            Style(graphicsLabel,8,0,300,64,25,Gold,TextAlignmentOptions.Midline);
+            ToggleRow(fullscreenToggle,Right,378);
+            fps = ExtraToggle("ShowFpsToggle","settings.show_fps",Right,445,GameSettings.SetShowFps);
+            numbers = ExtraToggle("DamageNumbersToggle","settings.numbers",Right,550,GameSettings.SetDamageNumbers);
+            ToggleRow(reducedFlashesToggle,Right,619);
             var hint = card.Find("AccessibilityHint").GetComponent<TMP_Text>();
-            Style(hint,Right+19,668,Column-38,77,21,Mist);
+            Style(hint,Right+19,685,Column-38,72,21,Mist);
             hint.textWrappingMode = TextWrappingModes.Normal;
 
             Block(48,767,1344,2,Track);
@@ -78,6 +82,7 @@ namespace CubeRift
             StyleButton(backButton,1078,793,314,64,true);
             SetResetState(false);
             BuildKeyboardPage();
+            BuildDisplayPage();
             ConfigureNavigation();
             FitCard();
         }
@@ -92,6 +97,9 @@ namespace CubeRift
             float scale = Mathf.Min(1f,Mathf.Min(bounds.width / 1500f,bounds.height / 940f));
             card.localScale = Vector3.one * scale;
             if (keyboardPage != null) keyboardPage.localScale = card.localScale;
+            if (displayPage != null) displayPage.localScale = card.localScale;
+            if (customDialog != null) customDialog.localScale = card.localScale;
+            if (previewDialog != null) previewDialog.localScale = card.localScale;
         }
 
         private static void Place(RectTransform box, float x, float y, float width, float height)
@@ -216,6 +224,7 @@ namespace CubeRift
         private void RefreshLayout(GameSettingsSnapshot settings)
         {
             if (card == null) return;
+            RefreshDisplaySize();
             musicValue.text = $"{Mathf.RoundToInt(settings.MusicVolume*100)}%";
             sfxValue.text = $"{Mathf.RoundToInt(settings.SfxVolume*100)}%";
             sensitivityValue.text = $"{settings.CameraSensitivity:0.00}×";
@@ -261,7 +270,7 @@ namespace CubeRift
         {
             // Up and down visit the entire menu. Sliders keep left and right for adjustment.
             Selectable[] order = {keysButton, languageButton, musicSlider, sfxSlider, mute, sensitivitySlider,
-                invert, cameraShakeToggle, fpsLimitButton, fullscreenToggle, fps, numbers, reducedFlashesToggle,
+                invert, cameraShakeToggle, resolutionButton, fpsLimitButton, graphicsButton, fullscreenToggle, fps, numbers, reducedFlashesToggle,
                 reset, backButton};
             for (int i=0; i<order.Length; ++i)
             {
@@ -271,8 +280,10 @@ namespace CubeRift
                 order[i].navigation = node;
             }
             Across(keysButton,languageButton);
-            Across(musicSlider,fpsLimitButton);
-            Across(sfxSlider,fullscreenToggle);
+            Across(musicSlider,resolutionButton);
+            Across(sfxSlider,fpsLimitButton);
+            Across(sfxSlider,graphicsButton);
+            Across(mute,fullscreenToggle);
             Across(mute,fps);
             Across(sensitivitySlider,numbers);
             Across(invert,reducedFlashesToggle);

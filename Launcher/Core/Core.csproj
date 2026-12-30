@@ -1,0 +1,10 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <AssemblyName>RiftCore</AssemblyName>
+    <RootNamespace>CubeRift.Launcher</RootNamespace>
+    <RiftKeyFile Condition="'$(RiftKeyFile)'==''">$(MSBuildThisFileDirectory)../local/release.pub</RiftKeyFile>
+  </PropertyGroup>
+  <ItemGroup Condition="Exists('$(RiftKeyFile)')">
+    <EmbeddedResource Include="$(RiftKeyFile)" LogicalName="CubeRift.ReleaseKey" />
+  </ItemGroup>
+</Project>

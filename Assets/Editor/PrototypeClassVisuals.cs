@@ -111,11 +111,11 @@ public static class PrototypeClassVisuals
         Cube("ArcherHoodBack", root, new Vector3(0f, 1.79f, -0.32f), new Vector3(0.68f, 0.55f, 0.14f), cloth);
         Cube("ArcherHoodL", root, new Vector3(-0.33f, 1.82f, 0f), new Vector3(0.13f, 0.48f, 0.58f), cloth);
         Cube("ArcherHoodR", root, new Vector3(0.33f, 1.82f, 0f), new Vector3(0.13f, 0.48f, 0.58f), cloth);
-        Cube("ArcherQuiver", root, new Vector3(0.25f, 1.15f, -0.38f), new Vector3(0.32f, 0.9f, 0.28f), armor)
-            .transform.localRotation = Quaternion.Euler(0f, 0f, -16f);
+        Cube("ArcherQuiver", root, ArcherQuiver.Centre, ArcherQuiver.Size, armor)
+            .transform.localRotation = ArcherQuiver.Inclination;
         for (int i = 0; i < 4; i++)
-            Cube($"QuiverArrow_{i}", root, new Vector3(0.14f + i * 0.07f, 1.75f + (i % 2) * 0.08f, -0.39f),
-                new Vector3(0.035f, 0.65f, 0.035f), trim);
+            Cube($"QuiverArrow_{i}", root, ArcherQuiver.Centre + ArcherQuiver.Inclination * ArcherQuiver.Slot(i),
+                ArcherQuiver.Shaft, trim).transform.localRotation = ArcherQuiver.Inclination;
 
         Transform bow = Pivot("ArcherBow", root.Find("LeftArmPivot"), new Vector3(0f, -0.64f, 0.16f));
         Cube("BowGrip", bow, Vector3.zero, new Vector3(0.12f, 0.28f, 0.14f), armor);

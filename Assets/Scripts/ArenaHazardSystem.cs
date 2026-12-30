@@ -33,7 +33,9 @@ namespace CubeRift
             public int Index;
             public Transform Root;
             public Transform WarningFill;
+            public Transform Boundary;
             public Transform EffectRoot;
+            public Transform Steam, Shards;
             public Material Material;
             public float Radius;
             public float PlayerDamage;
@@ -43,6 +45,7 @@ namespace CubeRift
             public float RecoveryDuration;
             public float PhaseTime;
             public HazardPhase Phase;
+            public bool LastVisible;
         }
 
         private readonly List<HazardZone> zones = new List<HazardZone>();
@@ -57,8 +60,8 @@ namespace CubeRift
         private int playerHits;
         private int enemyHits;
 
-        public static ArenaHazardSystem Build(Transform parent, string dimensionName, int seed,
-            Health playerHealth, Material runeSource)
+        internal static ArenaHazardSystem Build(Transform parent, string dimensionName, int seed,
+            Health playerHealth, Material runeSource, ArenaLayout layout, DestructibleArenaSystem caches, RoomPlan plan)
         {
             if (parent == null || playerHealth == null || runeSource == null)
             {
@@ -75,13 +78,14 @@ namespace CubeRift
                 ? "OVERWORLD"
                 : dimensionName.Trim().ToUpperInvariant();
             system.kind = ParseDimension(system.dimensionName);
-            system.Initialize(seed, runeSource);
+            system.Initialize(seed, runeSource, layout, caches, plan);
             return system;
         }
 
-        private void Initialize(int seed, Material runeSource)
+        private void Initialize(int seed, Material runeSource, ArenaLayout layout,
+            DestructibleArenaSystem caches, RoomPlan plan)
         {
-            List<Placement> placements = ChoosePlacements(seed);
+            List<Placement> placements = ChoosePlacements(seed, layout, caches, plan);
             System.Random timingRandom = new System.Random(unchecked(seed * 31 + 17));
             for (int i = 0; i < placements.Count; i++)
             {
@@ -107,7 +111,8 @@ namespace CubeRift
                 $"warning_min={MinimumWarningDuration:0.00} reduced_flashes={(GameSettings.Current.ReducedFlashes ? 1 : 0)}", this);
         }
 
-        private List<Placement> ChoosePlacements(int seed)
+        private static List<Placement> ChoosePlacements(int seed, ArenaLayout layout,
+            DestructibleArenaSystem caches, RoomPlan plan)
         {
             System.Random random = new System.Random(seed);
             int desiredCount = 2 + random.Next(0, 2);
@@ -120,6 +125,20 @@ namespace CubeRift
                 new Vector3(-9.2f, 0f, -1.5f), new Vector3(9.2f, 0f, -1.5f),
                 new Vector3(-9.2f, 0f, 4.5f), new Vector3(9.2f, 0f, 4.5f)
             };
+            if (layout.Expanded)
+            {
+                // Both banks offer several places for the complete warning circle.
+                // Keep the old shuffle and candidate count in revision-zero runs.
+                for (int side=-1; side<=1; side+=2)
+                {
+                    float outer = side * (layout.Width*.5f-3.5f);
+                    for (int z=-8; z<=7; z+=3) candidates.Add(new Vector3(outer,0,z));
+                    candidates.Add(new Vector3(side*8.15f,0,-7.85f));
+                    candidates.Add(new Vector3(side*8.15f,0,7.15f));
+                    candidates.Add(new Vector3(side*6.25f,0,-3.15f));
+                    candidates.Add(new Vector3(side*6.25f,0,2.1f));
+                }
+            }
             for (int i = 0; i < candidates.Count; i++)
             {
                 int other = random.Next(i, candidates.Count);
@@ -134,24 +153,40 @@ namespace CubeRift
                 Vector3 position = candidate + new Vector3(
                     Mathf.Lerp(-0.3f, 0.3f, (float)random.NextDouble()), 0f,
                     Mathf.Lerp(-0.3f, 0.3f, (float)random.NextDouble()));
-                if (!IsSafePlacement(position, radius, selected)) continue;
+                if (!IsSafePlacement(position, radius, selected, layout.Extension)) continue;
+                if (layout.Expanded && (!layout.Clear(position, radius+.17f) ||
+                    !caches.Clear(position, radius+.17f) || !ClearOfSquad(plan,seed,position,radius))) continue;
                 selected.Add(new Placement(position, radius));
             }
             return selected;
         }
 
-        private static bool IsSafePlacement(Vector3 position, float radius, List<Placement> selected)
+        private static bool ClearOfSquad(RoomPlan plan, int seed, Vector3 position, float radius)
+        {
+            // Reserve all possible slots before the patrol shuffle or the elite substitution.
+            for (int i=0; i<RoomPlan.Capacity; ++i)
+                if (FlatDistance(position,plan.Position(i,RoomPlan.Capacity,seed)) < radius+.7f) return false;
+            return true;
+        }
+
+        private static bool IsSafePlacement(Vector3 position, float radius, List<Placement> selected, int extra)
         {
             // The complete central combat lane remains hazard-free, including the boss approach.
             if (Mathf.Abs(position.x) - radius < CentralRouteHalfWidth) return false;
-            if (Mathf.Abs(position.x) + radius > 11.25f) return false;
+            if (Mathf.Abs(position.x) + radius > 11.25f+extra) return false;
             if (position.z - radius < -10.4f || position.z + radius > 9.2f) return false;
             if (FlatDistance(position, PlayerSpawn) < radius + 2f) return false;
             if (FlatDistance(position, RoomExit) < radius + 2.25f) return false;
             if (FlatDistance(position, BossSpawn) < radius + 3f) return false;
-            if (SafeIsland.IsNearIsland(position, radius)) return false;
             foreach (Placement other in selected)
                 if (FlatDistance(position, other.Position) < radius + other.Radius + 0.75f) return false;
+            return true;
+        }
+
+        internal bool Clear(Vector3 point, float radius)
+        {
+            foreach (var zone in zones)
+                if (FlatDistance(point,zone.Root.localPosition) < radius+zone.Radius) return false;
             return true;
         }
 
@@ -169,7 +204,7 @@ namespace CubeRift
             zone.Material = material;
             ownedMaterials.Add(material);
 
-            Transform warning = NewRoot("GroundWarning", zone.Root);
+            Transform warning = zone.Boundary = NewRoot("GroundWarning", zone.Root);
             for (int i = 0; i < 24; i++)
             {
                 float angle = i * Mathf.PI * 2f / 24f;
@@ -182,12 +217,46 @@ namespace CubeRift
             }
 
             zone.WarningFill = NewRoot("TelegraphFill", warning);
-            for (int x = -1; x <= 1; x++)
-            for (int z = -1; z <= 1; z++)
+            if (kind == HazardKind.Overworld)
             {
-                GameObject tile = MakeVoxel($"Fill_{x}_{z}", zone.WarningFill, material);
-                tile.transform.localPosition = new Vector3(x * zone.Radius * 0.45f, -0.005f, z * zone.Radius * 0.45f);
-                tile.transform.localScale = new Vector3(zone.Radius * 0.34f, 0.022f, zone.Radius * 0.34f);
+                for (int i=0;i<6;i++)
+                {
+                    var crack = NewRoot("Fissure",zone.WarningFill);
+                    crack.localRotation=Quaternion.Euler(0,i*60,0);
+                    var length=zone.Radius;
+                    MakeScaledVoxel("Split",crack,Vector3.forward*(length*.26f+.027f),
+                        new Vector3(.075f,.024f,length*.52f),material);
+                    var fork = MakeScaledVoxel("Fork",crack,new Vector3(.1f,0,length*.68f),
+                        new Vector3(.055f,.031f,length*.48f),material);
+                    fork.transform.localRotation=Quaternion.Euler(0,19,0);
+                }
+            }
+            else if (kind == HazardKind.Nether)
+            {
+                for (int i=-3;i<=3;i++)
+                    MakeScaledVoxel("GrateSlot", zone.WarningFill, new Vector3(.3f*i,0,0),
+                        new Vector3(.115f,.028f,zone.Radius*1.35f-.2f*Mathf.Abs(i)), material);
+                zone.Steam = NewRoot("SpentSteam",zone.Root);
+                var steam = new Material(runeSource) { name = "SpentSteam" };
+                ownedMaterials.Add(steam);
+                steam.DisableKeyword("_EMISSION");
+                SetColor(steam,"_BaseColor",new Color(.6f,.63f,.66f));
+                for (int i=-1;i<=1;i++)
+                    MakeScaledVoxel("Wisp",zone.Steam,new Vector3(i*.53f,.12f*(i+1),.2f*i),
+                        new Vector3(.085f,.28f,.09f),steam).transform.localRotation = Quaternion.Euler(0,0,-13*i);
+            }
+            else
+            {
+                zone.Shards = NewRoot("Fracture",zone.Boundary);
+                for (int i=0;i<8;i++)
+                {
+                    Vector3 direction = Quaternion.Euler(0,i*45,0)*Vector3.forward;
+                    MakeScaledVoxel("Spoke",zone.WarningFill,direction*zone.Radius*.48f,
+                        new Vector3(.074f,.03f,zone.Radius*.74f),material).transform.localRotation = Quaternion.Euler(0,i*45,0);
+                    var shard = MakeScaledVoxel("RisingChip",zone.Shards,direction*zone.Radius*.88f,
+                        new Vector3(.13f,.23f,.13f),material);
+                    shard.transform.localRotation = Quaternion.Euler(18,i*45,26);
+                }
             }
 
             zone.EffectRoot = NewRoot("ActivePulse", zone.Root);
@@ -348,6 +417,9 @@ namespace CubeRift
         {
             bool reducedFlashes = GameSettings.Current.ReducedFlashes;
             bool active = zone.Phase == HazardPhase.Active;
+            bool warningVisible = zone.Phase != HazardPhase.Recovery && zone.PhaseTime >= 0f;
+            if (zone.Boundary.gameObject.activeSelf != warningVisible)
+                zone.Boundary.gameObject.SetActive(warningVisible);
             float warningProgress = zone.Phase == HazardPhase.Warning
                 ? Mathf.Clamp01(zone.PhaseTime / zone.WarningDuration)
                 : active ? 1f : 0f;
@@ -355,6 +427,20 @@ namespace CubeRift
                 ? 0.18f
                 : Mathf.Lerp(0.18f, 1f, Mathf.SmoothStep(0f, 1f, warningProgress));
             zone.WarningFill.localScale = new Vector3(fillScale, 1f, fillScale);
+
+            if (zone.Shards != null && warningVisible)
+                zone.Shards.localPosition = Vector3.up * (.045f + .35f*warningProgress);
+            if (zone.Steam != null)
+            {
+                bool dissipating = zone.Phase == HazardPhase.Recovery && zone.PhaseTime < .57f;
+                if (zone.Steam.gameObject.activeSelf != dissipating) zone.Steam.gameObject.SetActive(dissipating);
+                if (dissipating)
+                {
+                    float t = zone.PhaseTime/.57f;
+                    zone.Steam.localPosition = new Vector3(t*.23f,.33f+.83f*t,0);
+                    zone.Steam.localScale = new Vector3(1-t*t,1-t*t,1-t*t);
+                }
+            }
 
             if (zone.EffectRoot.gameObject.activeSelf != active)
                 zone.EffectRoot.gameObject.SetActive(active);
@@ -393,6 +479,11 @@ namespace CubeRift
             SetColor(zone.Material, "_BaseColor", surfaceColor);
             SetColor(zone.Material, "_Color", surfaceColor);
             SetColor(zone.Material, "_EmissionColor", baseColor * emission);
+            if (RunSaveSystem.IsQaIsolated && zone.LastVisible != warningVisible)
+            {
+                zone.LastVisible = warningVisible;
+                Debug.Log($"ARENA BOUNDARY: {dimensionName} zone={zone.Index} phase={zone.Phase} visible={zone.Boundary.gameObject.activeSelf} pulse={zone.EffectRoot.gameObject.activeSelf}");
+            }
         }
 
         private Color DimensionColor()
@@ -400,8 +491,8 @@ namespace CubeRift
             switch (kind)
             {
                 case HazardKind.Nether: return new Color(1f, 0.22f, 0.035f, 1f);
-                case HazardKind.End: return new Color(0.62f, 0.22f, 1f, 1f);
-                default: return new Color(0.32f, 1f, 0.48f, 1f);
+                case HazardKind.End: return new Color(1f, .22f, .29f, 1f);
+                default: return new Color(1f,.29f,.095f,1f);
             }
         }
 

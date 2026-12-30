@@ -20,6 +20,16 @@ namespace CubeRift
         private readonly System.Random random = new System.Random(147);
         private Material amber, mist, gold, shield;
         private int cursor = Dust;
+        private float lastBurst = -1;
+        private int bursts;
+        private int activeDust;
+
+        private void ApplyDetail()
+        {
+            var preset = GameSettings.Current.GraphicsQuality;
+            activeDust = preset == GraphicsPreset.Performance ? 4 : preset == GraphicsPreset.Quality ? Dust : 14;
+            for (int i = 0; i < Dust; i++) pool[i].Renderer.enabled = i < activeDust;
+        }
 
         public static void SetTheme(Material source, Color tint)
         {
@@ -64,6 +74,8 @@ namespace CubeRift
                 if (i < Dust) go.transform.localScale = Vector3.zero;
                 else go.SetActive(false);
             }
+            GameSettings.Changed += ApplyDetail;
+            ApplyDetail();
         }
 
         public static void Hit(Vector3 origin, bool finishing, bool boss, bool critical, bool blocked)
@@ -71,6 +83,10 @@ namespace CubeRift
             if (active == null) return;
             bool accent = critical && !GameSettings.Current.ReducedFlashes;
             int count = GameSettings.Current.ReducedFlashes ? 2 : finishing ? 10 : critical ? 8 : 4;
+            if (GameSettings.Current.GraphicsQuality == GraphicsPreset.Performance) count = Mathf.Min(2, count);
+            if (Time.time - active.lastBurst > .11f) active.bursts = 0;
+            active.lastBurst = Time.time;
+            if (++active.bursts > 1) count = Mathf.Min(count, accent ? 5 : 2);
             Material tint = blocked ? active.shield : critical ? active.gold : active.amber;
             float start = active.Rand() * Mathf.PI * 2f;
             Camera view = accent ? Camera.main : null;
@@ -116,11 +132,11 @@ namespace CubeRift
         private void LateUpdate()
         {
             float t = Time.time;
-            for (int i = 0; i < Dust; i++)
+            for (int i = 0; i < activeDust; i++)
             {
                 float a = i * 2.4f;
                 float u = Mathf.Repeat(i * 0.371f + t * 0.12f, 1f);
-                float r = 8.5f + i % 5 + Mathf.Sin(t + a) * 0.25f;
+                float r = 10.1f + i % 4 + Mathf.Sin(t + a) * 0.23f;
                 var tr = pool[i].Mesh;
                 tr.position = new Vector3(Mathf.Cos(a)*r, 0.45f + 3.2f*u, Mathf.Sin(a)*r);
                 tr.localScale = Vector3.one * (0.047f * Mathf.Sin(u * Mathf.PI));
@@ -147,6 +163,7 @@ namespace CubeRift
 
         private void OnDestroy()
         {
+            GameSettings.Changed -= ApplyDetail;
             if (active == this) active = null;
             Destroy(gold);
             Destroy(shield);

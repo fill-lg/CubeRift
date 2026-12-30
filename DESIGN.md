@@ -37,7 +37,7 @@ Warrior uses indigo/steel armour, amber trim, a plume, cape and sword. Archer us
 
 ### Squad visual comparison, v0.11
 
-`QA/squad-final/reference-comparison.jpg` compares reviewed squad frames with Hades, Minecraft Dungeons and Death's Door. The new cyan/coral roles and ground telegraphs remain readable and no magenta shader artefacts were found, but three gaps remain explicit: CubeRift arenas repeat floor/wall modules more visibly; near-edge authored props and material variation are sparser; lighting and combat VFX have less depth and hierarchy than the shipped-game references. These are follow-up visual/interactive-arena tasks, not a claim of reference-level production art.
+An internal visual study compared reviewed squad frames with Hades, Minecraft Dungeons and Death's Door. The new cyan/coral roles and ground telegraphs remain readable and no magenta shader artefacts were found, but three gaps remain explicit: CubeRift arenas repeat floor/wall modules more visibly; near-edge authored props and material variation are sparser; lighting and combat VFX have less depth and hierarchy than the shipped-game references. These are follow-up visual/interactive-arena tasks, not a claim of reference-level production art.
 
 ## Pillars
 
@@ -111,7 +111,6 @@ All classes share camera-relative movement, acceleration 35 m/sÂ², rotation 720Â
 - Maximum rank requires 750 total meta XP. Current-rank progress displays as maxed, while total XP continues accumulating.
 - Permanent modifiers and run modifiers feed the same live-stat calculation. The rank-2 damage bonus also modifies ability damage.
 - Saves occur immediately after every reward. The normal file is `Application.persistentDataPath/meta-progression-v1.json`; a temporary file and `File.Replace` make replacement atomic. Invalid JSON is copied to `.corrupt` before a fresh rank-1 profile is saved.
-- QA never uses the normal player profile: its default save lives under `-qaOut`, and `-qaMetaSave` permits a deliberate shared file for cross-process restart tests.
 - Title shows rank, current-rank XP, unlocked and next perks. HUD shows rank alongside run level. Results show rank and meta XP earned in that run.
 
 ## Enemy targets
@@ -202,7 +201,7 @@ Unity 6000.6.12f1, Universal Render Pipeline, Input System, Cinemachine, AI Navi
 
 `DimensionBackdrop` owns distant dimension scenery. `ArenaHazardSystem` owns room-local warning/pulse/recovery cycles and per-pulse hit sets. `DestructibleArenaSystem` seeds caches and rewards, while `DestructibleProp` marks valid non-enemy combat targets. Hero melee, projectiles and ability queries share the `EnemyUnit || DestructibleProp` target filter without granting enemy XP for props.
 
-The QA runner is inert unless launched with QA arguments. Accelerated `riftclear`, `riftenter`, deterministic `riftelite [filter]`, `riftsquad`, `riftprop isolated`, `riftgrant [HeroUpgradeId]`, `riftmetagrant N`, `riftmetareset` and `bossdamage N` support progression, elite, modifier, squad, destructible-target, boss-phase and persistent-save tests and are not normal player controls. `riftprop isolated` disables enemies without damage or rewards, refreshes target lock and positions the hero; subsequent attacks still use real Input System input. `-bossStart` starts directly in the final room only for QA; `QA/boss-route.steps` verifies the normal route without it.
+Public builds use the enabled Unity scenes. The [build driver](Launcher/build_player.py) creates a disposable project for each platform.
 
 ## Content list and sources
 
@@ -215,7 +214,7 @@ The QA runner is inert unless launched with QA arguments. Accelerated `riftclear
 
 ## Focused checks for the 0.15.0 demo
 
-Use a disposable `-qaOut` profile and a muted listener. `QA/settings_test.py` opens two independent players on that profile and checks key conflicts, cancellation, reload, camera movement, reset and pause. `QA/chest_test.py` verifies the amount and balance on screen, then resumes from a second process. `QA/class_balance_test.py` compares a standard and an unstable room with each class. Only the entry room is skipped for this comparison. The settings and chest checks also ran from an extracted Apple Silicon archive assembled by `QA/package_macos.py`.
+See [build verification](docs/verification.md) for the coverage and limitations of each platform.
 
 ## Required screens and checks
 

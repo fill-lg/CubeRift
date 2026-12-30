@@ -209,32 +209,9 @@ public static class PrototypeVisualUpgrade
 
     private static void EnhanceRendering()
     {
-        Volume volume = Object.FindFirstObjectByType<Volume>();
+        var volume = Object.FindAnyObjectByType<Volume>();
         if (volume != null && volume.sharedProfile != null)
-        {
-            VolumeProfile profile = volume.sharedProfile;
-            if (!profile.TryGet(out Tonemapping tone)) tone = profile.Add<Tonemapping>();
-            tone.mode.overrideState = true;
-            tone.mode.value = TonemappingMode.Neutral;
-            if (!profile.TryGet(out Bloom bloom)) bloom = profile.Add<Bloom>();
-            bloom.intensity.overrideState = true;
-            bloom.intensity.value = 0.48f;
-            bloom.threshold.overrideState = true;
-            bloom.threshold.value = 0.9f;
-            if (!profile.TryGet(out ColorAdjustments color)) color = profile.Add<ColorAdjustments>();
-            color.postExposure.overrideState = true;
-            color.postExposure.value = 0.12f;
-            color.contrast.overrideState = true;
-            color.contrast.value = 9f;
-            color.saturation.overrideState = true;
-            color.saturation.value = 10f;
-            if (!profile.TryGet(out Vignette vignette)) vignette = profile.Add<Vignette>();
-            vignette.intensity.overrideState = true;
-            vignette.intensity.value = 0.16f;
-            vignette.smoothness.overrideState = true;
-            vignette.smoothness.value = 0.35f;
-            EditorUtility.SetDirty(profile);
-        }
+            EnvironmentArtSetup.ConfigureMainVolume(volume.sharedProfile);
 
         UniversalRenderPipelineAsset pipeline = GraphicsSettings.currentRenderPipeline as UniversalRenderPipelineAsset;
         if (pipeline != null)

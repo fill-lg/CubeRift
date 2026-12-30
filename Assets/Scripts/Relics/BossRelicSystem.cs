@@ -8,7 +8,7 @@ namespace CubeRift
     /// Run-local boss relics. A new
     /// HeroProgression (scene restart) or ResetRun starts with an empty loadout.
     /// </summary>
-    public sealed class BossRelicSystem
+    public sealed partial class BossRelicSystem
     {
         public const int DraftSize = 3;
         public const int MaxActiveRelics = 2;
@@ -75,7 +75,7 @@ namespace CubeRift
         /// normal upgrade drafts for that boss have been resolved. Repeated calls for
         /// the same boss depth cannot generate another reward.
         /// </summary>
-        public bool PrepareDraft(int bossRoomDepth)
+        public bool PrepareDraft(int bossRoomDepth, int roomSeed = 0, RunSaveData savedDraft = null)
         {
             SynchronizeClass(warrior.Class);
             if (bossRoomDepth <= 0)
@@ -91,37 +91,68 @@ namespace CubeRift
                 return false;
             }
 
-            List<BossRelicId> pool = new List<BossRelicId>(BossRelicCatalog.AllIds.Count);
-            for (int i = 0; i < BossRelicCatalog.AllIds.Count; i++)
-            {
-                BossRelicId id = BossRelicCatalog.AllIds[i];
-                if (!activeRelics.Contains(id)) pool.Add(id);
-            }
-            if (pool.Count < DraftSize)
-            {
-                Debug.LogError($"RELIC DRAFT FAILED: class={relicClass} boss_depth={bossRoomDepth} pool={pool.Count}");
-                return false;
-            }
-
-            System.Random random = new System.Random(unchecked(
-                0x52454C49 + ((int)relicClass + 1) * 100003 + bossRoomDepth * 7919));
-            for (int i = pool.Count - 1; i > 0; i--)
-            {
-                int other = random.Next(i + 1);
-                BossRelicId swap = pool[i];
-                pool[i] = pool[other];
-                pool[other] = swap;
-            }
-
+            int seed = unchecked(0x52454C49 + ((int)relicClass + 1) * 100003 + bossRoomDepth * 7919);
             draft = new BossRelicOption[DraftSize];
-            for (int i = 0; i < DraftSize; i++)
-                draft[i] = BossRelicCatalog.CreateOption(pool[i], relicClass);
+            if (savedDraft?.OfferedRelics != null && savedDraft.OfferedRelics.Count == DraftSize)
+            {
+                for (int i=0; i<DraftSize; ++i)
+                    draft[i] = BossRelicCatalog.CreateOption((BossRelicId)Enum.Parse(typeof(BossRelicId),
+                        savedDraft.OfferedRelics[i]),relicClass);
+            }
+            else
+            {
+                bool oldOffer = savedDraft != null;
+                var pool = Roll(seed,roomSeed,activeRelics,oldOffer);
+                for (int i=0; i<DraftSize; ++i) draft[i] = BossRelicCatalog.CreateOption(pool[i],relicClass);
+            }
             draftBossDepth = bossRoomDepth;
             draftedBossDepths.Add(bossRoomDepth);
 
             Debug.Log($"RELIC DRAFT: class={relicClass} boss_depth={bossRoomDepth} options={OptionIds(draft)} replacement={ReplacementId()}");
             Drafted?.Invoke((BossRelicOption[])draft.Clone());
             return true;
+        }
+
+        internal static List<BossRelicId> Roll(int seed, int roomSeed, List<BossRelicId> equipped, bool oldOffer)
+        {
+            int count = oldOffer ? BossRelicCatalog.OriginalCount : BossRelicCatalog.AllIds.Count;
+            var pool = new List<BossRelicId>(count);
+            for (int i=0; i<count; ++i)
+            {
+                BossRelicId id = BossRelicCatalog.AllIds[i];
+                if (!equipped.Contains(id)) pool.Add(id);
+            }
+            var random = new System.Random(oldOffer ? seed : seed ^ roomSeed);
+            if (oldOffer)
+            {
+                // Keep the exact pre-expansion card order for a paused v2 choice.
+                for (int i=pool.Count-1; i>0; --i)
+                {
+                    int j = random.Next(i+1);
+                    (pool[i],pool[j]) = (pool[j],pool[i]);
+                }
+                return pool;
+            }
+            // Sample without replacement. Pick the guaranteed rare-or-better card
+            // first, then move it to a random slot so it cannot bias the first key.
+            for (int i=0; i<DraftSize; ++i)
+            {
+                int Weight(BossRelicId id) => i==0 && BossRelicCatalog.Rarity(id)<RelicRarity.Rare
+                    ? 0 : BossRelicCatalog.Weight(id);
+                int total = 0;
+                for (int j=i;j<pool.Count;j++) total += Weight(pool[j]);
+                int ticket = random.Next(total);
+                for (int j=i;j<pool.Count;j++)
+                {
+                    ticket -= Weight(pool[j]);
+                    if (ticket>=0) continue;
+                    (pool[i],pool[j]) = (pool[j],pool[i]);
+                    break;
+                }
+            }
+            int slot = random.Next(DraftSize);
+            (pool[0],pool[slot]) = (pool[slot],pool[0]);
+            return pool;
         }
 
         public BossRelicOption Choose(int index)
@@ -134,6 +165,7 @@ namespace CubeRift
             BossRelicOption replaced = PendingReplacement;
             if (activeRelics.Count >= MaxActiveRelics) activeRelics.RemoveAt(0);
             activeRelics.Add(selected.Id);
+            ResetEncounter();
             draft = null;
             draftBossDepth = -1;
 
@@ -172,7 +204,7 @@ namespace CubeRift
             SynchronizeClass(warrior.Class);
             string options = draft == null ? "None" : OptionIds(draft);
             return $"relic_class={relicClass} relic_draft_boss={draftBossDepth} relic_options={options} " +
-                $"relic_active={ActiveIds()} relic_replace={ReplacementId()} relic_boss_drafts={draftedBossDepths.Count}";
+                $"relic_active={ActiveIds()} relic_replace={ReplacementId()} relic_boss_drafts={draftedBossDepths.Count} echo_ready={(EchoReady ? 1 : 0)}";
         }
 
         private void ApplySelection(BossRelicOption selected, BossRelicOption replaced)
@@ -201,6 +233,7 @@ namespace CubeRift
 
         private void ClearState(HeroClass nextClass)
         {
+            ResetEncounter();
             activeRelics.Clear();
             draftedBossDepths.Clear();
             draft = null;

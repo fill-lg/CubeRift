@@ -67,7 +67,8 @@ namespace CubeRift
         private HeroUpgradeOption[] draft;
         private BossRelicSystem relics;
 
-        public int CriticalPercent => 12 + 5 * State.KeenEyeRanks;
+        public int CriticalPercent => Mathf.Min(100, 12 + 5 * State.KeenEyeRanks +
+            (relics != null && relics.Has(BossRelicId.TrueSight) ? 8 : 0));
         public const int MaxGold = 99999, BagSize = 3, PotionPrice = 15, VitalityPrice = 55;
         public const int AltarCost = 35, AltarReward = 15;
         public int LastAltarDepth { get; private set; }
@@ -158,7 +159,7 @@ namespace CubeRift
             if (Potions == 0) return "empty";
             if (hp.Current >= hp.Maximum || hp.IsDead) return "healthy";
             Potions--;
-            hp.Heal(30f);
+            hp.Heal(relics.PotionHealing);
             return "healed";
         }
 
@@ -170,6 +171,15 @@ namespace CubeRift
         public float KillHealing => State.Modifiers.KillHealing;
         public int MetaRank => warrior == null ? 1 : HeroMetaProgression.Snapshot(warrior.Class).Rank;
         public int RunMetaExperience { get; private set; }
+        internal int StartingRank { get; private set; }
+
+        internal void BeginRun()
+        {
+            RunMetaExperience = 0;
+            StartingRank = MetaRank;
+            relics.ResetRun();
+        }
+
         public HeroUpgradeOption[] CurrentDraft => draft;
         public BossRelicSystem Relics => relics;
         private ClassProgress State => states[(int)warrior.Class];
@@ -251,6 +261,7 @@ namespace CubeRift
             if (warrior == null) return;
             HeroMetaProgression.ResetForQa();
             RunMetaExperience = 0;
+            StartingRank = MetaRank;
             warrior.ApplyProgression(GetModifiers(warrior.Class), false, 0f);
         }
 
@@ -269,6 +280,7 @@ namespace CubeRift
         {
             data.Upgrades.AddRange(State.Upgrades);
             data.MetaXP = RunMetaExperience;
+            data.StartingRank = StartingRank;
             data.LastChestDepth = LastChestDepth;
             data.LastForgeDepth = LastForgeDepth;
             data.LastAltarDepth = LastAltarDepth;
@@ -285,7 +297,8 @@ namespace CubeRift
             State.Level = data.PlayerLevel;
             State.Experience = data.PlayerXP;
             State.PendingChoices = data.PendingChoices;
-            RunMetaExperience = data.MetaXP;
+            RunMetaExperience = Mathf.Max(0, data.MetaXP);
+            StartingRank = data.StartingRank > 0 && data.StartingRank <= MetaRank ? data.StartingRank : 0;
             LastChestDepth = data.LastChestDepth;
             LastForgeDepth = data.LastForgeDepth;
             LastAltarDepth = data.LastAltarDepth;

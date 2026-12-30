@@ -1,0 +1,91 @@
+<Application xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             x:Class="CubeRift.Launcher.App" Name="Cube Rift" RequestedThemeVariant="Dark">
+  <Application.Styles>
+    <FluentTheme />
+    <Style Selector="Window">
+      <Setter Property="FontFamily" Value="avares://Avalonia.Fonts.Inter/Assets#Inter, Segoe UI, Helvetica Neue, Arial"/>
+      <Setter Property="Foreground" Value="#F3F8FF"/>
+      <Setter Property="Background" Value="#0B1426"/>
+    </Style>
+    <Style Selector="Button">
+      <Setter Property="Background" Value="#223450"/>
+      <Setter Property="Foreground" Value="#EEF5FF"/>
+      <Setter Property="CornerRadius" Value="3"/>
+      <Setter Property="Padding" Value="18,11"/>
+      <Setter Property="FontSize" Value="14"/>
+      <Setter Property="FontWeight" Value="SemiBold"/>
+      <Setter Property="BorderThickness" Value="0"/>
+      <Setter Property="Cursor" Value="Hand"/>
+      <Setter Property="HorizontalContentAlignment" Value="Center"/>
+      <Setter Property="VerticalContentAlignment" Value="Center"/>
+    </Style>
+    <Style Selector="Button:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Background" Value="#334966"/>
+      <Setter Property="Foreground" Value="White"/>
+    </Style>
+    <Style Selector="Button:pressed /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Background" Value="#172944"/>
+    </Style>
+    <Style Selector="Button.link">
+      <Setter Property="Foreground" Value="#6AEAD5"/>
+      <Setter Property="Background" Value="Transparent"/>
+      <Setter Property="Padding" Value="10,8"/>
+    </Style>
+    <Style Selector="Button.tab">
+      <Setter Property="Background" Value="Transparent"/>
+      <Setter Property="Foreground" Value="#A9BAD1"/>
+      <Setter Property="Padding" Value="20,0"/>
+      <Setter Property="FontSize" Value="15"/>
+      <Setter Property="CornerRadius" Value="0"/>
+      <Setter Property="VerticalAlignment" Value="Stretch"/>
+      <Setter Property="BorderThickness" Value="0,3,0,3"/>
+      <Setter Property="BorderBrush" Value="Transparent"/>
+    </Style>
+    <Style Selector="Button.tab.selected">
+      <Setter Property="BorderBrush" Value="#62EAD0"/>
+      <Setter Property="BorderThickness" Value="0,0,0,3"/>
+      <Setter Property="Padding" Value="20,3,20,0"/>
+      <Setter Property="Foreground" Value="#6AEAD5"/>
+    </Style>
+    <Style Selector="Button.tab:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Background" Value="#182840"/>
+      <Setter Property="Foreground" Value="White"/>
+    </Style>
+    <Style Selector="Button.primary">
+      <Setter Property="Background" Value="#FFBF51"/>
+      <Setter Property="Foreground" Value="#0C192D"/>
+      <Setter Property="FontWeight" Value="Bold"/>
+      <Setter Property="CornerRadius" Value="2"/>
+      <Setter Property="BorderThickness" Value="0,0,0,4"/>
+      <Setter Property="BorderBrush" Value="#BA6B20"/>
+    </Style>
+    <Style Selector="Button.primary:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Background" Value="#FFD177"/>
+      <Setter Property="Foreground" Value="#081629"/>
+      <Setter Property="BorderBrush" Value="#DA8737"/>
+    </Style>
+    <Style Selector="Button.primary:pressed /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Background" Value="#ECB03E"/>
+      <Setter Property="Foreground" Value="#0B1426"/>
+      <Setter Property="BorderBrush" Value="#A55B21"/>
+    </Style>
+    <Style Selector="Button.primary:disabled /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Background" Value="#2B405E"/>
+      <Setter Property="Foreground" Value="#D1DFF0"/>
+      <Setter Property="BorderBrush" Value="#14263F"/>
+    </Style>
+    <Style Selector="Button:focus-visible">
+      <Setter Property="FocusAdorner" Value="{x:Null}"/>
+      <Setter Property="BorderThickness" Value="2"/>
+      <Setter Property="BorderBrush" Value="White"/>
+    </Style>
+    <Style Selector="TextBox">
+      <Setter Property="Background" Value="#0C182A"/>
+      <Setter Property="BorderBrush" Value="#34506A"/>
+      <Setter Property="CornerRadius" Value="2"/>
+      <Setter Property="SelectionBrush" Value="#335E75"/>
+      <Setter Property="Padding" Value="12,9"/>
+    </Style>
+  </Application.Styles>
+</Application>

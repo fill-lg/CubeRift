@@ -18,7 +18,7 @@ MonoBehaviour:
     ObjectName: Orc_Brute
     MaximumHealth: 140
     AttackDamage: 25
-    MoveSpeed: 3
+    MoveSpeed: 3.9
     WindupDuration: 1
-    MaximumMoveSpeed: 4.4
+    MaximumMoveSpeed: 5.1
     VisualScale: 1.12

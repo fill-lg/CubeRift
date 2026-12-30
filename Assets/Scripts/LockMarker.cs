@@ -10,6 +10,7 @@ namespace CubeRift
         private RectTransform layer;
         private TargetLockController selection;
         private Camera view;
+        private HeroAppearance hero;
         private Health tracked;
         private Transform torso;
         private float startTime;
@@ -21,6 +22,7 @@ namespace CubeRift
             var marker = obj.AddComponent<LockMarker>();
             marker.layer = (RectTransform)parent;
             marker.selection = controller;
+            if (controller != null) marker.hero = controller.GetComponent<HeroAppearance>();
             marker.raycastTarget = false;
             marker.rectTransform.sizeDelta = new Vector2(30, 30);
             marker.canvasRenderer.SetAlpha(0f);
@@ -55,9 +57,14 @@ namespace CubeRift
             // its head instead of drawing the reticle over our own helmet.
             Vector3 head = view.WorldToViewportPoint(selection.transform.position + Vector3.up * 2.48f);
             float overlap = 1f - Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(.035f, .1f, Mathf.Abs(head.x - uv.x)));
-            if (head.z > 0f && head.z < uv.z && uv.y < head.y + .025f)
-                uv.y = Mathf.Lerp(uv.y, Mathf.Min(head.y + .025f,
-                    view.WorldToViewportPoint(target.transform.TransformPoint(Vector3.up * 2.27f)).y), overlap);
+            if (head.z > 0f && head.z < uv.z && overlap > 0f)
+            {
+                float crown = hero != null ? hero.CrownEdge(view) : 0f;
+                float clearance = Mathf.Max(head.y, crown) + .025f;
+                float limit = crown > head.y ? 2.52f : 2.27f;
+                float cap = view.WorldToViewportPoint(target.transform.TransformPoint(Vector3.up * limit)).y;
+                uv.y = Mathf.Lerp(uv.y, Mathf.Max(uv.y, Mathf.Min(clearance,cap)), overlap);
+            }
             bool visible = uv.z > 0 && uv.x >= 0 && uv.x <= 1 && uv.y >= 0 && uv.y <= 1;
             canvasRenderer.SetAlpha(visible ? 1f : 0f);
             if (!visible) return;

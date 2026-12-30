@@ -155,7 +155,7 @@ namespace CubeRift
         private void RefreshLocalization()
         {
             if (warningText != null && warningKey != null) warningText.text = Localization.T(warningKey);
-            if (bossNameText != null) bossNameText.text = Localization.T(boss != null && boss.IsColossus ? "boss.colossus" : "boss.name");
+            if (bossNameText != null) bossNameText.text = Localization.T(boss != null ? boss.NameKey : "boss.name");
             if (phaseText != null) phaseText.text = Localization.T("boss.phase", currentPhase);
         }
 

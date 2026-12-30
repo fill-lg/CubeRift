@@ -6,25 +6,41 @@ namespace CubeRift
     // One room-owned set of vents is reused by all three phases of the Colossus.
     internal sealed class InfernalEruption
     {
-        private const float Radius = 1.7f, CoolTime = .55f;
+        private const float Radius = 1.7f, CoolTime = .55f, ArenaLimit = 12f;
+        // The farthest point inside the square from its closest vent is its
+        // centre. sqrt(2) * HalfSpan < Radius guarantees solid coverage.
+        private const float HalfSpan = Radius * .6f;
         private sealed class Vent
         {
             public Transform root, fuse, plume;
             public readonly Transform[] jets = new Transform[5];
         }
 
-        private readonly Vent[] vents = new Vent[3];
+        private readonly Vent[] vents = new Vent[4];
         private int count;
         private float cooling;
         private readonly bool quiet;
 
-        internal InfernalEruption(Transform room, Material lava, Material rim, Material basalt)
+        internal InfernalEruption(Transform room, Material lava, Material rim, Material basalt, Material warning)
         {
             quiet = GameSettings.Current.ReducedFlashes;
             for (int i=0; i<vents.Length; ++i)
             {
                 var vent = vents[i] = new Vent();
                 vent.root = Joint(room,"Caldera",Vector3.zero);
+                if (warning != null)
+                {
+                    var ground = Joint(vent.root,"Heat",Vector3.down*.068f);
+                    ground.localScale = new Vector3(Radius,1,Radius);
+                    ground.gameObject.AddComponent<MeshFilter>().sharedMesh = VoxelGeometry.GroundQuad;
+                    var surface = ground.gameObject.AddComponent<MeshRenderer>();
+                    surface.sharedMaterial = warning;
+                    surface.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+                    surface.receiveShadows = false;
+                    var style = new MaterialPropertyBlock();
+                    style.SetVector("_Swing",new Vector4(0,-1,.12f,0));
+                    surface.SetPropertyBlock(style);
+                }
                 vent.fuse = Joint(vent.root,"Countdown",Vector3.up*.03f);
                 vent.plume = Joint(vent.root,"Eruption",Vector3.zero);
                 for (int j=0; j<16; ++j)
@@ -47,23 +63,54 @@ namespace CubeRift
             }
         }
 
-        internal void Mark(Vector3 target, Vector3 boss, int phase)
+        private static Vector3 Inside(Vector3 point, float limit)
+        {
+            point.x = Mathf.Clamp(point.x,-limit,limit);
+            point.z = Mathf.Clamp(point.z,-limit,limit);
+            return point;
+        }
+
+        internal void Mark(Vector3 target, Vector3 direction, int phase)
         {
             Clear();
-            Vector3 axis = boss-target;
-            axis.y = 0;
-            axis = axis.sqrMagnitude < .01f ? Vector3.forward : axis.normalized;
             target.y = .155f;
-            // Keep at least one escape lane open. Skip vents outside the arena.
-            Add(target);
-            if (phase >= 2) Add(target + axis*3.65f);
-            if (phase >= 3) Add(target + Vector3.Cross(Vector3.up,axis)*3.65f);
-            Debug.Log($"COLOSSUS vents={count} radius={Radius}");
+            if (phase >= 3)
+            {
+                // Translate the whole square at a wall. Dropping or individually
+                // clamping vents would collapse the pattern in corners.
+                Vector3 center = Inside(target, ArenaLimit - HalfSpan);
+                Add(center + new Vector3(-HalfSpan,0,-HalfSpan));
+                Add(center + new Vector3( HalfSpan,0,-HalfSpan));
+                Add(center + new Vector3(-HalfSpan,0, HalfSpan));
+                Add(center + new Vector3( HalfSpan,0, HalfSpan));
+            }
+            else
+            {
+                Add(target);
+                if (phase == 2)
+                {
+                    direction.y = 0;
+                    const float lead = Radius * 1.8f;
+                    Vector3 next = Inside(target + direction.normalized * lead, ArenaLimit);
+                    // A blocked heading near a wall leads along the open edge.
+                    if ((next-target).sqrMagnitude < Radius*Radius)
+                    {
+                        Vector3 along = Mathf.Abs(target.x) >= Mathf.Abs(target.z)
+                            ? Vector3.forward : Vector3.right;
+                        if (Vector3.Dot(direction,along) < 0) along = -along;
+                        next = Inside(target + along*lead,ArenaLimit);
+                        if ((next-target).sqrMagnitude < Radius*Radius)
+                            next = Inside(target - along*lead,ArenaLimit);
+                    }
+                    Add(next);
+                }
+            }
+            Debug.Log($"COLOSSUS vents={count} radius={Radius} target={target:F2} heading={direction:F2} first={vents[0].root.position:F2} last={vents[count-1].root.position:F2}");
         }
 
         private void Add(Vector3 position)
         {
-            if (count > 0 && (Mathf.Abs(position.x) > 11f || Mathf.Abs(position.z) > 11f)) return;
+            position.y += .004f*count;
             var vent = vents[count++];
             vent.root.position = position;
             vent.root.gameObject.SetActive(true);

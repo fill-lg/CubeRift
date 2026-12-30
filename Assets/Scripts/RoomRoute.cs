@@ -16,7 +16,7 @@ namespace CubeRift
         internal const int SanctuaryHealingPercent = 30;
 
         internal static int SquadSize(RoomRouteType type, int room, int location) =>
-            type == RoomRouteType.Recovery ? 1 : Math.Min(8, 2 + (room - 1) / 2 +
+            type == RoomRouteType.Recovery ? 1 : Math.Min(RoomPlan.Capacity, 2 + (room - 1) / 2 +
                 (location - 1) / 2 + (type == RoomRouteType.Elite ? 1 : 0));
 
         internal static int BossHealth(RoomRouteType type, int depth, int location) =>

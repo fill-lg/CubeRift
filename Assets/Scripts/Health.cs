@@ -47,7 +47,6 @@ namespace CubeRift
         internal static event Action<Health, float, float, bool, bool> HeroHit;
         internal float LastHeroHitTime { get; private set; } = float.NegativeInfinity;
         private float nextSparkTime;
-        private const float CriticalMultiplier = 1.5f;
 
         public void TakeDamage(float amount) => ApplyDamage(amount, false);
         private int chain;
@@ -74,7 +73,8 @@ namespace CubeRift
             var flow = GameFlow.Instance;
             if (flow != null && flow.PlayerHealth == this)
             {
-                if (flow.RiskActive) amount *= 1f + RunRecord.RiskDamagePercent / 100f;
+                if (flow.ActiveRisk == 1) amount *= 1f + RunRecord.RiskDamagePercent / 100f;
+                amount = flow.Progression.Relics.EnemyHit(amount,melee,MeleeWindow);
                 if (melee)
                 {
                     if (Time.time < meleeUntil)
@@ -116,9 +116,11 @@ namespace CubeRift
         private float ApplyDamage(float amount, bool fromHero, bool react = true)
         {
             if (IsDead || invulnerable || amount <= 0f) return 0f;
-            bool enemy = TryGetComponent<EnemyUnit>(out _);
-            bool critical = fromHero && enemy && GameFlow.Instance != null && GameFlow.Instance.RollCritical();
-            if (critical) amount *= CriticalMultiplier;
+            bool enemy = TryGetComponent<EnemyUnit>(out var unit);
+            var flow = GameFlow.Instance;
+            bool critical = fromHero && enemy && flow != null && flow.RollCritical();
+            if (fromHero && enemy && flow != null)
+                amount = flow.Progression.Relics.HeroHit(amount,this,unit,flow,critical);
             float before = Current;
             float absorbed = Mathf.Min(CurrentShield, amount);
             if (absorbed > 0f)

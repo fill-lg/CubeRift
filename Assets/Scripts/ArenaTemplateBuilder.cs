@@ -1,4 +1,6 @@
+using Unity.AI.Navigation;
 using UnityEngine;
+using UnityEngine.AI;
 
 namespace CubeRift
 {
@@ -6,12 +8,13 @@ namespace CubeRift
     {
         Citadel,
         Crossroads,
-        RingCourt
+        RingCourt,
+        SplitGallery
     }
 
     /// <summary>
     /// Builds the arena floor, walls and cover. The caller owns all materials and
-    /// provides the seeded random stream used later for rubble and enemy spawns.
+    /// provides the scenery seed. Only older checkpoints share it with enemy spawns.
     /// </summary>
     public static class ArenaTemplateBuilder
     {
@@ -29,16 +32,16 @@ namespace CubeRift
                 case ArenaTemplateKind.Citadel: return "CITADEL";
                 case ArenaTemplateKind.Crossroads: return "CROSSROADS";
                 case ArenaTemplateKind.RingCourt: return "RING_COURT";
+                case ArenaTemplateKind.SplitGallery: return "SPLIT_GALLERY";
                 default: throw new System.ArgumentOutOfRangeException("kind", kind, "Unknown arena template.");
             }
         }
 
-        internal static void BuildFloor(Transform currentRoom, System.Random random,
-            Material floorA, Material floorB, Material floorEdge, Material floorCenter, Material inlay)
+        internal static void BuildFloor(Transform currentRoom, ArenaLayout layout, int runeAxis, int runeOffset,
+            Material floorA, Material floorB, Material floorEdge, Material floorCenter, Material inlay, Material moss = null)
         {
-            int runeAxis = random.Next(0, 2);
-            int runeOffset = random.Next(2, 5);
-            for (int x = -6; x <= 6; x++)
+            int end = 6 + layout.Extension / 2;
+            for (int x = -end; x <= end; x++)
             for (int z = -6; z <= 6; z++)
             {
                 bool isRune = runeAxis == 0
@@ -48,8 +51,26 @@ namespace CubeRift
                 int ring = Mathf.Max(Mathf.Abs(x),Mathf.Abs(z));
                 Material tile = ring >= 5 ? floorEdge : isRune ? floorB :
                     ring <= 2 || (x + z) % 3 == 0 ? floorCenter : floorA;
-                MakeCube($"Tile_{x}_{z}", currentRoom, position, new Vector3(1.956f, .035f, 1.956f), tile, false);
-                if (isRune)
+                // A local coordinate hash varies the joints without advancing the encounter RNG.
+                uint joint = unchecked((uint)(x*73856093 ^ z*19349663));
+                bool chipped = moss != null && ring >= 3 && joint%11 == 3;
+                if (chipped)
+                {
+                    // Preserve the level top face and cut one step out of a corner.
+                    float side = (x+z)%2==0 ? 1f : -1f;
+                    MakeCube($"Tile_{x}_{z}", currentRoom, position + Vector3.left*(side*.15f),
+                        new Vector3(1.656f,.035f,1.956f), tile, false);
+                    MakeCube("TileLip", currentRoom, position + new Vector3(side*.828f,0,-.17f),
+                        new Vector3(.3f,.035f,1.616f), tile, false);
+                    float width = .29f+.07f*Mathf.Abs(z%4);
+                    MakeCube("MossSeam",currentRoom,position + new Vector3(.88f*side,.012f,.88f),
+                        new Vector3(width,.042f,.42f),moss,false).transform.localRotation = Quaternion.Euler(0,x*31,0);
+                    if (z%3 != 0)
+                        MakeCube("StoneChip",currentRoom,position + new Vector3(.79f*side,.065f,.8f),
+                            new Vector3(.13f,.073f,.18f),floorEdge,false).transform.localRotation = Quaternion.Euler(0,19*x,7);
+                }
+                else MakeCube($"Tile_{x}_{z}", currentRoom, position, new Vector3(1.956f, .035f, 1.956f), tile, false);
+                if (isRune && (moss == null || (ring >= 5 && (x+z)%3==0)))
                 {
                     MakeCube($"TileInlayX_{x}_{z}", currentRoom, position + new Vector3(0f, 0.042f, 0f),
                         new Vector3(0.66f, 0.018f, 0.055f), inlay, false);
@@ -58,6 +79,7 @@ namespace CubeRift
                 }
             }
 
+            if (moss != null) return;
             for (int i = 0; i < 24; i++)
             {
                 float angle = i * Mathf.PI * 2f / 24f;
@@ -69,66 +91,66 @@ namespace CubeRift
         }
 
         internal static void BuildWallsAndCover(ArenaTemplateKind kind, Transform currentRoom,
-            System.Random random, Material stone, Material stoneDark, Material rune, Material crystal)
+            ArenaLayout layout, Material stone, Material stoneDark, Material rune, Material crystal)
         {
-            MakeCube("Wall_N_L", currentRoom, new Vector3(-7.95f, 1.6f, -13f), new Vector3(11.1f, 3.2f, 1f), stone, true);
-            MakeCube("Wall_N_R", currentRoom, new Vector3(7.95f, 1.6f, -13f), new Vector3(11.1f, 3.2f, 1f), stone, true);
-            MakeCube("Wall_S", currentRoom, new Vector3(0f, 0.55f, 13f), new Vector3(27f, 1.1f, 1f), stone, true);
-            MakeCube("Wall_W", currentRoom, new Vector3(-13f, 0.85f, 0f), new Vector3(1f, 1.7f, 27f), stone, true);
-            MakeCube("Wall_E", currentRoom, new Vector3(13f, 0.85f, 0f), new Vector3(1f, 1.7f, 27f), stone, true);
-            BuildArchitecturalTrim(currentRoom, stone, stoneDark, rune);
-            for (int i = -6; i <= 6; i++)
+            int extra = layout.Extension;
+            float wing = 7.95f + extra*.5f;
+            Vector3 northSize = new Vector3(11.1f+extra, 3.2f, 1f);
+            MakeCube("Wall_N_L", currentRoom, new Vector3(-wing, 1.6f, -13f), northSize, stone, true);
+            MakeCube("Wall_N_R", currentRoom, new Vector3(wing, 1.6f, -13f), northSize, stone, true);
+            MakeCube("Wall_S", currentRoom, new Vector3(0f, .55f, 13f), new Vector3(layout.Width+2, 1.1f, 1f), stone, true);
+            // Recess the side-wall ends at the north/south joints, retaining the original collision span.
+            const float length = 26.84f;
+            for (int s = -1; s <= 1; s += 2)
             {
-                if (Mathf.Abs(i) < 2) continue;
+                var wall = MakeCube(s < 0 ? "Wall_W" : "Wall_E", currentRoom, new Vector3(s*(13f+extra), .85f, 0f),
+                    new Vector3(1f, 1.7f, length), stone, true);
+                wall.GetComponent<BoxCollider>().size = new Vector3(1f, 1f, 27f/length);
+            }
+            BuildArchitecturalTrim(currentRoom, stone, stoneDark, rune, extra);
+            int end = 6 + extra/2;
+            for (int i = -end; i <= end; i++)
+            {
+                if (Mathf.Abs(i) < 2 || i == -5 || i == 4) continue;
                 MakeCube($"NorthCap_{i}", currentRoom, new Vector3(i * 2f, 3.31f + (i % 2 == 0 ? .08f : 0f), -12.95f),
                     new Vector3(1.75f, 0.45f, 1.15f), i % 2 == 0 ? stoneDark : stone, false);
             }
             for (int side = -1; side <= 1; side += 2)
             for (int i = -5; i <= 5; i++)
-                MakeCube($"SideCap_{side}_{i}", currentRoom, new Vector3(side * 12.95f, 1.85f, i * 2.2f),
+                MakeCube($"SideCap_{side}_{i}", currentRoom, new Vector3(side * (12.95f+extra), 1.85f, i * 2.2f),
                     new Vector3(1.15f, 0.35f, 1.8f), stoneDark, false);
 
-            Vector3[][] layouts =
-            {
-                new[] { new Vector3(-10f, 0f, -9f), new Vector3(10f, 0f, -9f), new Vector3(-10f, 0f, 8f), new Vector3(10f, 0f, 8f) },
-                new[] { new Vector3(-8f, 0f, -7f), new Vector3(8f, 0f, -7f), new Vector3(-10f, 0f, 5f), new Vector3(10f, 0f, 5f), new Vector3(-6f, 0f, 1f), new Vector3(6f, 0f, 1f) },
-                new[] { new Vector3(-10f, 0f, -4f), new Vector3(10f, 0f, -4f), new Vector3(-7f, 0f, 8f), new Vector3(7f, 0f, 8f), new Vector3(-6f, 0f, -9f), new Vector3(6f, 0f, -9f) }
-            };
-            if (kind == ArenaTemplateKind.Citadel)
-            {
-                Vector3[] columns = layouts[random.Next(layouts.Length)];
-                for (int i = 0; i < columns.Length; i++) BuildColumn(currentRoom, columns[i], i, stone, stoneDark, crystal);
-            }
-            else Build(kind, currentRoom, stone, stoneDark, rune, crystal);
+            BuildCover(kind, layout, currentRoom, stone, stoneDark, rune, crystal);
 
-            for (int i = 0; i < 12; i++)
+            for (int i = -extra/2; i < 12 + extra/2; i++)
             {
                 float x = -11f + i * 2f;
                 if (Mathf.Abs(x) < 2.5f) continue;
-                float height = .54f + (i%3)*.33f;
+                float height = i==1 || i==10 ? .17f : .54f + Mathf.Abs(i%3)*.33f;
                 MakeCube($"BrokenWall_{i}", currentRoom, new Vector3(x,3.14f+height*.5f,-12.49f),
                     new Vector3(1.3f,height,.63f), stone, false);
             }
         }
 
-        private static void BuildArchitecturalTrim(Transform parent, Material stone, Material dark, Material rune)
+        private static void BuildArchitecturalTrim(Transform parent, Material stone, Material dark, Material rune, int extra)
         {
-            for (int x = -12; x <= 12; x += 4)
+            int lastButtress = 4 * ((12 + extra) / 4);
+            for (int x = -lastButtress; x <= lastButtress; x += 4)
             {
                 if (Mathf.Abs(x) < 3) continue;
-                MakeCube($"NorthButtress_{x}", parent, new Vector3(x, 1.45f, -12.35f), new Vector3(0.52f, 2.9f, 0.62f), dark, false);
-                MakeCube($"NorthButtressFoot_{x}", parent, new Vector3(x, 0.18f, -12.08f), new Vector3(0.92f, 0.36f, 1.08f), stone, false);
+                MakeCube($"NorthButtress_{x}", parent, new Vector3(x, 1.45f, -12.35f), new Vector3(0.52f, 2.9f, 0.62f), dark, true);
+                LowCover($"NorthButtressFoot_{x}", parent, new Vector3(x, 0.18f, -12.08f), new Vector3(0.92f, 0.36f, 1.08f), stone, .5f);
                 MakeCube($"NorthButtressCap_{x}", parent, new Vector3(x, 2.95f, -12.08f), new Vector3(0.86f, 0.22f, 1.02f), stone, false);
             }
             for (int wing=-1; wing<=1; wing+=2)
-                MakeCube("NorthWallBand", parent, new Vector3(7.7f*wing,2.72f,-12.43f),
-                    new Vector3(10.6f,.16f,.18f),dark,false);
+                MakeCube("NorthWallBand", parent, new Vector3((7.7f+extra*.5f)*wing,2.72f,-12.43f),
+                    new Vector3(10.6f+extra,.16f,.18f),dark,false);
             for (int side = -1; side <= 1; side += 2)
             {
                 for (int z = -9; z <= 9; z += 6)
                 {
-                    MakeCube($"SidePilaster_{side}_{z}", parent, new Vector3(side * 12.35f, 0.78f, z), new Vector3(0.58f, 1.56f, 0.64f), dark, false);
-                    MakeCube($"SidePilasterCap_{side}_{z}", parent, new Vector3(side * 12.12f, 1.55f, z), new Vector3(1.02f, 0.18f, 0.94f), stone, false);
+                    MakeCube($"SidePilaster_{side}_{z}", parent, new Vector3(side * (12.35f+extra), 0.78f, z), new Vector3(0.58f, 1.56f, 0.64f), dark, true);
+                    MakeCube($"SidePilasterCap_{side}_{z}", parent, new Vector3(side * (12.12f+extra), 1.55f, z), new Vector3(1.02f, 0.18f, 0.94f), stone, true);
                 }
                 MakeCube($"ExitRune_{side}", parent, new Vector3(side * 2.12f, 2.15f, -11.88f), new Vector3(0.18f, 0.64f, 0.06f), rune, false);
             }
@@ -136,7 +158,7 @@ namespace CubeRift
 
         private static void BuildColumn(Transform parent, Vector3 position, int index, Material stone, Material stoneDark, Material crystal)
         {
-            MakeCube($"ColumnBase_{index}", parent, position + new Vector3(0f, 0.22f, 0f), new Vector3(1.75f, 0.44f, 1.75f), stoneDark, true);
+            LowCover($"ColumnBase_{index}", parent, position + new Vector3(0f, 0.22f, 0f), new Vector3(1.75f, 0.44f, 1.75f), stoneDark, .69f);
             MakeCube($"ColumnFoot_{index}", parent, position + new Vector3(0f, 0.55f, 0f), new Vector3(1.35f, 0.28f, 1.35f), stone, true);
             MakeCube($"Column_{index}", parent, position + new Vector3(0f, 1.85f, 0f), new Vector3(0.85f, 2.55f, 0.85f), stone, true);
             for (int edge = -1; edge <= 1; edge += 2)
@@ -155,7 +177,8 @@ namespace CubeRift
             shardSmall.transform.localRotation = Quaternion.Euler(8f, 20f, -20f);
         }
 
-        internal static void BuildRubble(Transform currentRoom, System.Random random, Material stone, Material dark)
+        internal static void BuildRubble(Transform currentRoom, System.Random random, Material stone, Material dark,
+            ArenaLayout layout, ArenaHazardSystem hazards, DestructibleArenaSystem caches)
         {
             for (int i = 0; i < 24; i++)
             {
@@ -166,45 +189,86 @@ namespace CubeRift
                     if (random.Next(0, 2) == 0) x = Mathf.Sign(x == 0f ? 1f : x) * 10.5f;
                     else z = Mathf.Sign(z == 0f ? 1f : z) * 10.5f;
                 }
-                GameObject rubble = MakeCube($"Rubble_{i}", currentRoom, new Vector3(x, 0.12f, z),
-                    new Vector3(0.3f + (float)random.NextDouble() * 0.65f, 0.2f + (float)random.NextDouble() * 0.35f,
-                        0.35f + (float)random.NextDouble() * 0.7f), i % 3 == 0 ? dark : stone, false);
-                rubble.transform.localRotation = Quaternion.Euler(0f, random.Next(0, 180), (float)random.NextDouble() * 18f);
+                var size = new Vector3(.3f + (float)random.NextDouble()*.65f, .2f + (float)random.NextDouble()*.35f,
+                    .35f + (float)random.NextDouble()*.7f);
+                var rotation = Quaternion.Euler(0, random.Next(0,180), (float)random.NextDouble()*18f);
+                // Spend the same draws even if a stone would obscure a warning or a pickup.
+                if (layout.Expanded && Mathf.Abs(x) >= 8.5f) x += Mathf.Sign(x)*layout.Extension;
+                var position = new Vector3(x,.12f,z);
+                if (layout.Expanded)
+                {
+                    float reach = .5f*size.magnitude+.12f;
+                    if (!hazards.Clear(position,reach) || !caches.Clear(position,reach) ||
+                        !layout.Clear(position,reach) || Mathf.Abs(x)<2.5f && z<0) continue;
+                }
+                var rubble = MakeCube($"Rubble_{i}", currentRoom, position, size, i%3==0 ? dark : stone, false);
+                rubble.transform.localRotation = rotation;
             }
         }
 
-        public static void Build(ArenaTemplateKind kind, Transform parent, Material stone, Material stoneDark, Material rune, Material crystal)
+        private static void BuildCover(ArenaTemplateKind kind, ArenaLayout layout, Transform parent,
+            Material stone, Material dark, Material trim, Material crystal)
         {
             switch (kind)
             {
                 case ArenaTemplateKind.Citadel:
-                    return;
+                    for (int i=0; i<layout.Main.Length; ++i)
+                        BuildColumn(parent,layout.Main[i].Center,i,stone,dark,crystal);
+                    break;
                 case ArenaTemplateKind.Crossroads:
-                    BuildCrossroads(parent, stone, stoneDark, rune, crystal);
-                    return;
+                    BuildCrossroads(parent,layout,stone,dark,trim,crystal);
+                    break;
                 case ArenaTemplateKind.RingCourt:
-                    BuildRingCourt(parent, stone, stoneDark, rune, crystal);
-                    return;
+                    for (int i=0; i<layout.Main.Length; ++i)
+                        BuildOuterColumn(parent,layout.Main[i].Center,i,stone,dark,crystal);
+                    break;
+                case ArenaTemplateKind.SplitGallery:
+                    BuildGallery(parent,layout,stone,dark,trim);
+                    break;
                 default:
-                    throw new System.ArgumentOutOfRangeException("kind", kind, "Unknown arena template.");
+                    throw new System.ArgumentOutOfRangeException(nameof(kind));
+            }
+            for (int i=0; i<layout.Rails.Length; ++i)
+            {
+                var rail = layout.Rails[i];
+                BuildRingSegment(parent,i,rail.Center,new Vector3(rail.Width,.62f,rail.Depth),stone,dark,trim);
             }
         }
 
-        private static void BuildCrossroads(Transform parent, Material stone, Material stoneDark, Material rune, Material crystal)
-        {
-            // Four compact covers leave the x = -2.4..2.4 route completely open.
-            // Their footprints also remain more than 1.7 m from every enemy spawn.
-            Vector2[] covers =
-            {
-                new Vector2(-6f, -4.4f), new Vector2(6f, -4.4f),
-                new Vector2(-6f, 3.7f), new Vector2(6f, 3.7f)
-            };
+        internal static Vector3 GalleryGongMount => ArenaLayout.SplitGallery.Main[2].Center + new Vector3(-1.02f,.92f,.65f);
 
-            for (int i = 0; i < covers.Length; i++)
+        private static void BuildGallery(Transform parent, ArenaLayout layout, Material stone, Material dark, Material trim)
+        {
+            for (int i=0; i<layout.Main.Length; i++)
             {
-                Vector2 point = covers[i];
-                Vector3 position = new Vector3(point.x, 0f, point.y);
-                float facing = point.y > 0f ? -1f : 1f;
+                Vector3 p = layout.Main[i].Center;
+                float side = Mathf.Sign(p.x);
+                LowCover($"GalleryWall_{i}",parent,p+Vector3.up*.83f,new Vector3(3.3f,1.52f,1f),stone,1.7f);
+                MakeCube("Plinth",parent,p+Vector3.up*.13f,new Vector3(3.36f,.26f,1.04f),dark,false);
+                MakeCube("Crown",parent,p+Vector3.up*1.6f,new Vector3(3.3f,.2f,1.04f),dark,false);
+                for (int face=-1;face<=1;face+=2)
+                {
+                    MakeCube("Course",parent,p+new Vector3(0,.84f,.506f*face),
+                        new Vector3(3.28f,.055f,.018f),dark,false);
+                    MakeCube("Jamb",parent,p+new Vector3(1.43f*side,.84f,.51f*face),
+                        new Vector3(.35f,1.48f,.05f),dark,false);
+                    MakeCube("Pin",parent,p+new Vector3(1.43f*side,1.18f,.544f*face),
+                        new Vector3(.19f,.32f,.048f),trim,false);
+                    for (int j=0;j<2;j++)
+                        MakeCube("Joint",parent,p+new Vector3(side*(.54f-j*1.04f),.54f+j*.64f,.505f*face),
+                            new Vector3(.06f,.6f,.027f),dark,false);
+                }
+                MakeCube("Coping",parent,p+new Vector3(-1.06f*side,1.71f,0),
+                    new Vector3(.56f,.048f,.98f),trim,false);
+            }
+        }
+
+        private static void BuildCrossroads(Transform parent, ArenaLayout layout, Material stone, Material stoneDark, Material rune, Material crystal)
+        {
+            for (int i = 0; i < layout.Main.Length; i++)
+            {
+                Vector3 position = layout.Main[i].Center;
+                float facing = position.z > 0f ? -1f : 1f;
 
                 MakeCube($"CrossroadsBase_{i}", parent, position + new Vector3(0f, 0.09f, 0f),
                     new Vector3(2.2f, 0.18f, 1.4f), stoneDark, false);
@@ -227,10 +291,10 @@ namespace CubeRift
             }
 
             // Flush, non-colliding markings make a cross with diagonal quadrant branches.
-            MakeCube("CrossroadsGuideNS", parent, new Vector3(0f, 0.082f, 0f),
-                new Vector3(0.12f, 0.025f, 17f), rune, false);
+            MakeCube("CrossroadsGuideNS", parent, new Vector3(0f, 0.080f, 0f),
+                new Vector3(0.12f, 0.029f, 17f), rune, false);
             MakeCube("CrossroadsGuideEW", parent, new Vector3(0f, 0.084f, 0f),
-                new Vector3(17f, 0.025f, 0.12f), rune, false);
+                new Vector3(17f+2*layout.Extension, 0.025f, 0.12f), rune, false);
             for (int i = 0; i < 4; i++)
             {
                 float x = i % 2 == 0 ? -3.2f : 3.2f;
@@ -241,74 +305,26 @@ namespace CubeRift
             }
         }
 
-        private static void BuildRingCourt(Transform parent, Material stone, Material stoneDark, Material rune, Material crystal)
-        {
-            // An orthogonal broken ring: two segments per side, with wide cardinal entrances.
-            // South/north inner edges leave the central x corridor untouched; east/west gaps
-            // preserve the other two entrances. All low segments can simply be walked around.
-            int index = 0;
-            for (int side = -1; side <= 1; side += 2)
-            {
-                for (int lane = -1; lane <= 1; lane += 2)
-                {
-                    Vector3 horizontal = new Vector3(lane * 4.2f, 0f, side * 4.7f);
-                    BuildRingSegment(parent, index++, horizontal, new Vector3(2f, 0.62f, 0.7f), stone, stoneDark, rune);
-
-                    Vector3 vertical = new Vector3(side * 5.8f, 0f, lane * 3.8f);
-                    BuildRingSegment(parent, index++, vertical, new Vector3(0.7f, 0.62f, 1.8f), stone, stoneDark, rune);
-                }
-            }
-
-            // Four small crystals punctuate the ring without adding collision to spawn areas.
-            index = 0;
-            for (int side = -1; side <= 1; side += 2)
-            for (int lane = -1; lane <= 1; lane += 2)
-            {
-                GameObject shard = MakeCube($"RingCourtCrystal_{index++}", parent,
-                    new Vector3(lane * 4.2f, 1.18f, side * 4.7f),
-                    new Vector3(0.28f, 0.64f, 0.28f), crystal, false);
-                shard.transform.localRotation = Quaternion.Euler(0f, 45f, side * lane * 9f);
-            }
-
-            // Radial floor inlays point through all four entrances; none has a collider.
-            for (int side = -1; side <= 1; side += 2)
-            {
-                MakeCube($"RingCourtInnerNS_{side}", parent, new Vector3(0f, 0.082f, side * 2.25f),
-                    new Vector3(0.11f, 0.025f, 2.6f), rune, false);
-                MakeCube($"RingCourtOuterNS_{side}", parent, new Vector3(0f, 0.084f, side * 7.6f),
-                    new Vector3(0.11f, 0.025f, 3f), rune, false);
-                MakeCube($"RingCourtInnerEW_{side}", parent, new Vector3(side * 2.6f, 0.086f, 0f),
-                    new Vector3(3f, 0.025f, 0.11f), rune, false);
-                MakeCube($"RingCourtOuterEW_{side}", parent, new Vector3(side * 8.2f, 0.088f, 0f),
-                    new Vector3(3f, 0.025f, 0.11f), rune, false);
-            }
-
-            BuildOuterColumn(parent, new Vector3(-10.4f, 0f, -8.6f), 0, stone, stoneDark, crystal);
-            BuildOuterColumn(parent, new Vector3(10.4f, 0f, -8.6f), 1, stone, stoneDark, crystal);
-            BuildOuterColumn(parent, new Vector3(-10.4f, 0f, 8.6f), 2, stone, stoneDark, crystal);
-            BuildOuterColumn(parent, new Vector3(10.4f, 0f, 8.6f), 3, stone, stoneDark, crystal);
-        }
-
         private static void BuildRingSegment(Transform parent, int index, Vector3 position, Vector3 bodyScale,
             Material stone, Material stoneDark, Material rune)
         {
             MakeCube($"RingSegmentBase_{index}", parent, position + new Vector3(0f, 0.08f, 0f),
-                new Vector3(bodyScale.x, 0.16f, bodyScale.z), stoneDark, false);
-            MakeCube($"RingSegment_{index}", parent, position + new Vector3(0f, 0.39f, 0f),
-                bodyScale, stone, true);
+                new Vector3(bodyScale.x+.06f, 0.16f, bodyScale.z+.06f), stoneDark, false);
+            LowCover($"RingSegment_{index}", parent, position + new Vector3(0f, 0.39f, 0f),
+                bodyScale, stone, .81f);
             MakeCube($"RingSegmentCap_{index}", parent, position + new Vector3(0f, 0.75f, 0f),
-                new Vector3(bodyScale.x, 0.12f, bodyScale.z), stoneDark, false);
-            MakeCube($"RingSegmentInlay_{index}", parent, position + new Vector3(0f, 0.822f, 0f),
-                bodyScale.x > bodyScale.z
-                    ? new Vector3(bodyScale.x * 0.65f, 0.025f, 0.1f)
-                    : new Vector3(0.1f, 0.025f, bodyScale.z * 0.65f), rune, false);
+                new Vector3(bodyScale.x+.04f, 0.12f, bodyScale.z+.04f), stoneDark, false);
+            bool horizontal = bodyScale.x > bodyScale.z;
+            Vector3 face = horizontal ? Vector3.forward * Mathf.Sign(position.z) : Vector3.right * Mathf.Sign(position.x);
+            MakeCube($"RingSegmentInlay_{index}", parent, position + face*.35f + Vector3.up*.42f,
+                horizontal ? new Vector3(.38f,.19f,.04f) : new Vector3(.04f,.19f,.38f), rune, false);
         }
 
         private static void BuildOuterColumn(Transform parent, Vector3 position, int index,
             Material stone, Material stoneDark, Material crystal)
         {
-            MakeCube($"RingColumnBase_{index}", parent, position + new Vector3(0f, 0.18f, 0f),
-                new Vector3(1.4f, 0.36f, 1.4f), stoneDark, true);
+            LowCover($"RingColumnBase_{index}", parent, position + new Vector3(0f, 0.18f, 0f),
+                new Vector3(1.4f, 0.36f, 1.4f), stoneDark, .58f);
             MakeCube($"RingColumnFoot_{index}", parent, position + new Vector3(0f, 0.47f, 0f),
                 new Vector3(1.1f, 0.22f, 1.1f), stone, true);
             MakeCube($"RingColumn_{index}", parent, position + new Vector3(0f, 1.65f, 0f),
@@ -319,9 +335,23 @@ namespace CubeRift
                 new Vector3(0.82f, 0.12f, 0.82f), stoneDark, false);
             MakeCube($"RingColumnCap_{index}", parent, position + new Vector3(0f, 2.86f, 0f),
                 new Vector3(1.2f, 0.3f, 1.2f), stoneDark, true);
-            GameObject shard = MakeCube($"RingColumnCrystal_{index}", parent, position + new Vector3(0f, 3.45f, 0f),
-                new Vector3(0.42f, 0.9f, 0.42f), crystal, false);
-            shard.transform.localRotation = Quaternion.Euler(0f, 45f, index % 2 == 0 ? 10f : -10f);
+            MakeCube($"RingColumnCoping_{index}",parent,position+Vector3.up*3.1f,
+                new Vector3(.91f,.19f,.91f),stone,false);
+        }
+
+        // One solid footprint up to the cap, with no lip or step between mesh pieces.
+        // The agent's climb allowance is larger than these bases. Exclude their tops
+        // from the room bake without putting an invisible wall in the path of arrows.
+        internal static void LowCover(string name, Transform parent, Vector3 position, Vector3 scale,
+            Material material, float height)
+        {
+            var go = MakeCube(name, parent, position, scale, material, true);
+            var box = go.GetComponent<BoxCollider>();
+            box.size = new Vector3(1f, height / scale.y, 1f);
+            box.center = Vector3.up * ((height * .5f - go.transform.position.y) / scale.y);
+            var area = go.AddComponent<NavMeshModifier>();
+            area.overrideArea = true;
+            area.area = NavMesh.GetAreaFromName("Not Walkable");
         }
 
         internal static GameObject MakeCube(string name, Transform parent, Vector3 position, Vector3 scale,

@@ -8,6 +8,9 @@ using UnityEngine.InputSystem;
 
 namespace CubeRift
 {
+    // Zero preserves balanced rendering in settings saved before presets were added.
+    public enum GraphicsPreset { Balanced, Quality, Performance }
+
     /// <summary>Immutable settings value passed to runtime consumers.</summary>
     public sealed class GameSettingsSnapshot
     {
@@ -17,7 +20,10 @@ namespace CubeRift
         public float SfxVolume { get; }
         public float CameraSensitivity { get; }
         public int FpsLimit { get; }
+        public GraphicsPreset GraphicsQuality { get; }
         public bool Fullscreen { get; }
+        public Vector2Int Resolution { get; }
+        public IReadOnlyList<Vector2Int> CustomResolutions { get; }
         public bool ReducedFlashes { get; }
         public bool CameraShake { get; }
         public bool InvertY { get; }
@@ -34,7 +40,10 @@ namespace CubeRift
             float sfxVolume,
             float cameraSensitivity,
             int fpsLimit,
+            GraphicsPreset graphicsQuality,
             bool fullscreen,
+            Vector2Int resolution,
+            Vector2Int[] customResolutions,
             bool reducedFlashes,
             bool cameraShake,
             bool invertY,
@@ -49,7 +58,10 @@ namespace CubeRift
             SfxVolume = sfxVolume;
             CameraSensitivity = cameraSensitivity;
             FpsLimit = fpsLimit;
+            GraphicsQuality = graphicsQuality;
             Fullscreen = fullscreen;
+            Resolution = resolution;
+            CustomResolutions = Array.AsReadOnly(customResolutions);
             ReducedFlashes = reducedFlashes;
             CameraShake = cameraShake;
             InvertY = invertY;
@@ -84,7 +96,11 @@ namespace CubeRift
             public float SfxVolume = 0.72f;
             public float CameraSensitivity = 1f;
             public int FpsLimit = DefaultFpsLimit;
+            public GraphicsPreset GraphicsQuality;
             public bool Fullscreen;
+            // Zero keeps Unity's existing window size for profiles created before the picker.
+            public Vector2Int Resolution;
+            public Vector2Int[] CustomResolutions = Array.Empty<Vector2Int>();
             public bool ReducedFlashes;
             public bool CameraShake = true;
             // All new fields default to false, also when a version 1 profile predates them.
@@ -146,11 +162,35 @@ namespace CubeRift
         public static void SetCameraSensitivity(float value) =>
             Update(settings => settings.CameraSensitivity = Sensitivity(value), true);
 
+        public static void SetGraphicsQuality(GraphicsPreset value) =>
+            Update(settings => settings.GraphicsQuality = value);
+
         public static void SetFpsLimit(int value) =>
             Update(settings => settings.FpsLimit = NormalizeFpsLimit(value));
 
         public static void SetFullscreen(bool value) =>
             Update(settings => settings.Fullscreen = value);
+
+        internal static bool ValidSize(Vector2Int size) =>
+            size.x >= 640 && size.y >= 360 && size.x <= 16384 && size.y <= 16384 &&
+            (long)size.x * size.y <= 8192L * 4320L;
+
+        internal static void ConfirmResolution(Vector2Int size)
+        {
+            if (ValidSize(size)) Update(settings => settings.Resolution = size);
+        }
+
+        internal static void SaveCustomSize(Vector2Int size, bool add)
+        {
+            if (!ValidSize(size)) return;
+            Update(settings =>
+            {
+                var sizes = new List<Vector2Int>(settings.CustomResolutions);
+                if (add && !sizes.Contains(size)) sizes.Insert(0, size);
+                else if (add || !sizes.Remove(size)) return;
+                settings.CustomResolutions = sizes.ToArray();
+            });
+        }
 
         public static void SetReducedFlashes(bool value) =>
             Update(settings => settings.ReducedFlashes = value);
@@ -182,7 +222,8 @@ namespace CubeRift
         public static void RestoreDefaults()
         {
             EnsureLoaded();
-            Apply(new SettingsData { Language = data.Language, Fullscreen = data.Fullscreen, Bindings = data.Bindings }, false);
+            Apply(new SettingsData { Language = data.Language, Fullscreen = data.Fullscreen,
+                Resolution = data.Resolution, CustomResolutions = data.CustomResolutions, Bindings = data.Bindings }, false);
         }
 
         // Sliders update the game on every change but moving them shouldn't rewrite the file on every frame.
@@ -234,6 +275,11 @@ namespace CubeRift
                     if (loaded == null || loaded.Version != Version)
                         throw new InvalidDataException("Unsupported or incomplete settings JSON");
                     if (!PlayControls.Valid(loaded.Bindings)) loaded.Bindings = PlayControls.DefaultKeys();
+                    if (!ValidSize(loaded.Resolution)) loaded.Resolution = default;
+                    var sizes = new List<Vector2Int>();
+                    foreach (var size in loaded.CustomResolutions ?? Array.Empty<Vector2Int>())
+                        if (ValidSize(size) && !sizes.Contains(size)) sizes.Add(size);
+                    loaded.CustomResolutions = sizes.ToArray();
                     Validate(loaded);
                     data = loaded;
                 }
@@ -352,6 +398,8 @@ namespace CubeRift
             settings.SfxVolume = Unit(settings.SfxVolume, 0.72f);
             settings.CameraSensitivity = Sensitivity(settings.CameraSensitivity);
             settings.FpsLimit = NormalizeFpsLimit(settings.FpsLimit);
+            if ((uint)settings.GraphicsQuality > (uint)GraphicsPreset.Performance)
+                settings.GraphicsQuality = GraphicsPreset.Balanced;
         }
 
         private static int NormalizeFpsLimit(int value)
@@ -384,7 +432,10 @@ namespace CubeRift
             settings.SfxVolume,
             settings.CameraSensitivity,
             settings.FpsLimit,
+            settings.GraphicsQuality,
             settings.Fullscreen,
+            settings.Resolution,
+            settings.CustomResolutions,
             settings.ReducedFlashes,
             settings.CameraShake,
             settings.InvertY,
@@ -400,7 +451,10 @@ namespace CubeRift
             Mathf.Approximately(left.SfxVolume, right.SfxVolume) &&
             Mathf.Approximately(left.CameraSensitivity, right.CameraSensitivity) &&
             left.FpsLimit == right.FpsLimit &&
+            left.GraphicsQuality == right.GraphicsQuality &&
             left.Fullscreen == right.Fullscreen &&
+            left.Resolution == right.Resolution &&
+            left.CustomResolutions == right.CustomResolutions &&
             left.ReducedFlashes == right.ReducedFlashes &&
             left.CameraShake == right.CameraShake &&
             left.InvertY == right.InvertY &&
@@ -415,7 +469,7 @@ namespace CubeRift
             return string.Format(CultureInfo.InvariantCulture,
                 "version={0} language={1} music={2:0.00} sfx={3:0.00} sensitivity={4:0.00} " +
                 "fullscreen={5} reduced_flashes={6} camera_shake={7} fps_limit={8} qa_isolated={9} " +
-                "invert_y={10} mute={11} damage_numbers={12} show_fps={13}",
+                "invert_y={10} mute={11} damage_numbers={12} show_fps={13} graphics_quality={14}",
                 current.Version,
                 current.Language,
                 current.MusicVolume,
@@ -429,7 +483,8 @@ namespace CubeRift
                 current.InvertY ? 1 : 0,
                 current.MuteAudio ? 1 : 0,
                 current.HideDamageNumbers ? 0 : 1,
-                current.ShowFps ? 1 : 0);
+                current.ShowFps ? 1 : 0,
+                current.GraphicsQuality);
         }
     }
 }

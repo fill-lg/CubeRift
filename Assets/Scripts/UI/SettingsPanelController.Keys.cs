@@ -103,7 +103,8 @@ namespace CubeRift
 
         public void Back()
         {
-            if (ReadingKey) FinishListening();
+            if (DisplayOpen) BackFromDisplay();
+            else if (ReadingKey) FinishListening();
             else if (keyboardPage != null && keyboardPage.gameObject.activeSelf) SwitchPage(false);
             else Hide();
         }

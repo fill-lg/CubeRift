@@ -2,11 +2,11 @@ using UnityEngine;
 
 namespace CubeRift
 {
-    // A point-filtered sheet for the three paths and five boss relics.
+    // A point-filtered sheet for the paths, upgrades and boss relics.
     // Coordinates are whole pixels with the origin at the bottom left.
     internal sealed class ChoiceIllustrations
     {
-        private const int W = 112, H = 38, Rows = 9;
+        private const int W = 112, H = 38, Rows = 34;
         private readonly Texture2D sheet;
         private readonly Sprite[] sprites = new Sprite[Rows];
         private Color32[] pixels = new Color32[W * H * Rows];
@@ -46,6 +46,107 @@ namespace CubeRift
                 "g+gg+++++++ggbg", "gmm+gg+++ggbbbg", "gmmmm+gggbbbbmg", "gmmmmm+gbbbmmmg",
                 "gmmmmm+gbbmmmbg", "gmmmmm+gbmmmbbg", "gmbbmm+gbbmbbbg", "ggbbbm+gbbbbbgg",
                 "  ggbb+gbbbgg  ", "    ggbgbgg    ", "      ggg      ");
+            Relic(9, 0x16666F, 0x1DB895, 0x85FBE0,
+                "  ggg    bb    ", "  g*+g   bmb   ", "   g++g   bmb  ", "    g++g   bmb ",
+                " b   g++g   bmb", " mb   g++g   bm", " +mb   g*+g   b", " w+mb   g*+g  b",
+                " +mb   g*+g   b", " mb   g++g   bm", " b   g++g   bmb", "    g++g   bmb ",
+                "   g++g   bmb  ", "  g*+g   bmb   ", "  ggg    bb    ");
+            Relic(10, 0x6D362A, 0xCC692A, 0xFFBD66, // SwiftCog
+                "...............", "......ggg......", "......g*g......", "..gg.g+++g.gg..", "..g*g++++mg*g..",
+                "...g++###mmg...", ".gg++#ggg#mmgg.", ".g*++#gwg#mm*g.", ".gg+m#ggg#mbgg.", "...gmm###bbg...",
+                "..g*gmbbbbg*g..", "..gg.gmbbg.gg..", "......g*g......", "......ggg......", "...............");
+            Relic(11, 0x354889, 0x519DDD, 0x98EBFF, // Hourglass
+                "...............", "..ggggggggggg..", "..g*+++++++*g..", "...b+.....+b...", "...g.*****.g...",
+                "...g.ggggg.g...", "...g..ggg..g...", "...g...*...g...", "...g..+*+..g...", "...g.+m*++.g...",
+                "...g.+++++.g...", "...gm****mmg...", "..g*mmmmmmm*g..", "..ggggggggggg..", "...............");
+            Relic(12, 0x265D6C, 0x44B8A5, 0xAEFFE2, // HareToken
+                "...............", "........ggg....", ".......g*+mg...", ".......g++bg...", ".......gbbg....",
+                ".....ggg*gg....", "....g*ggggg....", "...g*+++mmg....", "...g+++w++mg...", "...g++mmmmmg...",
+                "..g++mmmmmbg...", "..g+m+mbmbbg...", "..g+m+mbmbbg...", "...gggggggg....", "...............");
+            Relic(13, 0x253D65, 0x4B8DB2, 0xA0F1FC, // LongArm
+                "...............", ".........ggg...", "........g*w+g..", ".......gg+mmg..", "......g+ggbbg..",
+                ".....g+mmggg...", "....g+mmmbg....", "...ggmmbbg.....", "..g+ggbbg......", ".g++bggg.......",
+                ".gmbbg.........", "ggbbg..........", ".ggg...........", "..g............", "...............");
+            Relic(14, 0x285B6B, 0x0EBEA7, 0x6EFAD5, // TrueSight
+                "...............", ".......*.......", "..g.........g..", ".g..ggggggg..g.", "..gg**+++mmgg..",
+                "..g+mg###gmmg..", ".g*mg#mwmbgmmg.", ".g+mg#wwbbgmbg.", "..gmg#mbbbgmg..", "...ggg###ggg...",
+                ".....gmmmg.....", "......gmg......", ".......g.......", ".......*.......", "...............");
+            Relic(15, 0x2365A2, 0x3EAFE8, 0xC7FBFF, // DeepCuts
+                "...............", ".........gggg..", "........g*+mgg.", "........g+mbbg.", ".......ggmbbg..",
+                "......g+gggg...", ".....g*++mg....", "....g*+mgg.....", "...g*+mgb......", "...g+mg........",
+                "..g+mg.........", "..gmbg.........", "..gbgg.........", ".ggg...........", "...............");
+            Relic(16, 0x8F2536, 0xE9464C, 0xFFAE86, // Finisher
+                "...............", ".......*.......", ".....g...g.....", ".....g.+.g.....", ".....g.w.g.....",
+                ".....g+wmg.....", ".....g+wmg.....", "....mg+mbgm....", "...gggmbbggg...", "....gb###bg....",
+                ".....g###g.....", ".....g###g.....", "......g*g......", ".......g.......", "...............");
+            Relic(17, 0x40286F, 0x8964CE, 0xDFB3FF, // Giantsbane
+                "...............", "...gg...gg.....", "..g**ggg++g....", ".g*++++++mmg...", ".g++mbwmmmmbg..",
+                "..gmmw*wmbbbg..", "...gbbwbbggg...", "....g##gg......", ".....gmmg......", "....gmmg.......",
+                "...gmmg........", "..g**g.........", ".g++g..........", "..gg...........", "...............");
+            Relic(18, 0x603C31, 0xCC7836, 0xFFD47E, // Breacher
+                "...............", "....gg...gg....", "...g**g.g**g...", "..g+mbgggbm+g..", "..gmg++*++gmg..",
+                "..gmgm+w+mgmg..", "...gmgggggmg...", "....gmbgbmg....", ".....ggggg.....", "....g**#**g....",
+                "....g+###mg....", "....gb###bg....", ".....gb#bg.....", "......ggg......", "...............");
+            Relic(19, 0x58306F, 0xBF51BC, 0xFFA4EC, // Duel
+                "...............", ".....gg.gg.....", "...gg*gg*ggg...", "..g+g+gg+gg*g..", "..g+g+gg+gg+g..",
+                "..gmgmggmggmg..", "..gmmmmmmmmmg..", ".g*mmmmmmmmbg..", ".g++mmmmmbbbg..", "..gmmmbbbbbg...",
+                "...gmbbbbbg....", "...gggggggg....", "...g*++++mg....", "...gggggggg....", "...............");
+            Relic(20, 0x1C487A, 0x7186DA, 0x9DE8FF, // FullMoon
+                "...............", ".....ggggg.....", "....g**+++g....", "...g*w++mmmg...", "..g*w++mmbbbg..",
+                "..g++mmbb..bg..", "..g+mmbb..+bg..", "..gmmbb..+mmg..", "...gbb..+mmg...", "....gbbmmmg....",
+                ".....ggggg.....", "......g*g......", "......gmg......", ".....ggggg.....", "...............");
+            Relic(21, 0x922443, 0xEC3968, 0xFFB771, // Reckoning
+                "...............", "........*......", ".......gg......", "......g*g......", ".....g*+g..g...",
+                "...g.g+mg.gg...", "..gg.g+mg.gmg..", "..gb.g+mmgmbg..", "..gmg++mmmbbg..", "...g++mmmbbg...",
+                "...g+mmmbbg....", "....gmbbbg.....", ".....gbbg......", "......gg.......", "...............");
+            Relic(22, 0x794227, 0xDB8B32, 0xFFE377, // TollBell
+                "...............", "......ggg......", "......g*g......", ".....ggggg.....", "....g**+++g....",
+                "...g*++++mmg...", "...g*++++mmg...", "...g++m+mmmg...", "...g+mm+mbmg...", "..g++mmmmmbbg..",
+                ".g**+++++++++g.", ".ggggggggggggg.", "......g*g......", ".......g.......", "...............");
+            Relic(23, 0x214D53, 0x199991, 0x82E8CD, // Atlas
+                "...............", "...gggg.gggg...", "..g**++g++++g..", ".g*+mmmgmmmmmg.", ".g+m##mgm##mbg.",
+                ".g+m++mgmm+mbg.", ".g+m##mgmm+mbg.", ".g+mmmmgm##mbg.", ".g+gggmgmmmmmg.", ".ggbbbgmmgggmg.",
+                ".gbbbbbgbbbgbg.", "..ggggbgbgggg..", "......ggg......", ".......b.......", "...............");
+            Relic(24, 0x712950, 0xEE5480, 0xFFD3E2, // Flask
+                "...............", ".....ggggg.....", ".....g+++g.....", ".....ggggg.....", "......g#g......",
+                ".....g+#+g.....", "....g+###mg....", "...g+m+++mmg...", "..g+mw***mmmg..", "..g+mm*+mmmbg..",
+                "..g+****++mbg..", "..gmmm*mmmbbg..", "...gbbbbbbbg...", "....ggggggg....", "...............");
+            Relic(25, 0x39466C, 0x748FBA, 0xC7E6FF, // FirstBrace
+                "...............", "...............", "...ggggggggg...", "..g*+++++++*g..", ".g*+mmmmmmmmmg.",
+                ".g+m#######mbg.", ".g+m##...##mbg.", ".g+mggg*g##mbg.", ".g+m##...##mbg.", ".g+m#######mbg.",
+                ".gmmmbbbbbbmbg.", "..gbmmmmmmmbg..", "...ggggggggg...", "...............", "...............");
+            Relic(26, 0x902634, 0xDA4434, 0xFFA34E, // WarDrum
+                "...............", "..g.........g..", "...g.......g...", "....g.....g....", "....ggggggg....",
+                "..gg**+++++gg..", ".g*++++mmmmmbg.", ".ggggggggggggg.", ".gmgmggggmgmmg.", ".gmmgmbbmgmmbg.",
+                ".gmgmgmmgmgmbg.", ".gmgmggggmgmbg.", "..ggggggggggg..", "....ggggggg....", "...............");
+            Relic(27, 0x8C4C26, 0xF2A13F, 0xFFE8A4, // Opener
+                "...............", ".......*.......", "..g....g....g..", "...g..g*g..g...", "......g+g......",
+                "....g.g+g.g....", "..*..gg+gg..*..", "......gmg......", "...ggggmgggg...", "....g+gmg+g....",
+                ".....ggggg.....", "......gbg......", "......gbg......", "......g*g......", "...............");
+            Relic(28, 0x885530, 0xE39332, 0xFFDF64, // Watchspring
+                "...............", "....ggg.ggg....", "...g**mg*+mg...", "...g+##g##mg...", "...g+##g##mg...",
+                "....g+m+mmbg...", ".....ggggg.....", "......g*g......", "......g+g......", "......g+ggg....",
+                "......g++mg....", "......gmggg....", "......gmbmg....", "......ggggg....", "...............");
+            Relic(29, 0x343878, 0x5260E7, 0xA8CDFF, // Relay
+                "...............", ".....gg........", "....g**g.......", "...g+mmmg......", "..g+mg#gmg.....",
+                ".g+mg...gmg....", "..gmg...gggg...", "...gmg.g**mmg..", "....gmg+mg#mg..", ".....g+mg..gmg.",
+                "......gmg..gmg.", ".......gmgmg...", "........gmg....", ".........g.....", "...............");
+            Relic(30, 0x65401C, 0xD4842B, 0xFFE18A, // Oath
+                "...............", ".......g.......", ".....gg*gg.....", "...gg*+++mgg...", "..g*++++mmmbg..",
+                "..g++mg*gmmmg..", "..g+gggwgggmg..", "..gmmm+wmmmbg..", "..gmmm+wmmmbg..", "...gmmbwmbbg...",
+                "....gbbwbbg....", ".....ggbgg.....", "......ggg......", ".......g.......", "...............");
+            Relic(31, 0x511D81, 0xBE46E9, 0xFFA1FC, // RiskRune
+                "...............", ".......g.......", "......g*g......", ".....g+++g.....", "....g+mbm+g....",
+                "...g+mb#bm+g...", "..g+mb###bm+g..", ".g*mb##w##bm*g.", "..g+mb###bm+g..", "...g+mb#bm+g...",
+                "....g+mbm+g....", ".....g+++g.....", "......g*g......", ".......g.......", "...............");
+            Relic(32, 0x3D286C, 0x9754CE, 0xDF9DFE, // Footwork
+                "...............", "..........gg...", ".....g...g*+g..", "....g*g..g+mg..", "....g+g..g+mg..",
+                "...g+mg..gmbg..", "..g+mmg...gg...", "..gmmbg..g*g...", "...ggg...gmg...", "..g*+g....g....",
+                "..gmmg..g......", "...gg..g+g.....", ".....g..g......", "....g..........", "...............");
+            Relic(33, 0x85471F, 0xFF9A36, 0xFFDF8A, // Stitch
+                "...............", "....ggggggg....", "...g**+++++g...", "...ggggggggg...", "....gm++mbg....",
+                "....g*gggmg....", "....gm++mbg....", "....g*gggmg....", "....gmm++bg....", "...ggggggggg...",
+                "...g++*++mmg...", "....ggggggg.g..", "......g....g...", ".......gggg....", "...............");
             row = 8;
             Stamp(0x754333, 0xD88235, 0xFFD05B,
                 "       g       ", "   +   g   +   ", "    +     +    ", "     ggggg     ",
@@ -71,7 +172,9 @@ namespace CubeRift
             BossRelicId.WindstepPrism => sprites[5],
             BossRelicId.RiftReach => sprites[6],
             BossRelicId.BloodedgeCube => sprites[7],
-            _ => sprites[3]
+            BossRelicId.Echo => sprites[9],
+            BossRelicId.RiftAmplifier => sprites[3],
+            _ => sprites[4 + (int)id]
         };
 
         internal void Dispose()
@@ -225,8 +328,8 @@ namespace CubeRift
             }
             for (int i = 0; i < 26; i++)
                 Box((17 * i + index * 13) % W, (11 * i + index * 5) % H, 1, 1, low);
-            Spark(26, 11 + index, high);
-            Spark(82, 30 - index, high);
+            Spark(26, 11 + index%10, high);
+            Spark(82, 30 - index%10, high);
             Box(7, 19, 14, 1, low);
             Box(91, 19, 14, 1, low);
             Stamp(low, mid, high, rune);

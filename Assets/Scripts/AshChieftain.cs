@@ -34,6 +34,21 @@ namespace CubeRift
                     .localRotation = Quaternion.Euler(12,0,side*7f);
             }
 
+            // A torn standard sits outside the crown and above the left pauldron.
+            var mast = Joint(visual,"AshStandard",new Vector3(-.6f,1.42f,-.41f));
+            mast.localRotation=Quaternion.Euler(-8,0,17);
+            Part(mast,"Spar",Vector3.up*.63f,new Vector3(.085f,1.62f,.09f),obsidian);
+            Part(mast,"Finial",Vector3.up*1.48f,new Vector3(.14f,.14f,.14f),gold);
+            for (int j=0;j<4;j++)
+            {
+                float height = j%2==0 ? .79f-.07f*j : .51f;
+                Vector3 p = new Vector3(-.105f-j*.177f,1.33f,-.025f*(j%2));
+                Part(mast,"Cloth",p-Vector3.up*height*.5f,new Vector3(.18f,height,.066f),obsidian);
+                Part(mast,"Fringe",p-Vector3.up*(height-.06f),new Vector3(.18f,.108f,.08f),lava);
+            }
+            Part(mast,"Ember",new Vector3(-.31f,1.03f,.06f),Vector3.one*.21f,lava)
+                .localRotation=Quaternion.Euler(0,0,45);
+
             // The lane belongs to the room, so movement or rotation cannot drag the locked attack.
             lane = Joint(transform.parent,"FaultLine",Vector3.zero);
             warning = Joint(lane,"Telegraph",Vector3.zero);

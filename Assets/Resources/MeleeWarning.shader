@@ -1,6 +1,6 @@
 Shader "CubeRift/MeleeWarning"
 {
-    Properties { _Swing ("Progress, facing limit", Vector) = (0,.1,0,0) }
+    Properties { _Swing ("Progress, facing limit, heat fill", Vector) = (0,.1,0,0) }
     SubShader
     {
         Tags { "Queue"="Transparent-5" "RenderType"="Transparent" "RenderPipeline"="UniversalPipeline" }
@@ -31,6 +31,8 @@ Shader "CubeRift/MeleeWarning"
                 float forward = _Swing.y < 0 ? 1 : p.y - r * _Swing.y;
                 float aa = clamp(fwidth(r),.001,.025);
                 float sector = smoothstep(-aa,aa,forward) * (1-smoothstep(1-aa,1,r));
+                // Eruptions already have a solid voxel rim and countdown.
+                if (_Swing.z > 0) return half4(.96,.075,.015,sector*_Swing.z);
                 float rimLine = 1-smoothstep(.011,.014+aa,min(abs(.976-r),abs(forward-.015)));
                 float front = lerp(.18,.965,_Swing.x);
                 float arc = 1-smoothstep(.012,.017+aa,abs(front-r));

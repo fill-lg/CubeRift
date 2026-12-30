@@ -13,12 +13,16 @@ namespace CubeRift
         public int Kills;
         public int Rooms;
         public int BestDepth = 1;
+        public int OwnedOutfits; // Bit zero covers the first of five alternate models.
+        public int EquippedOutfit;
     }
 
     [Serializable]
     public sealed class HeroMetaSaveData
     {
         public int Version = 1;
+        public int Sparks;
+        public System.Collections.Generic.List<BossReceipt> BossReceipts = new System.Collections.Generic.List<BossReceipt>();
         public HeroMetaClassData Warrior = new HeroMetaClassData();
         public HeroMetaClassData Archer = new HeroMetaClassData();
         public HeroMetaClassData Mage = new HeroMetaClassData();
@@ -56,7 +60,7 @@ namespace CubeRift
     /// QA players use an isolated profile under -qaOut unless -qaMetaSave explicitly supplies
     /// a shared test path, so automated runs never modify the player's real progression.
     /// </summary>
-    public static class HeroMetaProgression
+    public static partial class HeroMetaProgression
     {
         public const int MaxRank = 5;
         private const int SaveVersion = 1;
@@ -246,6 +250,8 @@ namespace CubeRift
             if (profile.Warrior == null || profile.Archer == null || profile.Mage == null ||
                 profile.Warrior.Rank == int.MinValue || profile.Archer.Rank == int.MinValue ||
                 profile.Mage.Rank == int.MinValue) return null;
+            profile.Sparks = Math.Max(0, profile.Sparks);
+            profile.BossReceipts ??= new System.Collections.Generic.List<BossReceipt>();
             Validate(profile.Warrior);
             Validate(profile.Archer);
             Validate(profile.Mage);
@@ -271,6 +277,8 @@ namespace CubeRift
         {
             profile.Rank = Mathf.Clamp(profile.Rank, 1, MaxRank);
             profile.TotalExperience = Math.Max(0, profile.TotalExperience);
+            if (profile.OwnedOutfits < 0) profile.OwnedOutfits = 0;
+            if (!Owns(profile, profile.EquippedOutfit)) profile.EquippedOutfit = 0;
             profile.Kills = Math.Max(0, profile.Kills);
             profile.Rooms = Math.Max(0, profile.Rooms);
             profile.BestDepth = Math.Max(1, profile.BestDepth);
@@ -278,17 +286,19 @@ namespace CubeRift
             profile.Experience = profile.Rank >= MaxRank ? 0 : Mathf.Clamp(profile.Experience, 0, Math.Max(0, required - 1));
         }
 
-        private static void SaveLoaded()
+        private static bool SaveLoaded()
         {
-            if (!storage.CanWrite) return;
+            if (!storage.CanWrite) return false;
             try
             {
                 storage.Write(JsonUtility.ToJson(data, true));
                 Debug.Log($"META SAVED: path={savePath}");
+                return true;
             }
             catch (Exception exception)
             {
                 Debug.LogError($"META SAVE ERROR: {exception.Message}");
+                return false;
             }
         }
 

@@ -36,6 +36,7 @@ namespace CubeRift
         private readonly List<Health> enemies = new List<Health>();
         private readonly List<Material> runtimeMaterials = new List<Material>();
         private Transform currentRoom;
+        private ArenaLayout roomLayout;
         private Transform currentDistant;
         private PortalController currentPortal;
         private RoomExitController currentExit;
@@ -57,6 +58,7 @@ namespace CubeRift
         private Dimension dimension = Dimension.Overworld;
         private int sanctuaryRechargeLocation;
         private readonly HashSet<Mesh> roomBatches = new HashSet<Mesh>();
+        private Material sceneryMaterial;
         private UnityEngine.AI.NavMeshData runtimeNavigation;
         private int staticEnvironmentRenderers;
         private int dynamicEnvironmentRenderers;
@@ -69,7 +71,9 @@ namespace CubeRift
         public int RoomInLocation { get; private set; } = 1;
         public int RoomsInLocation { get; private set; } = 4;
         public int RoomSeed { get; private set; }
-        public ArenaTemplateKind ArenaTemplate { get; private set; }
+        private bool planned;
+        private RoomPlan roomPlan;
+        public ArenaTemplateKind ArenaTemplate => roomPlan.Arena;
         public string ArenaTemplateName => ArenaTemplateBuilder.Name(ArenaTemplate);
         public bool IsFinalRoom => RoomInLocation >= RoomsInLocation;
         public string DimensionName => dimension.ToString().ToUpperInvariant();
@@ -79,6 +83,24 @@ namespace CubeRift
         public LocationMapGraph MapGraph => mapGraph;
         public RoomRouteType SelectedMapRoute { get => selectedMapRoute; set => selectedMapRoute = value; }
         public string SelectedMapNodeId { get => selectedMapNodeId; set => selectedMapNodeId = value; }
+
+        internal SquadKind PreviewSquad(RoomRouteType route)
+        {
+            if (!planned || IsFinalRoom) return SquadKind.Patrol;
+            return RoomPlan.Choose(SeedForDepth(Depth+1),RoomInLocation+1,RoomsInLocation,
+                LocationDepth,route,ArenaTemplate,roomPlan.Squad).Squad;
+        }
+
+        private void PlanRoom(RunSaveData saved = null)
+        {
+            if (!planned) roomPlan = new RoomPlan(ArenaTemplateBuilder.Select(RoomSeed),SquadKind.Patrol);
+            else if (saved != null) roomPlan = new RoomPlan((ArenaTemplateKind)saved.ArenaId,(SquadKind)saved.SquadId);
+            else roomPlan = RoomPlan.Choose(RoomSeed,RoomInLocation,RoomsInLocation,LocationDepth,CurrentRoute,ArenaTemplate,roomPlan.Squad);
+            Debug.Log($"ROOM PLAN seed={RoomSeed} revision={(planned ? 1 : 0)} arena={ArenaTemplateName} squad={roomPlan.Squad} route={CurrentRoute}");
+        }
+
+        private System.Random EncounterRandom(System.Random scenery) =>
+            planned ? new System.Random(RoomSeed ^ 0x561034) : scenery;
 
         public bool SelectRoute(RoomRouteType route)
         {
@@ -116,13 +138,26 @@ namespace CubeRift
             Debug.Log($"SANCTUARY recharged location={LocationDepth} depth={Depth} available=1");
         }
 
+        private readonly List<Light> torchLights = new List<Light>(4);
+
+        private void ApplyLightBudget()
+        {
+            bool fast = GameSettings.Current.GraphicsQuality == GraphicsPreset.Performance;
+            if (sun != null) sun.shadows = fast ? LightShadows.Hard : LightShadows.Soft;
+            foreach (var torch in torchLights)
+                if (torch != null) torch.enabled = !fast;
+        }
+
         private void Awake()
         {
+            GameSettings.Changed += ApplyLightBudget;
             runSeed = ReadRunSeed();
             if (HasCommandLineFlag("-bossStart")) RoomInLocation = RoomsInLocation;
             var checkpoint = GameFlow.PendingResume;
             if (checkpoint != null) RestoreRoom(checkpoint);
             RoomSeed = SeedForDepth(Depth);
+            planned = checkpoint == null || checkpoint.PlanVersion == 1;
+            PlanRoom(checkpoint);
             InitializeMapGraph(checkpoint?.MapSeed);
             if (checkpoint != null)
             {
@@ -167,7 +202,7 @@ namespace CubeRift
             ApplyLighting(theme);
             navigation.RemoveData();
             BuildNavigation();
-            if (checkpoint == null || checkpoint.Stage == GameState.Playing) SpawnEncounter(random);
+            if (checkpoint == null || checkpoint.Stage == GameState.Playing) SpawnEncounter(EncounterRandom(random));
 
             flow.SetRoomIdentity(Depth, DimensionName, LocationDepth, RoomInLocation, RoomsInLocation);
             flow.ConfigureEncounter(currentPortal, currentExit, enemies);
@@ -247,7 +282,9 @@ namespace CubeRift
                 RoomsInLocation = Mathf.Min(8, 3 + LocationDepth);
                 CurrentRoute = RoomRouteType.Battle;
                 InitializeMapGraph(SeedForDepth(Depth));
-                int nextDimension = UnityEngine.Random.Range(0, 3);
+                int nextDimension = planned
+                    ? new System.Random(SeedForDepth(Depth) ^ 0x791D67).Next(3)
+                    : UnityEngine.Random.Range(0, 3);
                 if (nextDimension == (int)dimension) nextDimension = (nextDimension + 1) % 3;
                 dimension = (Dimension)nextDimension;
             }
@@ -262,6 +299,7 @@ namespace CubeRift
             }
 
             RoomSeed = SeedForDepth(Depth);
+            PlanRoom();
             System.Random random = new System.Random(RoomSeed);
             Theme theme = Theme.For(dimension);
             System.Diagnostics.Stopwatch generationWatch = System.Diagnostics.Stopwatch.StartNew();
@@ -274,7 +312,7 @@ namespace CubeRift
             long exitAndLightingMs = generationWatch.ElapsedMilliseconds - environmentMs;
             BuildNavigation();
             long navigationMs = generationWatch.ElapsedMilliseconds - environmentMs - exitAndLightingMs;
-            SpawnEncounter(random);
+            SpawnEncounter(EncounterRandom(random));
             long spawnMs = generationWatch.ElapsedMilliseconds - environmentMs - exitAndLightingMs - navigationMs;
             Debug.Log($"ROOM PROFILE environment_ms={environmentMs} exit_lighting_ms={exitAndLightingMs} navigation_ms={navigationMs} spawn_ms={spawnMs} total_ms={generationWatch.ElapsedMilliseconds}");
 
@@ -410,6 +448,7 @@ namespace CubeRift
             float windup = Mathf.Max(0.58f, stats.WindupDuration - (Depth - 1) * 0.025f);
 
             EnemyUnit unit = clone.GetComponent<EnemyUnit>();
+            unit.ArenaHalfWidth = roomLayout.Width*.5f;
             unit.Configure(kind, stats.DisplayName);
             if (kind == EnemyArchetype.OrcGuard || kind == EnemyArchetype.OrcBrute ||
                 kind == EnemyArchetype.DemonCaster || kind == EnemyArchetype.DemonBrute)
@@ -425,6 +464,7 @@ namespace CubeRift
                 brain.ConfigureDifficulty(damage, speed, windup);
                 if (kind == EnemyArchetype.DemonBrute)
                 {
+                    unit.FitBruteWeapon();
                     CreateSwingWarning();
                     brain.ConfigureWarning(swingMaterial);
                 }
@@ -468,10 +508,12 @@ namespace CubeRift
         {
             GameObject clone = Instantiate(demonBruteTemplate, currentRoom);
             bool colossus = dimension == Dimension.Nether;
-            clone.name = colossus ? "InfernalColossus" : "RiftWarden";
+            bool serpent = dimension == Dimension.End;
+            clone.name = serpent ? "VoidSerpent" : colossus ? "InfernalColossus" : "RiftWarden";
             clone.transform.position = new Vector3(0f, 0.08f, -3.5f);
             clone.transform.rotation = Quaternion.identity;
-            clone.transform.localScale *= colossus ? 1.54f : 1.32f;
+            if (serpent) clone.transform.localScale = Vector3.one;
+            else clone.transform.localScale *= colossus ? 1.54f : 1.32f;
 
             DemonBrain ordinaryBrain = clone.GetComponent<DemonBrain>();
             if (ordinaryBrain != null)
@@ -481,7 +523,8 @@ namespace CubeRift
             }
 
             EnemyUnit unit = clone.GetComponent<EnemyUnit>();
-            unit.Configure(EnemyArchetype.DemonBrute, colossus ? "INFERNAL COLOSSUS" : "RIFT WARDEN");
+            unit.Configure(EnemyArchetype.DemonBrute, serpent ? "VOID SERPENT" : colossus ? "INFERNAL COLOSSUS" : "RIFT WARDEN");
+            unit.IsSerpent = serpent;
             unit.IsColossus = colossus;
             Health health = clone.GetComponent<Health>();
             health.ConfigureMaximum(RoomRouteOption.BossHealth(CurrentRoute, Depth, LocationDepth));
@@ -489,6 +532,15 @@ namespace CubeRift
             Transform visualRoot = clone.transform.Find("VisualRoot");
             Transform warning = clone.transform.Find("AttackWarning");
             VoxelActorAnimator actorAnimator = clone.GetComponentInChildren<VoxelActorAnimator>(true);
+            if (serpent)
+            {
+                // Reuse the encounter and health components, remove the biped from the active rig.
+                actorAnimator.enabled = false;
+                actorAnimator = null;
+                visualRoot.gameObject.SetActive(false);
+                visualRoot.name = "UnusedBiped";
+                visualRoot = RiftMarket.Joint(clone.transform,"VisualRoot",Vector3.zero);
+            }
             BossBrain boss = clone.AddComponent<BossBrain>();
             float damage = 24f + (Depth - 1) * 0.8f + (LocationDepth - 1) * 2f;
             float speed = Mathf.Min(3.8f, 3.2f + (Depth - 1) * 0.03f);
@@ -496,14 +548,28 @@ namespace CubeRift
             CombatProjectile.Prepare(ProjectileStyle.Fire, projectile, 16, false);
             boss.Configure(playerHealth, actorAnimator, visualRoot, warning != null ? warning.gameObject : null,
                 projectile, damage, speed, Depth);
-            CreateSwingWarning();
-            boss.ConfigureWarning(swingMaterial);
+            if (!serpent)
+            {
+                CreateSwingWarning();
+                boss.ConfigureWarning(swingMaterial);
+                BossVisualBuilder.Build(visualRoot, DimensionName);
+            }
+            else
+            {
+                var lane = new Material(Resources.Load<Shader>("SerpentLane"));
+                runtimeMaterials.Add(lane);
+                boss.ConfigureSerpent(new VoidSerpent(clone.transform,visualRoot,currentRoom,lane,
+                    Variant(stoneDarkSource,new Color32(39,27,73,255)),
+                    Variant(stoneSource,new Color32(94,71,164,255)),
+                    Variant(runeSource,new Color32(178,106,255,255),.36f),
+                    Variant(crystalSource,new Color32(99,250,242,255),1.2f),
+                    Variant(floorASource,new Color32(244,228,198,255),.1f)));
+            }
             if (colossus)
                 boss.ConfigureEruption(new InfernalEruption(currentRoom,
                     Variant(runeSource,new Color(1f,.22f,.01f),1.25f),
                     Variant(crystalSource,new Color(1f,.68f,.13f),.8f),
-                    Variant(stoneSource,new Color(.18f,.075f,.10f))));
-            BossVisualBuilder.Build(visualRoot, DimensionName);
+                    Variant(stoneSource,new Color(.18f,.075f,.10f)),swingMaterial));
             clone.SetActive(true);
             Debug.Log($"BOSS SPAWN: name={clone.name} dimension={DimensionName} location={LocationDepth} depth={Depth} hp={health.Maximum:0} damage={damage:0.0} speed={speed:0.00}");
             return health;
@@ -523,12 +589,18 @@ namespace CubeRift
             clone.SetActive(true);
             currentPortal = clone.GetComponent<PortalController>();
             currentPortal.Configure(playerHealth.transform, this);
+            currentPortal.Landmark = landmark;
+            if (dimension == Dimension.End) currentPortal.UseOrbit();
             currentExit = null;
         }
 
         private RiftMarket market;
+        internal MarketStation NearbyStation =>
+            market != null && (RoomEvent == null || RoomEvent.State != RiftEvent.Stage.Running)
+                ? market.NearestStation : MarketStation.None;
         internal AshChieftain Chief { get; private set; }
         internal RiftEvent RoomEvent { get; private set; }
+        internal OldGong Gong { get; private set; }
 
         internal void ShowMarket()
         {
@@ -552,6 +624,32 @@ namespace CubeRift
         }
 
         private GameObject riskSeal;
+        internal void BeginRisk(int tier)
+        {
+            Debug.Log($"INSTABILITY active tier={tier} depth={Depth} reward={flow.Record.RiskGold}");
+            Material violet = Variant(runeSource,new Color(.74f,.22f,1f),.95f);
+            if (tier == 2 || tier == 5)
+            {
+                foreach (Health enemy in enemies)
+                {
+                    if (enemy == null || !enemy.AddShield(Mathf.Ceil(enemy.Maximum*.25f),30f)) continue;
+                    enemy.GetComponent<EnemyUnit>()?.ShowShield(violet);
+                    if (RunSaveSystem.IsQaIsolated)
+                        Debug.Log($"FRACTURE ward target={enemy.name} shield={enemy.CurrentShield:0} max={enemy.Maximum:0}");
+                }
+            }
+            var mount = RiftMarket.Joint(currentRoom,"RiftFracture",Vector3.zero);
+            RiftShardMesh effects = null;
+            if (sceneryMaterial != null)
+            {
+                var shards = new Mesh { name = "AnimatedRift" };
+                roomBatches.Add(shards);
+                effects = new RiftShardMesh(mount,sceneryMaterial,shards);
+            }
+            mount.gameObject.AddComponent<RiftFracture>().Initialize(flow,tier,roomLayout.Width,enemies,violet,
+                tier < 3 ? null : Variant(runeSource,new Color(1f,.65f,.27f),1.05f),effects);
+        }
+
         internal void ShowRisk(bool enabled)
         {
             if (enabled && riskSeal == null && currentExit != null)
@@ -572,31 +670,81 @@ namespace CubeRift
             if (riskSeal != null) riskSeal.SetActive(enabled);
         }
 
+        private static readonly Vector3 ExitPoint = new Vector3(0,0,-11.25f);
+        private Material rootBark, rootMoss;
+        private WorldLandmark landmark;
         private void BuildRoomExit()
         {
             GameObject root = new GameObject("RoomExit");
-            root.transform.position = new Vector3(0f, 0f, -11.25f);
+            root.transform.position = ExitPoint;
+            bool grove = dimension == Dimension.Overworld;
             Material stone = Variant(stoneSource, Theme.For(dimension).Stone);
             Material dark = Variant(stoneDarkSource, Theme.For(dimension).StoneDark);
-            Material glowMaterial = Variant(crystalSource, Theme.For(dimension).Rune, 2.2f);
+            bool orbit = dimension == Dimension.End;
+            Material glowMaterial = Variant(crystalSource, Theme.For(dimension).Rune, grove ? 1.15f : .89f);
 
             MakeCube("ExitPillarL", root.transform, new Vector3(-2.1f, 1.65f, 0f), new Vector3(0.75f, 3.3f, 0.85f), stone, true);
             MakeCube("ExitPillarR", root.transform, new Vector3(2.1f, 1.65f, 0f), new Vector3(0.75f, 3.3f, 0.85f), stone, true);
-            MakeCube("ExitLintel", root.transform, new Vector3(0f, 3.45f, 0f), new Vector3(4.95f, 0.55f, 1.05f), dark, true);
-            MakeCube("ExitLintelTrim", root.transform, new Vector3(0f, 3.82f, 0f), new Vector3(5.35f, 0.18f, 1.2f), glowMaterial, false);
+            var lintel = MakeCube("ExitLintel", root.transform, new Vector3(0f, 3.45f, 0f), new Vector3(4.95f, 0.55f, 1.05f), dark, true);
+            // Keep the doorway collider unchanged, with the arc taking the place of the crossbar.
+            if (orbit) lintel.GetComponent<Renderer>().enabled = false;
             GameObject gate = new GameObject("ExitGate");
             gate.transform.SetParent(root.transform, false);
-            MakeCube("GateSlab", gate.transform, new Vector3(0f, 1.45f, 0f), new Vector3(3.5f, 2.9f, 0.32f), dark, true);
-            for (int i = -3; i <= 3; i++)
-                MakeCube($"GateBar_{i}", gate.transform, new Vector3(i * 0.48f, 1.45f, 0.2f), new Vector3(0.11f, 2.75f, 0.12f), stone, false);
-            GameObject readyGlow = MakeCube("ExitReady", root.transform, new Vector3(0f, 3.45f, 0.58f), new Vector3(3.7f, 0.12f, 0.08f), glowMaterial, false);
+            // The original collision volume completes its full 3.25 m stroke.
+            var slab = gate.AddComponent<BoxCollider>();
+            slab.center = new Vector3(0f,1.45f,0f);
+            slab.size = new Vector3(3.5f,2.9f,.32f);
+            var grille = RiftMarket.Joint(gate.transform,"Grille",Vector3.zero);
+            MakeCube("GateSlab", grille, slab.center, slab.size, dark, false);
+            if (orbit)
+            {
+                var seal = RiftMarket.Joint(grille,"MoonSeal",new Vector3(0,1.58f,.28f));
+                seal.localRotation = Quaternion.Euler(0,0,45);
+                MakeCube("Stone",seal,Vector3.zero,new Vector3(1.46f,1.46f,.17f),stone,false);
+                MakeCube("Edge",seal,Vector3.forward*.14f,new Vector3(1f,1f,.14f),glowMaterial,false);
+                MakeCube("Socket",seal,Vector3.forward*.24f,new Vector3(.74f,.74f,.1f),dark,false);
+                MakeCube("Centre",seal,Vector3.forward*.32f,new Vector3(.26f,.26f,.12f),glowMaterial,false);
+            }
+            else
+                for (int i = -3; i <= 3; i++)
+                {
+                    MakeCube($"GateBar_{i}",grille,new Vector3(i*.48f,1.45f,.2f),
+                        new Vector3(grove ? .43f : .39f,2.75f,.12f),grove ? rootBark : stone,false);
+                    if (!grove)
+                        MakeCube("Slit",grille,new Vector3(i*.48f,1.26f,.28f),
+                            new Vector3(.116f,1.9f-.24f*Mathf.Abs(i),.06f),glowMaterial,false);
+                }
+            if (grove)
+            {
+                foreach (float y in new[] {.4f,2.45f})
+                    MakeCube("Strap",grille,new Vector3(0,y,.28f),new Vector3(3.45f,.18f,.09f),dark,false);
+                var seal = RiftMarket.Joint(grille,"Seal",new Vector3(0,1.56f,.71f));
+                seal.localRotation=Quaternion.Euler(0,0,45);
+                MakeCube("Border",seal,Vector3.zero,new Vector3(.82f,.82f,.09f),glowMaterial,false);
+                MakeCube("Inset",seal,Vector3.forward*.06f,new Vector3(.65f,.65f,.1f),dark,false);
+                MakeCube("Core",seal,Vector3.forward*.14f,new Vector3(.28f,.28f,.08f),glowMaterial,false);
+            }
+            var readyGlow = MakeCube("ExitReady",root.transform, new Vector3(0f,grove ? 3.15f : 3.45f,.58f),
+                new Vector3(3.7f,.12f,.08f),glowMaterial,false);
             Light exitLight = MakePointLight("ExitLight", root.transform, new Vector3(0f, 2.1f, 1f), Theme.For(dimension).Rune, 2.2f, 7f);
 
             currentExit = root.AddComponent<RoomExitController>();
             currentExit.Configure(playerHealth.transform, this);
-            currentExit.ConfigureVisuals(gate.transform, readyGlow, exitLight);
+            currentExit.Landmark = landmark;
+            if (orbit)
+            {
+                readyGlow.transform.localPosition = new Vector3(0,.08f,.48f);
+                readyGlow.transform.localScale = new Vector3(3.21f,.09f,.26f);
+            }
+            if (grove) currentExit.BindingRoots = OvergrownCourt.Bindings(root.transform,rootBark,rootMoss);
+            currentExit.ConfigureVisuals(gate.transform, readyGlow, exitLight, grille);
             readyGlow.SetActive(false);
-            exitLight.enabled = false;
+            if (grove)
+            {
+                exitLight.transform.localPosition = new Vector3(0,3.55f,2.4f);
+                exitLight.intensity = 4.2f;
+            }
+            exitLight.enabled = grove;
             currentPortal = null;
         }
 
@@ -613,25 +761,42 @@ namespace CubeRift
 
             specialCoordinator = currentRoom.gameObject.AddComponent<EnemySpecialCoordinator>();
 
-            List<Vector3> points = new List<Vector3>
+            var points = new Vector3[RoomPlan.Capacity];
+            for (int i=0; i<points.Length; ++i) points[i] = roomPlan.Patrol(i,planned);
+            // The first Ring Court keeps its two reference positions. Old saves consume exactly
+            // the former scene stream, including its shuffle before rolling the elite chance.
+            bool opening = planned && Depth == 1;
+            if (opening && ArenaTemplate == ArenaTemplateKind.RingCourt)
+                (points[1],points[2]) = (points[2],points[1]);
+            for (int i = 0; !opening && roomPlan.Squad == SquadKind.Patrol && i < points.Length; i++)
             {
-                new Vector3(-3.5f, 0.08f, -2.5f), new Vector3(3.5f, 0.08f, -2.5f),
-                new Vector3(-7f, 0.08f, 1f), new Vector3(7f, 0.08f, 1f),
-                new Vector3(-4.5f, 0.08f, -7f), new Vector3(4.5f, 0.08f, -7f),
-                new Vector3(-8f, 0.08f, 6f), new Vector3(8f, 0.08f, 6f)
-            };
-            for (int i = 0; i < points.Count; i++)
-            {
-                int other = random.Next(i, points.Count);
+                int other = random.Next(i, points.Length);
                 (points[i], points[other]) = (points[other], points[i]);
             }
             int count = RoomRouteOption.SquadSize(CurrentRoute, RoomInLocation, LocationDepth);
             for (int i = 0; i < count; i++)
             {
                 bool leader = CurrentRoute == RoomRouteType.Elite && i == count - 1;
-                enemies.Add(leader
-                    ? SpawnEnemy(new Vector3(0,.08f,-1.6f), i, count, random, EnemyArchetype.OrcBrute, true)
-                    : SpawnEnemy(points[i], i, count, random));
+                bool formation = roomPlan.Squad != SquadKind.Patrol;
+                Vector3 position = leader ? RoomPlan.Front
+                    : formation ? roomPlan.Position(i,count,RoomSeed) : points[i];
+                EnemyArchetype? kind = leader ? EnemyArchetype.OrcBrute
+                    : formation ? roomPlan.Fighter(i,count,dimension != Dimension.Overworld) : null;
+                enemies.Add(SpawnEnemy(position,i,count,random,kind,leader));
+            }
+            if (CurrentRoute == RoomRouteType.Battle && ArenaTemplate == ArenaTemplateKind.SplitGallery &&
+                (roomPlan.Squad == SquadKind.Pincer || roomPlan.Squad == SquadKind.Convoy) &&
+                !enemies[0].GetComponent<EnemyUnit>().IsElite)
+            {
+                var mount = new GameObject("OldGong");
+                mount.transform.SetParent(currentRoom,false);
+                Gong = mount.AddComponent<OldGong>();
+                Gong.Build(playerHealth,enemies[0],ArenaTemplateBuilder.GalleryGongMount,
+                    Variant(stoneDarkSource,new Color32(73,45,43,255)),
+                    Variant(runeSource,new Color32(242,167,60,255),.23f),
+                    Variant(stoneSource,new Color32(169,81,35,255)),
+                    Variant(runeSource,new Color32(255,215,104,255),1.25f));
+                if (Gong.Dash) enemies[0].GetComponent<FlankerBrain>().DelayFirstDash();
             }
             Debug.Log($"ROUTE ENCOUNTER: route={CurrentRoute} enemies={count} reward_multiplier={CurrentRouteReward:0.00}");
         }
@@ -650,23 +815,58 @@ namespace CubeRift
             Material crystal = Variant(crystalSource, theme.Crystal, 1.25f);
             Material flame = Variant(runeSource, theme.Rune, 1.35f);
 
+            torchLights.Clear();
+            Gong = null;
             currentRoom = new GameObject($"Room_{dimension}_L{LocationDepth}_R{RoomInLocation}_{RoomSeed}").transform;
-            MakeCube("SolidFoundation", currentRoom, new Vector3(0f, -0.65f, 0f), new Vector3(27f, 1.3f, 27f), stoneDark, true);
-            ArenaTemplate = ArenaTemplateBuilder.Select(RoomSeed);
-            // Share the room RNG in order. The encounter subsequently uses the same stream.
-            ArenaTemplateBuilder.BuildFloor(currentRoom, random, floorA, floorB, floorEdge, floorCenter, inlay);
-            ArenaTemplateBuilder.BuildWallsAndCover(ArenaTemplate, currentRoom, random, stone, stoneDark, rune, crystal);
+            int runeAxis = random.Next(0,2);
+            int runeOffset = random.Next(2,5);
+            var layout = ArenaLayout.Choose(ArenaTemplate,planned && !IsFinalRoom,random);
+            roomLayout = layout;
+            if (cameraRig != null) cameraRig.FrameRoom(layout);
+            int extra = layout.Extension;
+            MakeCube("SolidFoundation", currentRoom, new Vector3(0f, -.65f, 0f),
+                new Vector3(layout.Width+2, 1.3f, 27f), stoneDark, true);
+            bool grove = dimension == Dimension.Overworld;
+            rootBark = grove ? Variant(stoneDarkSource,new Color32(142,78,43,255)) : null;
+            rootMoss = grove ? Variant(floorBSource,new Color32(111,157,63,255)) : null;
+            var trim = grove ? Variant(stoneSource,new Color32(203,173,124,255)) : stone;
+            bool furnace = dimension == Dimension.Nether;
+            if (!grove)
+                trim = Variant(stoneSource, furnace ? new Color32(194,109,66,255) : new Color32(201,210,239,255));
+            foreach (var tile in new[] {floorA,floorB,floorEdge,floorCenter})
+                tile.SetFloat("_Smoothness",furnace ? .04f : .07f);
+            if (grove)
+            {
+                if (!IsFinalRoom)
+                    OvergrownCourt.Arch(currentRoom,ExitPoint,stone,stoneDark,trim,rootBark,rootMoss,
+                        Variant(floorASource,theme.Foliage),flame);
+                if (ArenaTemplate == ArenaTemplateKind.RingCourt)
+                    OvergrownCourt.RingDetails(currentRoom,layout,rootBark,rootMoss,trim);
+            }
+            var accent = grove ? rootMoss : Variant(crystalSource,
+                furnace ? new Color32(255,123,40,255) : new Color32(113,225,249,255), .9f);
+            landmark = WorldLandmark.Build(currentRoom,DimensionName,ExitPoint,stone,stoneDark,
+                grove ? rootMoss : trim,accent,IsFinalRoom,extra);
+            ArenaTemplateBuilder.BuildFloor(currentRoom, layout, runeAxis, runeOffset, floorA, floorB, floorEdge, floorCenter,
+                inlay,grove ? rootMoss : stoneDark);
+            ArenaTemplateBuilder.BuildWallsAndCover(ArenaTemplate, currentRoom, layout, stone, stoneDark,
+                trim, grove ? stoneDark : trim);
 
             BuildTorch(currentRoom, new Vector3(-4.5f, 0f, -12.1f), stoneDark, flame, theme.Rune);
             BuildTorch(currentRoom, new Vector3(4.5f, 0f, -12.1f), stoneDark, flame, theme.Rune);
-            BuildTorch(currentRoom, new Vector3(-12.1f, 0f, -3f), stoneDark, flame, theme.Rune);
-            BuildTorch(currentRoom, new Vector3(12.1f, 0f, -3f), stoneDark, flame, theme.Rune);
-            BuildBiomeDetails(random, theme, stone, stoneDark, crystal);
-            ArenaTemplateBuilder.BuildRubble(currentRoom, random, stone, stoneDark);
-            if (!IsFinalRoom) BuildSafeIslands(random, stone, crystal);
-            destructibleArena = IsFinalRoom ? null : DestructibleArenaSystem.Build(currentRoom, DimensionName, RoomSeed, stone, crystal);
-            arenaHazards = IsFinalRoom ? null : ArenaHazardSystem.Build(currentRoom, DimensionName, RoomSeed, playerHealth, rune);
+            BuildTorch(currentRoom, new Vector3(-12.1f-extra, 0f, -3f), stoneDark, flame, theme.Rune);
+            BuildTorch(currentRoom, new Vector3(12.1f+extra, 0f, -3f), stoneDark, flame, theme.Rune);
+            BuildBiomeDetails(extra, theme, stone, stoneDark, crystal);
+            if (!IsFinalRoom)
+            {
+                var cluster = Variant(crystalSource,new Color32(255,154,49,255),.4f);
+                destructibleArena = DestructibleArenaSystem.Build(currentRoom,DimensionName,RoomSeed,stoneDark,cluster,layout);
+            }
+            else destructibleArena = null;
+            arenaHazards = IsFinalRoom ? null : ArenaHazardSystem.Build(currentRoom, DimensionName, RoomSeed,
+                playerHealth, rune, layout, destructibleArena, roomPlan);
 
+            ArenaTemplateBuilder.BuildRubble(currentRoom,random,stone,stoneDark,layout,arenaHazards,destructibleArena);
             currentDistant = DimensionBackdrop.Build(null, DimensionName, RoomSeed, stone, stoneDark, rune);
 
             staticEnvironmentRenderers = 0;
@@ -679,9 +879,9 @@ namespace CubeRift
             var sceneryShader = Resources.Load<Shader>("RiftScenery");
             if (sceneryShader != null && sceneryShader.isSupported)
             {
-                var scenery = new Material(sceneryShader);
+                var scenery = sceneryMaterial = new Material(sceneryShader);
                 runtimeMaterials.Add(scenery);
-                roomBatches.Add(new RiftScenery(RoomSeed).Build(currentDistant,DimensionName,scenery));
+                roomBatches.Add(new RiftScenery(RoomSeed).Build(currentDistant,DimensionName,scenery,extra,ArenaTemplate));
             }
         }
 
@@ -694,9 +894,9 @@ namespace CubeRift
             {
                 MeshRenderer renderer = renderers[i];
                 if (renderer.GetComponentInParent<AmbientVoxel>() != null ||
+                    renderer.GetComponentInParent<WorldLandmark>() != null ||
                     renderer.GetComponentInParent<DestructibleArenaSystem>() != null ||
                     renderer.GetComponentInParent<DestructibleProp>() != null ||
-                    renderer.GetComponentInParent<SafeIsland>() != null ||
                     renderer.GetComponentInParent<ArenaHazardSystem>() != null)
                 {
                     dynamicEnvironmentRenderers++;
@@ -714,7 +914,7 @@ namespace CubeRift
                 filters[i] = batchObjects[i].GetComponent<MeshFilter>();
                 if (filters[i] != null) inputs.Add(filters[i].sharedMesh);
             }
-            StaticBatchingUtility.Combine(batchObjects.ToArray(), root.gameObject);
+            if (!VoxelGeometry.InspectSurfaces) StaticBatchingUtility.Combine(batchObjects.ToArray(), root.gameObject);
             foreach (var filter in filters)
             {
                 if (filter == null) continue;
@@ -726,15 +926,16 @@ namespace CubeRift
 
         private void BuildTorch(Transform parent, Vector3 position, Material dark, Material flame, Color lightColor)
         {
-            MakeCube("TorchBase", parent, position + new Vector3(0f, 0.25f, 0f), new Vector3(0.75f, 0.5f, 0.75f), dark, true);
-            MakeCube("TorchStem", parent, position + new Vector3(0f, 0.95f, 0f), new Vector3(0.18f, 1.25f, 0.18f), dark, false);
-            MakeCube("TorchBowl", parent, position + new Vector3(0f, 1.55f, 0f), new Vector3(0.65f, 0.22f, 0.65f), dark, false);
+            LowCover("TorchBase", parent, position + new Vector3(0f, 0.25f, 0f), new Vector3(0.75f, 0.5f, 0.75f), dark, .5f);
+            MakeCube("TorchStem", parent, position + new Vector3(0f, 0.95f, 0f), new Vector3(0.18f, 1.25f, 0.18f), dark, true);
+            MakeCube("TorchBowl", parent, position + new Vector3(0f, 1.55f, 0f), new Vector3(0.65f, 0.22f, 0.65f), dark, true);
             Light light = MakePointLight("TorchLight", parent, position + new Vector3(0f, 2f, 0f), lightColor, 2.4f, 7f);
+            torchLights.Add(light);
             GameObject flameObject = MakeCube("TorchFlame", parent, position + new Vector3(0f, 1.95f, 0f), new Vector3(0.36f, 0.72f, 0.36f), flame, false);
             flameObject.AddComponent<AmbientVoxel>().Configure(0.05f, 35f, true, light);
         }
 
-        private void BuildBiomeDetails(System.Random random, Theme theme, Material stone, Material dark, Material crystal)
+        private void BuildBiomeDetails(int extra, Theme theme, Material stone, Material dark, Material crystal)
         {
             Material foliage = Variant(floorBSource, theme.Foliage);
             Material stems = Variant(stoneDarkSource, theme.Stem);
@@ -743,7 +944,7 @@ namespace CubeRift
             {
                 float side = i % 2 == 0 ? -1f : 1f;
                 float z = -10f + (i / 2) * 3.1f;
-                Vector3 p = new Vector3(side * (11.2f + (i % 3) * 0.35f), 0f, z);
+                Vector3 p = new Vector3(side * (11.2f + extra + (i % 3) * 0.35f), 0f, z);
                 if (dimension == Dimension.Overworld)
                 {
                     MakeCube($"PlantStem_{i}", currentRoom, p + new Vector3(0f, 0.32f, 0f), new Vector3(0.12f, 0.64f, 0.12f), stems, false);
@@ -764,49 +965,20 @@ namespace CubeRift
                 {
                     MakeCube($"Basalt_{i}", currentRoom, p + new Vector3(0f, 0.7f + (i % 3) * 0.25f, 0f),
                         new Vector3(0.65f, 1.4f + (i % 3) * 0.5f, 0.65f), stone, false);
-                    MakeCube($"Lava_{i}", currentRoom, new Vector3(side * 11.8f, 0.06f, z), new Vector3(1.15f, 0.06f, 2.3f), crystal, false);
+                    MakeCube($"Lava_{i}", currentRoom, new Vector3(side * (12.02f+extra), .065f, z),
+                        new Vector3(.44f, .042f, 2.3f), crystal, false);
+                    for (int j=-1;j<=1;j++)
+                        MakeCube("VentBar", currentRoom, new Vector3(side*(12.02f+extra),.109f,z+j*.58f),
+                            new Vector3(.6f,.054f,.13f), dark, false);
                 }
                 else
                 {
                     GameObject shard = MakeCube($"EndShard_{i}", currentRoom, p + new Vector3(0f, 1f + (i % 3) * 0.35f, 0f),
                         new Vector3(0.55f, 2f + (i % 3) * 0.7f, 0.55f), crystal, false);
+                    shard.GetComponent<MeshFilter>().sharedMesh = VoxelGeometry.Crystal;
                     shard.transform.localRotation = Quaternion.Euler((i % 2) * 12f, i * 23f, side * 12f);
                     if (i % 2 == 0) shard.AddComponent<AmbientVoxel>().Configure(0.14f, 8f, false);
                 }
-            }
-        }
-
-        private void BuildSafeIslands(System.Random random, Material stone, Material crystal)
-        {
-            Vector3[] positions =
-            {
-                new Vector3(-9.5f, 0f, 2f),
-                new Vector3(9.5f, 0f, 2f)
-            };
-            foreach (Vector3 pos in positions)
-            {
-                GameObject island = new GameObject("SafeIsland");
-                island.transform.SetParent(currentRoom, false);
-                island.transform.position = pos + Vector3.up * 0.3f;
-
-                MakeCube("IslandPlatform", island.transform, Vector3.zero,
-                    new Vector3(3f, 0.6f, 3f), stone, true);
-
-                GameObject crystalObj = MakeCube("IslandCrystal", island.transform,
-                    new Vector3(0f, 0.8f, 0f), new Vector3(0.6f, 1.2f, 0.6f), crystal, false);
-                crystalObj.transform.localRotation = Quaternion.Euler(0f, 45f, 12f);
-
-                MakePointLight("IslandLight", island.transform, new Vector3(0f, 1.5f, 0f),
-                    Theme.For(dimension).Rune, 1.5f, 5f);
-
-                BoxCollider trigger = island.AddComponent<BoxCollider>();
-                trigger.isTrigger = true;
-                trigger.size = new Vector3(4f, 2f, 4f);
-                trigger.center = Vector3.up * 1f;
-
-                SafeIsland safe = island.AddComponent<SafeIsland>();
-                safe.Configure(playerHealth);
-                Debug.Log($"SAFE ISLAND: position={pos} heal_per_second=2");
             }
         }
 
@@ -842,6 +1014,7 @@ namespace CubeRift
             foreach (Material material in runtimeMaterials)
                 if (material != null) Destroy(material);
             runtimeMaterials.Clear();
+            sceneryMaterial = null;
         }
 
         private void ReleaseRoomBatches()
@@ -873,13 +1046,16 @@ namespace CubeRift
         }
 
         private Material sky;
+        private Texture2D canopy;
         private void OnDestroy()
         {
+            GameSettings.Changed -= ApplyLightBudget;
             ClearRuntimeMaterials();
             ReleaseRoomBatches();
             VoxelGeometry.ReleaseRooms();
             if (runtimeNavigation != null) Destroy(runtimeNavigation);
             if (sky != null) Destroy(sky);
+            if (canopy != null) Destroy(canopy);
             AbilitySigil.ReleaseMaterial();
             VolleyPlan.ReleaseMaterial();
             if (swingMaterial != null) Destroy(swingMaterial);
@@ -917,9 +1093,12 @@ namespace CubeRift
             RenderSettings.fogMode = FogMode.ExponentialSquared;
             RenderSettings.fogDensity = theme.FogDensity;
             if (sun == null) return;
+            ApplyLightBudget();
             sun.color = theme.Sun;
             sun.intensity = theme.SunIntensity;
             sun.transform.rotation = Quaternion.Euler(theme.SunPitch, theme.SunYaw, 0f);
+            if (dimension == Dimension.Overworld && canopy == null) canopy = OvergrownCourt.Canopy(sun);
+            sun.cookie = dimension == Dimension.Overworld ? canopy : null;
         }
 
         /// <summary>Captures the full active-run state for saving.</summary>
@@ -940,6 +1119,9 @@ namespace CubeRift
                 RoomInLocation = RoomInLocation,
                 RoomsInLocation = RoomsInLocation,
                 RunSeed = runSeed,
+                PlanVersion = planned ? 1 : 0,
+                ArenaId = (int)roomPlan.Arena,
+                SquadId = (int)roomPlan.Squad,
                 Dimension = DimensionName,
                 PlayerHP = playerHealth.Current,
                 PlayerMaxHP = playerHealth.Maximum,
@@ -955,6 +1137,9 @@ namespace CubeRift
             warrior.Progression.SaveProgress(data);
             if (warrior.Progression.Relics != null)
             {
+                if (flow.State == GameState.RelicDraft && warrior.Progression.Relics.CurrentDraft != null)
+                    foreach (var card in warrior.Progression.Relics.CurrentDraft)
+                        data.OfferedRelics.Add(card.Id.ToString());
                 foreach (var relic in warrior.Progression.Relics.ActiveRelics)
                     data.ActiveRelics.Add(relic.Id.ToString());
             }
@@ -1013,24 +1198,24 @@ namespace CubeRift
             {
                 if (dimension == Dimension.Nether) return new Theme
                 {
-                    Stone = Rgb("673B42"), StoneDark = Rgb("281B29"), FloorA = Rgb("603944"), FloorB = Rgb("814740"),
-                    Rune = Rgb("FF9A3D"), Crystal = Rgb("FF5538"), Ambient = Rgb("A5768D"), Sun = Rgb("FFB078"), SunIntensity = 1f,
+                    Stone = Rgb("595363"), StoneDark = Rgb("282837"), FloorA = Rgb("504D56"), FloorB = Rgb("625E62"),
+                    Rune = Rgb("FF9A3D"), Crystal = Rgb("FF5538"), Ambient = Rgb("91A4CA"), Sun = Rgb("FFD7AE"), SunIntensity = 1.12f,
                     Fog = Rgb("351D28"), FogDensity = 0.013f, SunPitch = 38f, SunYaw = -28f,
                     Foliage = Rgb("5B3237"), Stem = Rgb("221820")
                 };
                 if (dimension == Dimension.End) return new Theme
                 {
-                    Stone = Rgb("62557E"), StoneDark = Rgb("27223D"), FloorA = Rgb("70688A"), FloorB = Rgb("8F83A9"),
-                    Rune = Rgb("D484E8"), Crystal = Rgb("A768F0"), Ambient = Rgb("928DBD"), Sun = Rgb("DDD2FF"), SunIntensity = 1.05f,
-                    Fog = Rgb("211B36"), FogDensity = 0.011f, SunPitch = 54f, SunYaw = 24f,
+                    Stone = Rgb("8077A0"), StoneDark = Rgb("2D274D"), FloorA = Rgb("928DA5"), FloorB = Rgb("ADA7C0"),
+                    Rune = Rgb("85DAFC"), Crystal = Rgb("9365DB"), Ambient = Rgb("9682B8"), Sun = Rgb("BBE2FF"), SunIntensity = 1.14f,
+                    Fog = Rgb("59416E"), FogDensity = 0.016f, SunPitch = 48f, SunYaw = 31f,
                     Foliage = Rgb("8C78B9"), Stem = Rgb("27223D")
                 };
                 return new Theme
                 {
-                    Stone = Rgb("537089"), StoneDark = Rgb("243953"), FloorA = Rgb("407975"), FloorB = Rgb("518B7D"),
-                    Rune = Rgb("E5A14C"), Crystal = Rgb("21BACB"), Ambient = Rgb("8CB7D6"), Sun = Rgb("FFE2AB"), SunIntensity = 1.47f,
-                    Fog = Rgb("72B6D7"), FogDensity = .0128f, SunPitch = 43f, SunYaw = -27f,
-                    Foliage = Rgb("4BA75E"), Stem = Rgb("63462F")
+                    Stone = Rgb("788382"), StoneDark = Rgb("35485A"), FloorA = Rgb("79887D"), FloorB = Rgb("8A9180"),
+                    Rune = Rgb("FFC060"), Crystal = Rgb("21BACB"), Ambient = Rgb("82ADD4"), Sun = Rgb("FFDE9F"), SunIntensity = 2.27f,
+                    Fog = Rgb("8AC4D7"), FogDensity = .0148f, SunPitch = 52f, SunYaw = -123f,
+                    Foliage = Rgb("38955C"), Stem = Rgb("63462F")
                 };
             }
 

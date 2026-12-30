@@ -53,6 +53,9 @@ namespace CubeRift
                 d.SecondaryVariant < 0 || d.SecondaryVariant > 1 ||
                 !Enum.IsDefined(typeof(HeroClass), d.Hero) ||
                 !Enum.IsDefined(typeof(RoomRouteType), d.CurrentRoute) ||
+                d.PlanVersion < 0 || d.PlanVersion > 1 ||
+                (d.PlanVersion == 1 && (!Enum.IsDefined(typeof(ArenaTemplateKind),d.ArenaId) ||
+                    !Enum.IsDefined(typeof(SquadKind),d.SquadId))) ||
                 (d.Dimension != "OVERWORLD" && d.Dimension != "NETHER" && d.Dimension != "END") ||
                 string.IsNullOrEmpty(d.CurrentMapNode) || d.VisitedMapNodes == null ||
                 d.Upgrades == null || d.ActiveRelics == null || d.ActiveRelics.Count > BossRelicSystem.MaxActiveRelics)
@@ -60,19 +63,28 @@ namespace CubeRift
             if (d.HasRecord)
             {
                 if (d.Kills < 0 || d.Bosses < 0 || d.Bosses > d.Kills || d.Strikes < 0 ||
-                    d.ClearedRisks < 0 || d.ClearedRisks > d.LocationDepth ||
+                    d.ClearedRisks < 0 || d.ClearedRisks > d.Depth ||
+                    d.RiftCharge < 0 || d.RiftCharge > 5 || d.RiftCharge > d.ClearedRisks ||
                     !(d.BestCritical >= 0f && d.BestCritical < float.PositiveInfinity) ||
                     d.FoundRelics == null || d.FoundRelics.Count > BossRelicCatalog.AllIds.Count) return false;
                 foreach (string id in d.FoundRelics)
                     if (string.IsNullOrEmpty(id) || !Enum.IsDefined(typeof(BossRelicId), id)) return false;
                 if (d.RiskDepth != 0 &&
-                    !(d.RoomInLocation == 1 && d.Stage == GameState.RiftOpen && d.RiskDepth == d.Depth+1) &&
-                    !(d.RoomInLocation == 2 && d.Stage == GameState.Playing && d.RiskDepth == d.Depth)) return false;
+                    !(d.RoomInLocation + 1 < d.RoomsInLocation && d.Stage == GameState.RiftOpen && d.RiskDepth == d.Depth+1) &&
+                    !(d.RoomInLocation >= 2 && d.RoomInLocation < d.RoomsInLocation &&
+                      d.Stage == GameState.Playing && d.RiskDepth == d.Depth)) return false;
             }
             foreach (var id in d.Upgrades)
                 if (!Enum.IsDefined(typeof(HeroUpgradeId), id)) return false;
+            var equipped = new System.Collections.Generic.HashSet<string>();
             foreach (var id in d.ActiveRelics)
-                if (string.IsNullOrEmpty(id) || !Enum.IsDefined(typeof(BossRelicId), id)) return false;
+                if (string.IsNullOrEmpty(id) || !Enum.IsDefined(typeof(BossRelicId), id) || !equipped.Add(id)) return false;
+            if (d.OfferedRelics != null && d.OfferedRelics.Count != 0)
+            {
+                if (d.Stage != GameState.RelicDraft || d.OfferedRelics.Count != BossRelicSystem.DraftSize) return false;
+                foreach (string id in d.OfferedRelics)
+                    if (string.IsNullOrEmpty(id) || !Enum.IsDefined(typeof(BossRelicId), id) || !equipped.Add(id)) return false;
+            }
             return d.Stage == GameState.Playing || d.Stage == GameState.Upgrade ||
                 d.Stage == GameState.RelicDraft || d.Stage == GameState.Map ||
                 d.Stage == GameState.RouteChoice || d.Stage == GameState.RiftOpen;

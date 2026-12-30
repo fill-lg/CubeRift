@@ -81,6 +81,8 @@ namespace CubeRift
             UseCount = 0;
         }
 
+        internal void ShortenCooldown(float seconds) => Cooldown = Mathf.Max(0,Cooldown-seconds);
+
         public void ResetForNextRoom() => Cancel();
 
         public virtual void Cancel()

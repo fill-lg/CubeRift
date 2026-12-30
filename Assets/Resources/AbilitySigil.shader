@@ -67,7 +67,7 @@ Shader "CubeRift/AbilitySigil"
                     float glow = saturate(1-abs(r-front)*6)*edge;
                     float tips = stroke(r-front,.012,aa)*edge;
                     tint = lerp(half3(1,.38,.034), half3(1,.93,.56), max(tips,blade*.6));
-                    opacity = fade*max(.35*ring, max(.62*trail,blade)+glow*.23);
+                    opacity = fade*max(.23*ring, max(.42*trail,.74*blade)+glow*.13);
                 }
                 else if (_Cast.x < 1.5)
                 {
@@ -97,11 +97,12 @@ Shader "CubeRift/AbilitySigil"
                     float pulse = stroke(r-wave,.018,aa);
                     float glow = saturate(1-abs(r-wave)*8);
                     tint = lerp(half3(.56,.14,1),half3(.56,.95,1),max(gem,pulse*.89));
-                    opacity = fade * max(max(.48*ring,gem), max(.69*stroke(lattice,.009,aa),
-                        pulse*.86+glow*.24));
+                    float opening = smoothstep(.08,.2,abs(p.x)) + step(p.y,0);
+                    opacity = fade * max(max(.4*ring,gem), max(.55*stroke(lattice,.009,aa),
+                        pulse*.74+glow*.15)) * saturate(opening);
                 }
                 // Local floor glow instead of enabling a realtime point light on every cast.
-                opacity += .085 * fade * (1-smoothstep(.05,.94,r)) * (1-t);
+                opacity += .045 * fade * (1-smoothstep(.05,.94,r)) * (1-t);
                 return half4(tint, saturate(opacity)*_Cast.z*(1-smoothstep(.993,1,r)));
             }
             ENDHLSL

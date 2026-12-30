@@ -27,3 +27,5 @@
 *.wav binary
 *.mp3 binary
 *.ogg binary
+*.ico binary
+*.icns binary

@@ -150,7 +150,7 @@ namespace CubeRift
                 b.Cube("RightPier", g, new Vector3(1.65f, 0.75f + rightHeight * 0.5f, 0f),
                     new Vector3(0.8f, rightHeight, 0.9f), m.Stone);
                 b.Cube("BrokenLintel", g, new Vector3(-0.55f, 0.75f + leftHeight, 0f),
-                    new Vector3(3.0f, 0.65f, 1.0f), m.Mid);
+                    new Vector3(3.08f, 0.65f, 1.0f), m.Mid);
                 b.Cube("LeftCap", g, new Vector3(-1.65f, 0.75f + leftHeight - 0.35f, 0f),
                     new Vector3(1.15f, 0.25f, 1.2f), m.Dark);
                 b.Cube("RightCap", g, new Vector3(1.65f, 0.75f + rightHeight - 0.3f, 0f),

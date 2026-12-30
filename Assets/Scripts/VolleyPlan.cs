@@ -166,6 +166,10 @@ namespace CubeRift
 
         internal void Hide() { if (surface != null) surface.enabled = false; }
         internal void Release() { if (mesh != null) Object.Destroy(mesh); }
-        internal static void ReleaseMaterial() { if (shared != null) Object.Destroy(shared); }
+        internal static void ReleaseMaterial()
+        {
+            if (shared != null) Object.Destroy(shared);
+            shared = null;
+        }
     }
 }

@@ -16,7 +16,6 @@
 .vscode/
 .idea/
 *.csproj
-!QA/SaveSmoke.csproj
 *.sln
 *.slnx
 *.suo
@@ -40,18 +39,28 @@ crashlytics-build.properties
 Thumbs.db
 Desktop.ini
 
-# Python caches from the QA tools
+# Python caches
 __pycache__/
 *.pyc
 
-# Local QA output; reusable QA scripts and Unity QA sources remain tracked
-QA/*/
-QA/*.png
-QA/*.jpg
-QA/*.log
-QA/*.data
-QA/compile-*.json
+# QA stays in the local development tree
+/QA/
+/Assets/QA/
+/Assets/QA.meta
+/Assets/Editor/QaBuild.cs
+/Assets/Editor/QaBuild.cs.meta
+/Assets/Scripts/AssemblyInfo.cs
+/Assets/Scripts/AssemblyInfo.cs.meta
+/qa_contact_sheets.py
+/.github/workflows/save-smoke.yml
+/docs/qa-acceptance-macos.json
+/docs/recording/*.steps
 
-# Local backup and tooling artifacts
+# Local backup, signing and distribution artifacts
 .runtime/
 *.zip
+*.pem
+*.pfx
+*.key
+*.rift
+*.pyz

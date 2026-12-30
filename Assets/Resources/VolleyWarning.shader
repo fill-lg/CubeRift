@@ -29,7 +29,11 @@ Shader "CubeRift/VolleyWarning"
                 float aa = clamp(fwidth(i.lane.x), .005, .125);
                 float spine = 1 - smoothstep(.032, .046+aa, x);
                 float band = 1 - smoothstep(.12, .17+aa, x);
-                float tip = abs(frac((z + x*1.28 - _Charge.x*1.6) / 2.25 + .5)-.5)*2.25;
+                // One travelling tip while tracking. A paired chevron marks committed lanes.
+                float phase = (z + x*1.28 - _Charge.x*1.6) / 2.25;
+                float tip = abs(frac(phase + .5)-.5)*2.25;
+                float echo = abs(frac(phase + .5 + .16)-.5)*2.25;
+                tip = lerp(tip, min(tip,echo), _Charge.y);
                 float arrow = (1-smoothstep(.058,.093+aa,tip))*(1-smoothstep(.22,.27,x));
                 float glow = max(spine * .77, arrow);
                 half3 col = lerp(half3(.94,.055,.025), half3(1,.34,.08),glow);

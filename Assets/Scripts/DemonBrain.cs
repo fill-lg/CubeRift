@@ -36,6 +36,7 @@ namespace CubeRift
         private VolleyPlan volley;
         private bool IsCaster => unit.Archetype == EnemyArchetype.DemonCaster;
         private bool EliteCaster => unit.IsElite && IsCaster;
+        internal bool PreparingVolley => IsCaster && state == BrainState.Windup;
         private bool EliteBrute => unit.IsElite && unit.Archetype == EnemyArchetype.DemonBrute;
 
         private void Awake()
@@ -86,12 +87,7 @@ namespace CubeRift
 
         private void Update()
         {
-            if (state == BrainState.Dead)
-            {
-                visualRoot.localRotation = Quaternion.Lerp(visualRoot.localRotation,
-                    Quaternion.Euler(82f, 0f, 0f), 8f * Time.deltaTime);
-                return;
-            }
+            if (state == BrainState.Dead) return;
 
             if (GameFlow.Instance == null || GameFlow.Instance.State != GameState.Playing || playerHealth.IsDead)
             {
@@ -120,7 +116,11 @@ namespace CubeRift
                 case BrainState.Recover:
                     animator.SetMove(0f);
                     timer -= dt;
-                    if (timer <= 0f) state = BrainState.Chase;
+                    if (timer <= 0f || (!IsCaster && distance > (EliteBrute ? SlamRadius : BruteReach) && timer <= .43f))
+                    {
+                        if (!IsCaster) pathTimer = 0f;
+                        state = BrainState.Chase;
+                    }
                     break;
             }
         }
@@ -193,7 +193,7 @@ namespace CubeRift
             else
             {
                 BruteAttack(toPlayer, distance);
-                timer = 1.35f;
+                timer = .94f;
             }
             state = BrainState.Recover;
         }
@@ -270,7 +270,6 @@ namespace CubeRift
             volley?.Hide();
             attackIndicator.SetActive(false);
             animator.enabled = false;
-            visualRoot.localRotation = Quaternion.Euler(82f, 0f, 0f);
             if (agent.isOnNavMesh) agent.isStopped = true;
             agent.enabled = false;
             foreach (Collider collider in GetComponents<Collider>()) collider.enabled = false;

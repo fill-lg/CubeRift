@@ -13,7 +13,6 @@ namespace CubeRift
         private const float ChainDamageMultiplier = 0.85f;
         private const float HopDelay = 0.12f;
         private const float ArcLifetime = 0.30f;
-        private const float EmptyCastDistance = 2.4f;
 
         private static readonly WaitForSeconds HopWait = new WaitForSeconds(HopDelay);
         private static readonly WaitForSeconds ArcWait = new WaitForSeconds(ArcLifetime);
@@ -35,10 +34,8 @@ namespace CubeRift
             if (!IsValidTarget(initialTarget) ||
                 (initialTarget.transform.position - Owner.transform.position).sqrMagnitude > initialRange * initialRange)
             {
-                Vector3 origin = HeroCastPoint();
-                CreateArc(origin, origin + Owner.transform.forward * EmptyCastDistance, 0);
+                // No phantom bolt towards an empty patch of ground.
                 yield return ArcWait;
-                ClearArcs();
                 yield break;
             }
 
@@ -147,7 +144,7 @@ namespace CubeRift
             }
 
             for (int i = 0; i < segmentCount; i++)
-                CreateSegment(root.transform, points[i], points[i + 1], 0.13f, material, $"Bolt_{i}");
+                CreateSegment(root.transform, points[i], points[i + 1], 0.085f, material, $"Bolt_{i}");
 
             int branchIndex = Mathf.Max(1, segmentCount / 2);
             Vector3 branchStart = points[branchIndex];

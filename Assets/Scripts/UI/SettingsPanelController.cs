@@ -24,6 +24,9 @@ namespace CubeRift
         [SerializeField] private Slider musicSlider;
         [SerializeField] private Slider sfxSlider;
         [SerializeField] private Slider sensitivitySlider;
+        private Button graphicsButton;
+        private TMP_Text graphicsLabel;
+        private readonly RuntimeGraphics graphics = new RuntimeGraphics();
         [SerializeField] private Button fpsLimitButton;
         [SerializeField] private TMP_Text fpsLimitValueLabel;
         [SerializeField] private Toggle fullscreenToggle;
@@ -74,6 +77,7 @@ namespace CubeRift
 
         private void OnDisable()
         {
+            CancelDisplayPreview();
             GameSettings.Changed -= OnSettingsChanged;
             GameSettings.Flush();
         }
@@ -82,6 +86,7 @@ namespace CubeRift
         {
             if (!IsVisible) return;
             GameSettings.Flush(false);
+            UpdateDisplayPage();
             if (keyboardPage != null && keyboardPage.gameObject.activeSelf) ReadBinding();
             if (confirmUntil > 0 && Time.unscaledTime >= confirmUntil) SetResetState(false);
         }
@@ -108,6 +113,7 @@ namespace CubeRift
         public void Hide()
         {
             if (overlay == null) return;
+            if (DisplayOpen) CloseDisplayPage();
             if (keyboardPage != null && keyboardPage.gameObject.activeSelf) SwitchPage(false);
             GameSettings.Flush();
             overlay.SetActive(false);
@@ -144,9 +150,8 @@ namespace CubeRift
         private void ApplySettings()
         {
             GameSettingsSnapshot settings = GameSettings.Current;
-            bool fullscreen = settings.Fullscreen && !GameSettings.IsQaIsolated;
-            if (Screen.fullScreen != fullscreen)
-                Screen.fullScreenMode = fullscreen ? FullScreenMode.FullScreenWindow : FullScreenMode.Windowed;
+            ApplyWindowMode(settings);
+            graphics.Apply(settings.GraphicsQuality);
             ApplyReducedFlashes(settings.ReducedFlashes);
             if (GameSettings.IsQaIsolated)
                 Debug.Log($"SETTINGS APPLIED: {GameSettings.QaTel()} actual_fullscreen={(Screen.fullScreen ? 1 : 0)} actual_target_fps={Application.targetFrameRate} actual_vsync={QualitySettings.vSyncCount}", this);
@@ -159,8 +164,8 @@ namespace CubeRift
             if (postProcessing == null || postProcessing.sharedProfile == null) return;
             if (runtimeProfile == null)
             {
-                runtimeProfile = Instantiate(postProcessing.sharedProfile);
-                postProcessing.profile = runtimeProfile;
+                // Volume.profile clones the components too. Never edit the shared Bloom asset.
+                runtimeProfile = postProcessing.profile;
                 if (runtimeProfile.TryGet(out bloom)) baseBloomIntensity = bloom.intensity.value;
             }
             if (bloom == null || baseBloomIntensity < 0f) return;
@@ -170,7 +175,17 @@ namespace CubeRift
 
         private void OnDestroy()
         {
-            if (runtimeProfile != null) Destroy(runtimeProfile);
+            graphics.Release();
+            if (runtimeProfile == null) return;
+            foreach (var component in runtimeProfile.components) Destroy(component);
+            Destroy(runtimeProfile);
+        }
+
+        private static void CycleGraphics()
+        {
+            var preset = GameSettings.Current.GraphicsQuality;
+            GameSettings.SetGraphicsQuality(preset == GraphicsPreset.Balanced ? GraphicsPreset.Quality :
+                preset == GraphicsPreset.Quality ? GraphicsPreset.Performance : GraphicsPreset.Balanced);
         }
 
         private void RefreshControls()
@@ -183,6 +198,10 @@ namespace CubeRift
                 if (musicSlider != null) musicSlider.SetValueWithoutNotify(settings.MusicVolume);
                 if (sfxSlider != null) sfxSlider.SetValueWithoutNotify(settings.SfxVolume);
                 if (sensitivitySlider != null) sensitivitySlider.SetValueWithoutNotify(settings.CameraSensitivity);
+                if (graphicsLabel != null)
+                    graphicsLabel.text = Localization.T(settings.GraphicsQuality == GraphicsPreset.Quality
+                        ? "settings.quality" : settings.GraphicsQuality == GraphicsPreset.Performance
+                            ? "settings.performance" : "settings.balanced");
                 if (fpsLimitValueLabel != null)
                     fpsLimitValueLabel.text = settings.FpsLimit == GameSettings.UnlimitedFpsLimit
                         ? Localization.T("settings.fps_limit_unlimited")

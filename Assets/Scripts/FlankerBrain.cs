@@ -143,13 +143,7 @@ namespace CubeRift
 
         private void Update()
         {
-            if (state == BrainState.Dead)
-            {
-                if (visualRoot != null)
-                    visualRoot.localRotation = Quaternion.Lerp(visualRoot.localRotation,
-                        Quaternion.Euler(82f, 0f, 0f), 8f * Time.deltaTime);
-                return;
-            }
+            if (state == BrainState.Dead) return;
 
             if (playerHealth == null || animator == null) return;
 
@@ -286,7 +280,7 @@ namespace CubeRift
             SetIndicator(true);
             animator.TriggerWindup(windupDuration);
             HeroAbilityEffect.Spawn(transform.position + Vector3.up * 0.06f, 1.3f,
-                dashTelegraphMaterial != null ? dashTelegraphMaterial : dashMaterial, Coral, windupDuration);
+                dashTelegraphMaterial != null ? dashTelegraphMaterial : dashMaterial, Coral, windupDuration, source: this);
             Debug.Log($"FLANKER DASH: windup duration={windupDuration:0.00} side={flankSide} destination={LastFlankDestination}");
             return true;
         }
@@ -383,9 +377,25 @@ namespace CubeRift
             Debug.Log($"FLANKER DASH: end reason={reason} damage_checked={(dashDamageChecked ? 1 : 0)} total_hits={DashHits}");
         }
 
+        internal bool WindingUpDash => state == BrainState.DashWindup;
+
+        // Leave time to read the gong prompt before the first dash.
+        internal void DelayFirstDash() => dashCooldown = 1.05f;
+
+        internal void BreakWindup(float recovery)
+        {
+            if (!WindingUpDash) return;
+            CancelDash("gong");
+            animator.ResetPose();
+            animator.TriggerHit();
+            state = BrainState.Recover;
+            timer = recovery;
+        }
+
         private void CancelDash(string reason)
         {
             if (!SpecialState && !specialOwned) return;
+            HeroAbilityEffect.CancelWarning(this);
             IsDashing = false;
             SetIndicator(false);
             SetDashIndicatorMaterial(false);
@@ -610,7 +620,6 @@ namespace CubeRift
             SetIndicator(false);
             SetDashIndicatorMaterial(false);
             if (animator != null) animator.enabled = false;
-            if (visualRoot != null) visualRoot.localRotation = Quaternion.Euler(82f, 0f, 0f);
             StopAgent();
             agent.enabled = false;
             foreach (Collider ownCollider in GetComponents<Collider>()) ownCollider.enabled = false;

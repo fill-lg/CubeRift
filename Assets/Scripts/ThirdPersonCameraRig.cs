@@ -14,6 +14,27 @@ namespace CubeRift
         private InputAction lookAction;
         private float sensitivityMultiplier = 1f;
         private bool invertY;
+        private ArenaCameraLift cameraLift;
+        private CinemachineDeoccluder.ObstacleAvoidance? originalAvoidance;
+
+        internal void FrameRoom(ArenaLayout layout)
+        {
+            if (deoccluder == null) return;
+            originalAvoidance ??= deoccluder.AvoidObstacles;
+            var options = originalAvoidance.Value;
+            if (layout.Expanded)
+            {
+                // A lateral dodge can end against a gallery wall. Lift the orbit
+                // over its lip instead of pulling the lens into the hero's chest.
+                if (cameraLift == null) cameraLift = gameObject.AddComponent<ArenaCameraLift>();
+                cameraLift.HalfWidth = layout.Width * .5f;
+                options.Strategy = CinemachineDeoccluder.ObstacleAvoidance.ResolutionStrategy.PullCameraForward;
+                options.UseFollowTarget.Enabled = true;
+                options.UseFollowTarget.YOffset = 2.05f;
+            }
+            if (cameraLift != null) cameraLift.enabled = layout.Expanded;
+            deoccluder.AvoidObstacles = options;
+        }
 
         public void ApplySettings(GameSettingsSnapshot settings)
         {
@@ -87,7 +108,7 @@ namespace CubeRift
             float displacement = deoccluder != null && gameplayCamera != null
                 ? deoccluder.GetCameraDisplacementDistance(gameplayCamera)
                 : 0f;
-            return $"camera_pitch={orbital.VerticalAxis.Value:0.00} camera_dist={distance:0.00} camera_displaced={displacement:0.00} sensitivity={sensitivityMultiplier:0.00} invert_y={(invertY ? 1 : 0)} target_fps={Application.targetFrameRate} vsync={QualitySettings.vSyncCount}";
+            return $"camera_yaw={(camera != null ? camera.transform.eulerAngles.y : 0f):0.00} camera_pitch={orbital.VerticalAxis.Value:0.00} camera_dist={distance:0.00} camera_displaced={displacement:0.00} sensitivity={sensitivityMultiplier:0.00} invert_y={(invertY ? 1 : 0)} target_fps={Application.targetFrameRate} vsync={QualitySettings.vSyncCount}";
         }
     }
 }

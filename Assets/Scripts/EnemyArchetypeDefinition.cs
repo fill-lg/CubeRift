@@ -23,8 +23,8 @@ namespace CubeRift
                     return new EnemyArchetypeStats
                     {
                         DisplayName = "ORC / BRUTE", ObjectName = "Orc_Brute", MaximumHealth = 140f,
-                        AttackDamage = 25f, MoveSpeed = 3f, WindupDuration = 1f,
-                        MaximumMoveSpeed = 4.4f, VisualScale = 1.12f
+                        AttackDamage = 25f, MoveSpeed = 3.9f, WindupDuration = 1f,
+                        MaximumMoveSpeed = 5.1f, VisualScale = 1.12f
                     };
                 case EnemyArchetype.DemonCaster:
                     return new EnemyArchetypeStats
@@ -37,8 +37,8 @@ namespace CubeRift
                     return new EnemyArchetypeStats
                     {
                         DisplayName = "DEMON / RIFT BRUTE", ObjectName = "DemonBrute", MaximumHealth = 180f,
-                        AttackDamage = 28f, MoveSpeed = 2.65f, WindupDuration = 1.15f,
-                        MaximumMoveSpeed = 3.5f, VisualScale = 1f
+                        AttackDamage = 28f, MoveSpeed = 3.45f, WindupDuration = 1.15f,
+                        MaximumMoveSpeed = 4.6f, VisualScale = 1f
                     };
                 case EnemyArchetype.ShieldSupport:
                     return new EnemyArchetypeStats
