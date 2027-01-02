@@ -852,6 +852,14 @@ namespace CubeRift
             ArenaTemplateBuilder.BuildWallsAndCover(ArenaTemplate, currentRoom, layout, stone, stoneDark,
                 trim, grove ? stoneDark : trim);
 
+            // The gate stands forward of the north wall. Fill the pocket behind
+            // both posts all the way to the wall, including the portal rooms.
+            // Open exits trigger on approach, before the player reaches this backstop.
+            var backstop = new GameObject("ExitBackstop").AddComponent<BoxCollider>();
+            backstop.transform.SetParent(currentRoom, false);
+            backstop.center = ExitPoint + new Vector3(0f, 1.5f, -1.25f);
+            backstop.size = new Vector3(5f, 3.5f, 2f);
+
             BuildTorch(currentRoom, new Vector3(-4.5f, 0f, -12.1f), stoneDark, flame, theme.Rune);
             BuildTorch(currentRoom, new Vector3(4.5f, 0f, -12.1f), stoneDark, flame, theme.Rune);
             BuildTorch(currentRoom, new Vector3(-12.1f-extra, 0f, -3f), stoneDark, flame, theme.Rune);

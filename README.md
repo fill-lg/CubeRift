@@ -2,7 +2,7 @@
 
 Воксельный экшен-рогалик от третьего лица для macOS и Windows. Выберите воина, лучника или мага и пройдите через три мира. После каждого боя решайте, куда идти дальше. Можно отдохнуть у костра, рискнуть ради элитной награды или потратить золото на закалку оружия перед боссом.
 
-[**Скачать v0.16.0**](https://github.com/fill-lg/CubeRift/releases/tag/v0.16.0) · [Руководство игрока](docs/player-guide.md) · [Изменения](CHANGELOG.md) · [Лаунчер](Launcher/README.md)
+[**Скачать v0.16.1**](https://github.com/fill-lg/CubeRift/releases/tag/v0.16.1) · [Руководство игрока](docs/player-guide.md) · [Изменения](CHANGELOG.md) · [Лаунчер](Launcher/README.md)
 
 <p align="center">
   <a href="Screenshots/store.png"><img src="Screenshots/store.png" width="900" alt="Магазин в CubeRift. Воин примеряет Дубового стража, справа видны шесть комплектов и баланс искр."></a>
@@ -10,12 +10,12 @@
 
 ## Скачать и запустить
 
-**Предварительный выпуск 0.16.0** включает лаунчер 1.1.1 со встроенной игрой. Выберите один ZIP для своей системы и полностью распакуйте его. Для готовой сборки Unity и .NET устанавливать отдельно не нужно.
+**Предварительный выпуск 0.16.1** включает лаунчер 1.1.1 со встроенной игрой. Выберите один ZIP для своей системы и полностью распакуйте его. Для готовой сборки Unity и .NET устанавливать отдельно не нужно.
 
 | Система | Лаунчер с игрой | Только игра |
 | --- | --- | --- |
-| macOS 12+ · Apple Silicon | [Скачать лаунчер](https://github.com/fill-lg/CubeRift/releases/download/v0.16.0/CubeRift-Launcher-macOS-arm64.zip) · `CubeRift Launcher.app` | [Скачать игру](https://github.com/fill-lg/CubeRift/releases/download/v0.16.0/game-osx-arm64-2026123003.zip) · `CubeRift.app` |
-| Windows x64 | [Скачать лаунчер](https://github.com/fill-lg/CubeRift/releases/download/v0.16.0/CubeRift-Launcher-Windows-x64.zip) · `CubeRiftLauncher.exe` | [Скачать игру](https://github.com/fill-lg/CubeRift/releases/download/v0.16.0/game-win-x64-2026123003.zip) · `CubeRift.exe` |
+| macOS 12+ · Apple Silicon | [Скачать лаунчер](https://github.com/fill-lg/CubeRift/releases/download/v0.16.1/CubeRift-Launcher-macOS-arm64.zip) · `CubeRift Launcher.app` | [Скачать игру](https://github.com/fill-lg/CubeRift/releases/download/v0.16.1/game-osx-arm64-2027010201.zip) · `CubeRift.app` |
+| Windows x64 | [Скачать лаунчер](https://github.com/fill-lg/CubeRift/releases/download/v0.16.1/CubeRift-Launcher-Windows-x64.zip) · `CubeRiftLauncher.exe` | [Скачать игру](https://github.com/fill-lg/CubeRift/releases/download/v0.16.1/game-win-x64-2027010201.zip) · `CubeRift.exe` |
 
 На Mac приложения подписаны локально и не проходили нотариальное заверение Apple. Windows-архивы собраны для x64 и проверены на уровне файлов. Запуск на Windows пока не подтверждён. [Что проверено в сборке](docs/verification.md).
 
@@ -28,6 +28,8 @@
 Сохранения, настройки и купленные облики остаются в профиле игры. Во вкладке **Файлы** можно восстановить установку, выбрать предыдущую версию или отключить сетевые проверки. Служебные файлы `.rift` и архивы с именами `launcher-osx-…` и `launcher-win-…` лаунчер обрабатывает сам.
 
 ## Что нового
+
+- **Ворота.** Закрытый проход больше нельзя обойти у столбов. После боя выберите награду и маршрут, затем подойдите к открытым воротам.
 
 - **Магазин обликов.** У каждого героя шесть комплектов. Нажмите `C` в меню, листайте варианты клавишами `A` и `D`, вращайте модель мышью. Примерка бесплатна. Искры за победы над боссами сохраняются между забегами.
 - **Привал.** У прилавка можно купить зелье или увеличить запас здоровья. У наковальни можно один раз усилить оружие. Подсказка появляется у места, где доступно действие.
